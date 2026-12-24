@@ -1,0 +1,32 @@
+{
+  "name": "tell",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "A deterministic world of dying languages, and the philology to read what is left of it.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "format": "prettier --write src tools test",
+    "cli": "tsx tools/cli.ts"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "happy-dom": "^21.0.4",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/eb-garamond": "^5.3.1",
+    "@fontsource/gentium-book-plus": "^5.3.1",
+    "@fontsource/gentium-plus": "^5.3.1",
+    "@preact/signals": "^2.12.0",
+    "preact": "^11.3.0"
+  }
+}
