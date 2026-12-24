@@ -7,6 +7,7 @@
  */
 import type { CommId, ConceptId, NameRef } from '../history/types.ts';
 import type { Num, Person, Utterance } from './meaning.ts';
+import type { Speech } from './speech.ts';
 
 /**
  * A word form. Every UTF-16 code unit is one segment:
@@ -109,7 +110,9 @@ export type GrammarChange =
    * Rare words are inflected anew on the regular pattern as of this year; words more frequent than `keep` keep their
    * inherited, by now irregular forms.
    */
-  | { t: 'level'; pos: 'n' | 'v' | 'adj'; keep: number };
+  | { t: 'level'; pos: 'n' | 'v' | 'adj'; keep: number }
+  /** Words of a certain kind are from now on made with this affix; it takes the place of an older one for the same pattern. */
+  | { t: 'affix'; pattern: string; affix: WordAffix; from: LexemeId | -1 };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Grammar
@@ -149,6 +152,9 @@ export interface Typology {
   /** Relative clauses: with a relative word, with a participle, or with a gap only. */
   relMark: 'word' | 'participle' | 'gap';
   classes: '0' | '2' | '3' | '5';
+  /** What counting goes by, and whether "twenty-three" is said as twenty three or three twenty. */
+  base: '5' | '10' | '12' | '20' | '60';
+  sums: 'big-first' | 'small-first';
 }
 
 /** Morphosyntactic features a word can be inflected for. */
@@ -191,6 +197,14 @@ export interface Slot {
   exponents: Exponent[];
 }
 
+/** An affix that makes words out of words. What it makes are words of their own and wear as such. */
+export interface WordAffix {
+  morph: LexemeId;
+  side: 'prefix' | 'suffix';
+  /** Year it became bound. */
+  fused: number;
+}
+
 /** Grammatical words. Each is looked up in the lexicon under the pseudo-concept `f:<id>`. */
 export type FuncId =
   | `adp:${string}` // one per Role
@@ -225,6 +239,8 @@ export interface Grammar {
   levellings: { year: number; pos: 'n' | 'v' | 'adj'; keep: number }[];
   /** Which case, if any, expresses each role; roles without a case use an adposition `f:adp:<role>`. */
   roleCase: Partial<Record<string, CaseId>>;
+  /** The living patterns of word formation, by `DerivationId`. */
+  affixes: Partial<Record<string, WordAffix>>;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -255,7 +271,10 @@ export interface Inventory {
   tones: number[];
 }
 
-/** A lect at one moment. */
+/**
+ * A lect at one moment. Within one year sound laws come first: whatever is coined, borrowed or fused in year y has not
+ * been touched by the laws of that year, and will not be.
+ */
 export interface LectState {
   lect: LectId;
   year: number;
@@ -331,8 +350,10 @@ export interface Tongues {
   readonly lexemes: ReadonlyArray<Lexeme>;
   /** Language of a community in a year. */
   lectOf(comm: CommId, year: number): LectId;
-  /** State of a lect (or, before its birth, of its ancestors) in a year. */
+  /** State of a lect (or, before its birth, of its ancestors; after its death, as it was last spoken) in a year. */
   state(lect: LectId, year: number): LectState;
+  /** The same as seen by the grammar. */
+  speech(lect: LectId, year: number): Speech;
   /** Carry a form through the sound laws of a lect and its ancestors that fall in (from, to]. */
   evolve(form: Form, lect: LectId, from: number, to: number): Form;
   inflect(lexeme: LexemeId, features: Features, lect: LectId, year: number): { form: Form; morphs: Morph[] };

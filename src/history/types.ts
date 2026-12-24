@@ -31,7 +31,9 @@ export type NameRef =
   | { t: 'people'; id: CommId }
   | { t: 'deity'; id: DeityId }
   | { t: 'landmark'; id: number }
-  | { t: 'month'; id: number; comm: CommId };
+  | { t: 'month'; id: number; comm: CommId }
+  /** Somebody history takes no notice of: a merchant, a wet nurse. Known only from texts; `id` is unique in the world. */
+  | { t: 'small'; id: string; seed: NameSeed };
 
 /**
  * Why something was named the way it was. The history stage chooses the motive from what is true at the time; the

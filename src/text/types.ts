@@ -1,14 +1,18 @@
 /**
- * Contract of the text stage: `makeCorpus(planet, history, tongues, scripts, options, report) -> Corpus`.
+ * Contract of the text stage. It has two halves:
  *
- * Plans are cheap and made for every document worth mentioning; the document itself (meaning, words, signs, layout) is
- * realised on demand from its plan, so nothing that rots unread costs anything.
+ * `makeWriters(planet, history) -> Writers` knows who wrote what, when and why, and what it says, as meaning and in
+ * English. It needs no language. `makeCorpus(writers, tongues, scripts) -> Corpus` puts it into words and signs.
+ *
+ * Plans are cheap and made for every document of a town the first time somebody asks for that town; the document itself is
+ * composed on demand from its plan, so nothing that rots unread costs anything.
  */
-import type { DeityId, EventId, Good, PersonId, PolityId, SettlementId } from '../history/types.ts';
+import type { CommId, EventId, Good, NameRef, PersonId, PolityId, SettlementId } from '../history/types.ts';
 import type { Scribe, ScriptId, SignToken } from '../script/types.ts';
 import type { Utterance } from '../tongue/meaning.ts';
 import type { LectId, WordToken } from '../tongue/types.ts';
 
+/** Town * 65536 + number within the town. */
 export type DocId = number;
 
 export const GENRES = [
@@ -86,14 +90,16 @@ export interface DocPlan {
   at: SettlementId;
   /** Where in the town it was made or kept. */
   place: 'palace' | 'temple' | 'house' | 'market' | 'gate' | 'tomb' | 'workshop' | 'school' | 'open';
-  /** Person who speaks in the text; -1 when anonymous. */
-  voice: PersonId | -1;
+  /** Who speaks in the text; undefined when anonymous. */
+  voice?: NameRef;
   /** Person or god addressed. */
-  to?: PersonId | -1;
-  toDeity?: DeityId;
+  to?: NameRef;
   polity: PolityId | -1;
-  /** Languages in order; two or three for bilinguals. */
-  versions: { lect: LectId; script: ScriptId }[];
+  /**
+   * Languages in order; two or three for bilinguals. The language is what `comm` speaks in the year of writing, or, for texts
+   * in a dead or old-fashioned language, what it spoke in `asOf`.
+   */
+  versions: { comm: CommId; tradition: number; asOf?: number }[];
   support: Support;
   scribe: Scribe;
   events: EventId[];
@@ -104,6 +110,23 @@ export interface DocPlan {
   copyOf?: DocId;
 }
 
+/** What a document says. */
+export interface Composition {
+  utterances: Utterance[];
+  /** One English sentence per utterance. */
+  english: string[];
+  /** As a catalogue would call it: "Receipt for eleven sheep". */
+  title: string;
+  claims: Claim[];
+}
+
+export interface Writers {
+  /** Everything ever written at a town that is worth mentioning, by year. Cached. */
+  plansOf(town: SettlementId): readonly DocPlan[];
+  plan(id: DocId): DocPlan;
+  compose(plan: DocPlan): Composition;
+}
+
 export interface DocVersion {
   lect: LectId;
   script: ScriptId;
@@ -112,19 +135,13 @@ export interface DocVersion {
   lines: SignToken[][];
 }
 
-export interface Doc {
+export interface Doc extends Composition {
   plan: DocPlan;
-  /** The meaning, shared by all versions. */
-  utterances: Utterance[];
   versions: DocVersion[];
-  /** One English sentence per utterance. */
-  english: string[];
-  title: string;
-  claims: Claim[];
 }
 
 export interface Corpus {
-  readonly plans: DocPlan[];
+  readonly writers: Writers;
   /** Realise a document. Deterministic and cached. */
   doc(id: DocId): Doc;
 }

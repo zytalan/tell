@@ -65,6 +65,8 @@ export class Glosses {
       }
       case 'month':
         return `month ${r.id + 1}`;
+      case 'small':
+        return this.seed(r.seed, 0, depth);
     }
   }
 
