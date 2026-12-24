@@ -142,6 +142,8 @@ export interface Town {
   sieges: number;
   /** Year until which survivors of a plague are protected. */
   immune: number;
+  /** Most inhabitants it ever had. */
+  best: number;
   alive: boolean;
 }
 
@@ -176,6 +178,8 @@ export interface Realm {
   right: number;
   /** Inner peace. 0..1 */
   calm: number;
+  /** Cousins, courtiers and temples that live off the state: grows in quiet times, is swept away by upheavals. 0..1.3 */
+  burden: number;
   /** Stored wealth, in years of income. */
   wealth: number;
   /** People under effective rule, countryside included. */
@@ -198,11 +202,17 @@ export interface Realm {
   rimYear: number;
   shock: EventId;
   shockYear: number;
+  /** The last accession worth a record. */
+  crowned: EventId;
+  /** Most towns it ever had. */
+  most: number;
   lastWar: number;
   lastBuilt: number;
   conquests: number;
   /** 0..1 losses in war that have not been made good. */
   bled: number;
+  /** Roads, posts and officers beyond what others have: a factor on reach and arms, normally 1. */
+  drive: number;
   alive: boolean;
 }
 
@@ -249,6 +259,8 @@ export interface Life {
   alive: boolean;
   realm: PolityId;
   kids: Kid[];
+  /** State whose throne the person sits on, or -1. */
+  throne: PolityId;
   /** Whether the family has been worked out (it is only done for people who rule or marry rulers). */
   settled: boolean;
   /** Deeds, for epithets and memory. */
@@ -262,6 +274,12 @@ export interface Claim {
   host: PolityId;
   since: number;
   event: EventId;
+}
+
+/** Add to a list of changes. A second change in the same year takes the place of the first. */
+export function note<T extends { from: number }>(list: T[], entry: T): void {
+  if (list[list.length - 1]?.from === entry.from) list.pop();
+  list.push(entry);
 }
 
 export class World {
@@ -394,6 +412,12 @@ export class World {
     return this.lives[id]!;
   }
 
+  /** Whether a person is still there. Whose time has run out is dead even if nobody has written it down. */
+  living(id: PersonId): boolean {
+    const l = this.lives[id]!;
+    return l.alive && l.span > this.year;
+  }
+
   knows(folk: Folk, tech: Tech): boolean {
     return folk.tech[TECH[tech]]! >= 0;
   }
@@ -408,8 +432,10 @@ export class World {
 
   /** 0 before the end begins, 1 when the literate world is gone. */
   get dusk(): number {
-    const { from, to } = this.doom;
-    return this.year <= from ? 0 : Math.min(1, (this.year - from) / Math.max(1, to - from));
+    const { kind, from, to } = this.doom;
+    // An empire has to rise before it can fall.
+    const start = kind === 'empire' ? from + 0.5 * (to - from) : from;
+    return this.year <= start ? 0 : Math.min(1, (this.year - start) / Math.max(1, to - start));
   }
 
   /** The founder people at the root of a people's line. */
@@ -420,7 +446,7 @@ export class World {
   }
 
   /** The language line of a people before `year`: whose speech it continues, and since when it went its own way. */
-  private source(comm: CommId, year: number): { from: number; next: CommId } {
+  source(comm: CommId, year: number): { from: number; next: CommId } {
     const rec = this.communities[comm]!;
     for (let k = rec.speech.length - 1; k >= 0; k--) {
       const s = rec.speech[k]!;

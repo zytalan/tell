@@ -4,8 +4,12 @@
 import { Noise3, clamp, dexp, dpow, type Rng } from '../kernel/index.ts';
 import type { Compass } from './climate.ts';
 import type { Coarse } from './coarse.ts';
-import { spacingKm } from './grid.ts';
+import { patches, spacingKm } from './grid.ts';
 import type { CellId, GeoGrid } from './types.ts';
+
+/** The grain of the rock changes direction every radius / GRAIN or so; PULL is how strongly it leads the water astray. */
+const GRAIN = 16;
+const PULL = 5;
 
 /**
  * Finds the way out of every cell. Water rises from the sea (`base` cells) inland, always over the lowest lip; what it
@@ -25,7 +29,10 @@ export class Flood {
   private size = 0;
   /** Breaks ties on level ground, so that water crosses flats in a wandering tree instead of straight lines. */
   private readonly jitter: Float32Array;
-  /** Small features of the ground that a cell does not resolve make some ways down easier than their slope says. */
+  /**
+   * How much easier (or harder) a way down is than its slope says. Rock has a grain of beds and joints that rivers follow
+   * for some hundred kilometres; without it they would run down an even slope side by side, straight as the grid.
+   */
   private readonly bias: Float32Array;
 
   constructor(
@@ -38,7 +45,18 @@ export class Flood {
     this.jitter = new Float32Array(n);
     for (let i = 0; i < n; i++) this.jitter[i] = r.float() * 0.5;
     this.bias = new Float32Array(grid.adj.length);
-    for (let k = 0; k < this.bias.length; k++) this.bias[k] = r.range(0.62, 1.38);
+    const { x, y, z, adj, adjStart } = grid;
+    const step = spacingKm(grid) / grid.radiusKm;
+    const f = GRAIN / Math.max(1, (GRAIN * step) / 0.3);
+    const grain = [new Noise3(r.fork('grain', 0)), new Noise3(r.fork('grain', 1)), new Noise3(r.fork('grain', 2))];
+    for (let i = 0; i < n; i++) {
+      const [gx, gy, gz] = grain.map((g) => g.fbm(x[i]! * f, y[i]! * f, z[i]! * f, 2)) as [number, number, number];
+      for (let k = adjStart[i]!; k < adjStart[i + 1]!; k++) {
+        const j = adj[k]!;
+        const along = (gx * (x[j]! - x[i]!) + gy * (y[j]! - y[i]!) + gz * (z[j]! - z[i]!)) / step;
+        this.bias[k] = r.range(0.7, 1.3) * dexp(PULL * along);
+      }
+    }
     this.level = new Float64Array(n);
     this.next = new Int32Array(n);
     this.order = new Int32Array(n);
@@ -139,6 +157,18 @@ export class Flood {
   }
 }
 
+/** km^2 below which salt water that the ocean cannot reach is a lake, and has to live on its rivers. */
+const INLAND_SEA = 75000;
+
+/** Marks the hollows below sea level that no sea fills. */
+export function landlocked(grid: GeoGrid, height: ArrayLike<number>): Uint8Array {
+  const out = new Uint8Array(grid.count);
+  for (const pool of patches(grid, (i) => height[i]! < 0)) {
+    if (pool.reduce((s, c) => s + grid.areaKm2[c]!, 0) < INLAND_SEA) for (const c of pool) out[c] = 1;
+  }
+  return out;
+}
+
 export interface ErosionInput {
   /** Metres above the sea; changed in place. */
   height: Float64Array;
@@ -165,13 +195,14 @@ export function erode(grid: GeoGrid, flood: Flood, coarse: Coarse, input: Erosio
   const load = new Float64Array(count);
   const before = new Float64Array(count);
   let gone = new Float64Array(count);
+  let hollow = landlocked(grid, height);
   const K = 11 / steps;
   // Discharge as the area that would yield it at 400 mm of runoff.
   const unit = 1 / 400;
 
   for (let step = 0; step < steps; step++) {
     for (let i = 0; i < count; i++) {
-      base[i] = height[i]! < 0 ? 1 : 0;
+      base[i] = height[i]! < 0 && !hollow[i] ? 1 : 0;
       flow[i] = 0;
     }
     if (step > 0) for (let i = 0; i < count; i++) if (!base[i]) height[i] = height[i]! + uplift[i]! / steps;
@@ -233,8 +264,9 @@ export function erode(grid: GeoGrid, flood: Flood, coarse: Coarse, input: Erosio
     }
     if (step % 4 === 3) {
       const rebound = coarse.blur(gone, 160);
-      for (let i = 0; i < count; i++) if (!base[i]) height[i] = Math.max(0.5, height[i]! + 0.72 * rebound[i]!);
+      for (let i = 0; i < count; i++) if (!base[i]) height[i] = Math.max(Math.min(0.5, height[i]!), height[i]! + 0.72 * rebound[i]!);
       gone = new Float64Array(count);
+      hollow = landlocked(grid, height);
     }
     onStep(step);
   }
@@ -287,21 +319,24 @@ export function drain(
 
   flood.run(height, base);
 
-  // ---- hollows, each with its lip ------------------------------------------------------------------------------------
+  // ---- hollows: touching cells below the level they drain at. Two that touch always share the lip. ---------------------
   const hollowAt = new Int32Array(count).fill(-1);
   const hollows: CellId[][] = [];
+  const sunk = (i: CellId): boolean => !base[i] && level[i]! - height[i]! >= 0.5;
   for (let o = 0; o < flood.length; o++) {
-    const i = order[o]!;
-    if (level[i]! - height[i]! < 0.5) continue;
-    const r = next[i]!;
-    const h = hollowAt[r]!;
-    if (h >= 0 && level[r]! === level[i]!) {
-      hollowAt[i] = h;
-      hollows[h]!.push(i);
-    } else {
-      hollowAt[i] = hollows.length;
-      hollows.push([i]);
+    if (hollowAt[order[o]!]! >= 0 || !sunk(order[o]!)) continue;
+    const cells = [order[o]!];
+    hollowAt[cells[0]!] = hollows.length;
+    for (let head = 0; head < cells.length; head++) {
+      const c = cells[head]!;
+      for (let k = adjStart[c]!; k < adjStart[c + 1]!; k++) {
+        const n = adj[k]!;
+        if (hollowAt[n]! >= 0 || !sunk(n)) continue;
+        hollowAt[n] = hollows.length;
+        cells.push(n);
+      }
     }
+    hollows.push(cells);
   }
 
   // ---- water balance, from the headwaters down ----------------------------------------------------------------------
@@ -351,7 +386,7 @@ export function drain(
       base[floor] = 1;
       return;
     }
-    const surface = Math.max(...wet.map((c) => height[c]!));
+    const surface = height[wet[wet.length - 1]!]!;
     for (const c of wet) {
       lakeAt[c] = lakes.length;
       height[c] = surface;
@@ -363,10 +398,9 @@ export function drain(
   // ---- open lakes: deep hollows stay under water, shallow ones have long been filled with mud -------------------------
   hollows.forEach((cells, h) => {
     if (closed[h]) return;
-    const deep = cells.filter((c) => level[c]! - height[c]! > 12);
-    const deepest = Math.max(...cells.map((c) => level[c]! - height[c]!));
-    if (deep.length === 0 || deepest < 25) return;
-    const surface = level[deep[0]!]!;
+    const surface = cells.reduce((l, c) => Math.min(l, level[c]!), Infinity);
+    const deep = cells.filter((c) => surface - height[c]! > 12);
+    if (!deep.some((c) => surface - height[c]! >= 25)) return;
     for (const c of deep) {
       lakeAt[c] = lakes.length;
       height[c] = surface;

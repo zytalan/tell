@@ -24,11 +24,12 @@
  *
  * CLASSES are capital letters: V vowel, C consonant, N nasal, L liquid, G glide, R any of these three, T voiceless stop,
  * D voiced stop, P any stop, S fricative, O any stop, affricate or fricative, K velar.
- * A BRACKET names features with + and -. After a class it narrows the class; by itself it means any sound that has the
- * features. On the right it changes them; if there is no such sound, the old one stays.
+ * A BRACKET names features with + and -. After a class or after braces it narrows them; by itself it means any sound that
+ * has the features. On the right it changes them; if there is no such sound, the old one stays.
  *
  *     [+stop -voice] > [+voice] / V_[+sonorant]
  *     V[-stress] > 0 / C_C#        an unstressed vowel is lost
+ *     {e o}[-stress] > {i u}       unstressed e and o become i and u
  *     T > S / V_V                  a class on the right does the same: voiceless stops become fricatives
  *
  * SEQUENCES AND COPIES. As soon as a class, a bracket or braces stand on the left, the left side is one sequence. A class
@@ -39,7 +40,7 @@
  *     VN > V[+nasal] 0 / _{C #}    vowel and nasal melt into a nasal vowel
  *     (C)(L) > 2 1 / V_#           the two change places
  *     PP > 2 2                     the first of two stops becomes like the second
- *     C: > C                       a long consonant becomes short
+ *     C: > C                       a long consonant becomes short; V: > V a long vowel
  *     0 > 1 / (V)C_#               the vowel is echoed after the last consonant
  *
  * AGREEMENT. α (or β) stands for the same value in two places; -α for the opposite one.
@@ -104,7 +105,8 @@ type Elem = Span &
     | { t: 'break' }
     | { t: 'any' }
     | { t: 'nothing' }
-    | { t: 'braces'; alts: Elem[][] }
+    /** Alternatives, possibly narrowed by a bracket. */
+    | { t: 'braces'; alts: Elem[][]; feats: FeatureUse[] }
     | { t: 'group'; body: Elem[]; optional: boolean }
     | { t: 'many'; min: number; of: Elem }
     /** A number, on the right possibly with changes. */
@@ -212,6 +214,16 @@ class Parser {
     return this.i > from;
   }
 
+  /** A bracket left open would swallow the arrow and everything after it, so look for one before anything else. */
+  private closed(): void {
+    const open: number[] = [];
+    for (let i = 0; i < this.stop; i++) {
+      if ('[{('.includes(this.text[i]!)) open.push(i);
+      else if (']})'.includes(this.text[i]!)) open.pop();
+    }
+    if (open.length > 0) this.fail(`This ${this.text[open[0]!]!} is never closed`, open[0]);
+  }
+
   /** First place of one of the characters outside all brackets, or -1. */
   private find(chars: string, from: number, to: number): number {
     let depth = 0;
@@ -232,6 +244,7 @@ class Parser {
       mode = option[1] === 'from the right' || option[1] === 'right to left' ? 'from the right' : 'from the left';
       this.stop = option.index;
     }
+    this.closed();
     const arrow = this.find('>→⇒', 0, this.stop);
     if (arrow < 0) this.fail('There is no > between what changes and what it becomes', 0, this.stop);
     let after = arrow + 1;
@@ -325,9 +338,11 @@ class Parser {
     if (/[A-Z]/.test(letter)) {
       if (!Object.hasOwn(CLASSES, letter)) this.fail(`Unknown class "${letter}". The classes are ${CLASS_LIST}`);
       this.i++;
-      const feats = this.text[this.i] === '[' && this.i < this.stop ? this.bracket() : [];
+      const narrowed = (): FeatureUse[] => (this.i < this.stop && this.text[this.i] === '[' ? this.bracket() : []);
+      const feats = narrowed();
       if (stressed) feats.push({ name: 'stress', on: true });
       if (this.colon()) {
+        feats.push(...narrowed());
         if (letter === 'V') feats.push({ name: 'long', on: true });
         else return this.repeated({ t: 'twin', of: { t: 'class', letter, feats, ...this.span(from) }, ...this.span(from) }, from);
       }
@@ -364,7 +379,6 @@ class Parser {
       alt = [];
     };
     for (;;) {
-      if (this.i >= this.stop) this.fail('This { is never closed', from);
       const ch = this.text[this.i]!;
       if (ch === '}') break;
       if (ch === ',' || /\s/.test(ch)) {
@@ -375,7 +389,8 @@ class Parser {
     flush();
     this.i++;
     if (alts.length === 0) this.fail('There is nothing between the braces', from, this.i);
-    return this.repeated({ t: 'braces', alts, ...this.span(from) }, from);
+    const feats = this.i < this.stop && this.text[this.i] === '[' ? this.bracket() : [];
+    return this.repeated({ t: 'braces', alts, feats, ...this.span(from) }, from);
   }
 
   private group(): Elem {
@@ -383,7 +398,6 @@ class Parser {
     const body: Elem[] = [];
     for (;;) {
       this.spaces();
-      if (this.i >= this.stop) this.fail('This ( is never closed', from);
       if (this.text[this.i] === ')') break;
       body.push(this.elem());
     }
@@ -399,7 +413,6 @@ class Parser {
     const out: FeatureUse[] = [];
     for (;;) {
       while (this.i < this.stop && /[\s,]/.test(this.text[this.i]!)) this.i++;
-      if (this.i >= this.stop) this.fail('This [ is never closed', from);
       if (this.text[this.i] === ']') break;
       const start = this.i;
       const sign = this.text[this.i]!;
@@ -452,7 +465,7 @@ function writeElem(e: Elem): string {
     case 'nothing':
       return '0';
     case 'braces':
-      return `{${e.alts.map(writeSequence).join(' ')}}`;
+      return `{${e.alts.map(writeSequence).join(' ')}}${writeFeats(e.feats)}`;
     case 'group':
       return `(${writeSequence(e.body)})${e.optional ? '?' : ''}`;
     case 'many':
@@ -528,6 +541,8 @@ interface Target {
   outs: Out[];
   /** Part k is repeated somewhere in the result. */
   copied: boolean[];
+  /** Part that is numbered group k + 1 of the left side, or -1 for groups of several sounds. */
+  groups: number[];
   /** Index in `outs` of the written vowel that takes the stress when several could, or -1. */
   peak: number;
   /** One sound becomes one written sound: the common case, handled without ceremony. */
@@ -596,6 +611,8 @@ class Builder {
     const pairs: [number, number][] = [];
     if (insertion) {
       targets = [this.target([], w.to.flat())];
+      const only = w.to.flat();
+      if (only.length === 1 && only[0]!.t === 'sound') pairs.push([0, only[0]!.code & SEG_MASK]);
     } else if (w.list) {
       targets = this.listTargets(pairs);
     } else {
@@ -705,24 +722,25 @@ class Builder {
     if (e.t === 'edge') return { tab: EDGE, extra: null };
     if (e.t === 'any') return { tab: ANY, extra: null };
     if (e.t === 'sound') return { tab: soundTable(e.code, e.stressed), extra: null };
-    if (e.t === 'class') {
-      const wants: Want[] = [...(CLASSES[e.letter] ?? [])];
-      const extra: Extra = { agree: [], cell: -1 };
-      for (const f of e.feats) {
-        if (f.greek) {
-          this.binds = true;
-          extra.agree.push({ what: agreementOf(f, this.parser, e), slot: f.greek === 'α' ? 0 : 1, same: f.on });
-        } else if (f.name === 'heavy') extra.heavy = f.on;
-        else wants.push([f.name as Want[0], f.on]);
-      }
-      return { tab: askTable(wants), extra: extra.agree.length > 0 || extra.heavy !== undefined ? extra : null };
+    if (e.t !== 'class' && e.t !== 'braces') this.parser.complain('This cannot stand here', e);
+    const wants: Want[] = e.t === 'class' ? [...(CLASSES[e.letter] ?? [])] : [];
+    const extra: Extra = { agree: [], cell: -1 };
+    for (const f of e.feats) {
+      if (f.greek) {
+        this.binds = true;
+        extra.agree.push({ what: agreementOf(f, this.parser, e), slot: f.greek === 'α' ? 0 : 1, same: f.on });
+      } else if (f.name === 'heavy') extra.heavy = f.on;
+      else wants.push([f.name as Want[0], f.on]);
     }
+    let tab = askTable(wants);
     if (e.t === 'braces') {
       const all = e.alts.map((a) => (a.length === 1 ? this.single(a[0]!) : undefined));
       if (all.some((x) => !x || x.extra)) this.parser.complain('Here the braces can only hold single sounds', e);
-      return { tab: union(all.map((x) => x!.tab)), extra: null };
+      const any = union(all.map((x) => x!.tab));
+      tab = wants.length > 0 ? both(any, tab) : any;
     }
-    this.parser.complain('This cannot stand here', e);
+    if (!tab.includes(1)) this.parser.complain('No sound has all of these features', e);
+    return { tab, extra: extra.agree.length > 0 || extra.heavy !== undefined ? extra : null };
   }
 
   // -- the right side -----------------------------------------------------------------------------------------
@@ -749,7 +767,9 @@ class Builder {
           this.letterCopy(e, seen, k, (of, feats) => copy(of, feats, false));
           return;
         case 'ref': {
-          if (this.groupsLeft.length > 0 || parts.length === 0) {
+          // Numbers count the groups, those of the left side first; without any groups, the pieces of the left side.
+          const outside = this.w.where.some((w) => [...w.left, ...w.right].some(isNumbered));
+          if (this.groupsLeft.length > 0 || outside || parts.length === 0) {
             const g = this.groupsLeft[e.n - 1];
             if (g) for (const of of g) copy(of, e.feats, e.twice);
             else {
@@ -759,14 +779,12 @@ class Builder {
           } else {
             const p = this.leftParts[e.n - 1];
             if (p) copy(p.part, e.feats, e.twice);
-            else if (this.w.where.some((w) => [...w.left, ...w.right].some(isNumbered))) {
-              this.binds = true;
-              copy(e.n - 1, e.feats, e.twice, true);
-            } else this.parser.complain(`There is no piece ${e.n} on the left`, e);
+            else this.parser.complain(`There is no piece ${e.n} on the left`, e);
           }
           return;
         }
         case 'braces': {
+          if (e.feats.length > 0) this.parser.complain('Write the sounds themselves instead of a bracket after }', e);
           const onLeft = this.leftParts.filter((p) => p.elem.t === 'braces')[bracesSeen++];
           if (!onLeft || onLeft.elem.t !== 'braces' || onLeft.elem.alts.length !== e.alts.length)
             this.parser.complain('Braces on the right need braces with as many sounds on the left', e);
@@ -785,7 +803,7 @@ class Builder {
     });
     const copied = parts.map((_, k) => outs.some((o) => o.code < 0 && !o.cell && o.of === k));
     const plain = parts.length === 1 && parts[0]!.extra === null && outs.length === 1 && outs[0]!.code >= 0 && outs[0]!.code <= SEG_MASK && !outs[0]!.twice;
-    return { parts, outs, copied, peak, simple: plain ? outs[0]!.code : -1 };
+    return { parts, outs, copied, groups: this.groupsLeft.map((g) => (g.length === 1 ? g[0]! : -1)), peak, simple: plain ? outs[0]!.code : -1 };
   }
 
   private letterCopy(e: Elem & { t: 'class' }, seen: Record<string, number>, k: number, copy: (of: number, feats: FeatureUse[]) => void): void {
@@ -800,7 +818,10 @@ class Builder {
     if (same.length > 0) {
       const n = seen[e.letter] ?? 0;
       seen[e.letter] = n + 1;
-      copy(same[Math.min(n, same.length - 1)]!.part, e.feats);
+      const { elem, part } = same[Math.min(n, same.length - 1)]!;
+      // V: > V says that the vowel becomes short, as C: > C does for consonants.
+      const shortens = elem.t === 'class' && elem.feats.some(isLong) && !e.feats.some((f) => f.name === 'long');
+      copy(part, shortens ? [...e.feats, { name: 'long', on: false }] : e.feats);
       return;
     }
     const change = CLASS_AS_CHANGE[e.letter];
@@ -893,7 +914,11 @@ class Builder {
       }
       case 'braces': {
         const simple = e.alts.every((a) => a.length === 1 && ['edge', 'sound', 'class'].includes(a[0]!.t) && !this.special(a[0]!));
-        if (simple) return tabStep(this.single(e).tab, null);
+        if (simple) {
+          const { tab, extra } = this.single(e);
+          return tabStep(tab, extra);
+        }
+        if (e.feats.length > 0) this.parser.complain('Only braces with single sounds can be narrowed by a bracket', e);
         return {
           op: ALT,
           tab: NO_TABLE,
@@ -914,10 +939,11 @@ class Builder {
   }
 
   private special(e: Elem): boolean {
-    return e.t === 'class' && e.feats.some((f) => f.greek !== undefined || f.name === 'heavy');
+    return (e.t === 'class' || e.t === 'braces') && e.feats.some((f) => f.greek !== undefined || f.name === 'heavy');
   }
 }
 
+const isLong = (f: FeatureUse): boolean => f.name === 'long' && f.on && !f.greek;
 const isNumbered = (e: Elem): boolean => e.t === 'group' && !e.optional;
 const count = (n: number): string => (n === 1 ? '1 sound' : `${n} sounds`);
 
@@ -970,6 +996,10 @@ function union(parts: Uint8Array[]): Uint8Array {
     for (const p of parts) for (let c = 0; c < CODE_SPACE; c++) if (p[c] === 1) t[c] = 1;
     return t;
   });
+}
+
+function both(a: Uint8Array, b: Uint8Array): Uint8Array {
+  return interned(`b${idOf(a)} ${idOf(b)}`, () => a.map((x, c) => x & b[c]!));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1061,6 +1091,8 @@ function match(rule: Rule, candidates: Target[], b: Uint16Array, i: number): Tar
         } else if (!extraHolds(p.extra, b, i + k)) continue next;
       }
     }
+    // The environment may speak of the numbered sounds of the left side: (C)(V) > 0 / _12.
+    if (rule.binds) for (let k = 0; k < t.groups.length; k++) if (t.groups[k]! >= 0) cells[k] = i + t.groups[k]!;
     if (allowed(rule, b, i, i + parts.length)) return t;
   }
   return null;

@@ -74,16 +74,28 @@ export class Arts {
     const { geo, planet } = w;
     const rng = w.rng.fork('hearths');
     const score = new Float64Array(geo.n);
+    // A valley with nothing behind it feeds a village and not a way of life: look at the country around as well.
+    let wide = new Float64Array(geo.n);
+    for (let i = 0; i < geo.n; i++) wide[i] = Math.min(3, geo.farm[i]! / geo.grid.areaKm2[geo.cell[i]!]!);
+    for (let round = 0; round < 12; round++) {
+      const next = new Float64Array(geo.n);
+      for (let i = 0; i < geo.n; i++) {
+        let sum = wide[i]!;
+        for (let k = geo.start[i]!; k < geo.start[i + 1]!; k++) sum += wide[geo.adj[k]!]!;
+        next[i] = sum / (1 + geo.start[i + 1]! - geo.start[i]!);
+      }
+      wide = next;
+    }
     const sow = { forage: 0, farm: 1, flood: 0.35, herd: 0, fish: 0 };
     for (let i = 0; i < geo.n; i++) {
-      if (w.comm[i]! < 0) continue;
+      if (w.comm[i]! < 0 || geo.massCells[geo.mass[i]!]! * geo.spacing * geo.spacing < 400_000) continue;
       const c = geo.cell[i]!;
       const km2 = geo.grid.areaKm2[c]!;
       const yields = Math.min(4, capacity(geo, sow, i) / km2);
       const dryWinter = ramp(planet.rainSeason[c]!, -0.15, -0.6);
       const wetSummer = 0.55 * ramp(planet.rainSeason[c]!, 0.35, 0.75) * ramp(planet.rain[c]!, 2200, 1200);
       const oasis = 0.9 * ramp(geo.flood[i]! / km2, 1, 9);
-      score[i] = yields * (0.12 + Math.max(dryWinter, wetSummer, oasis)) * (0.55 + 0.45 * w.roll('hearth', c));
+      score[i] = yields * (0.12 + Math.max(dryWinter, wetSummer, oasis)) * ramp(wide[i]!, 0.1, 0.9) * (0.55 + 0.45 * w.roll('hearth', c));
     }
     const count = Math.min(rng.between(4, 5), Math.max(2, Math.round(geo.n / 700)));
     const apart = 1.05 * geo.grid.radiusKm;
@@ -170,7 +182,7 @@ export class Arts {
       if (a.way === 'farmer' && b.tech[TECH.farming]! < 0) {
         const s = settings.get(to)!;
         const land = clamp01(farmShare(w, b) * 1.3);
-        const p = 0.13 * Math.min(1, 1.6 * contact.intensity) * land * (s.f.way === 'fisher' ? 0.8 : 1);
+        const p = 0.03 * Math.min(1, 1.6 * contact.intensity) * land * (s.f.way === 'fisher' ? 0.8 : 1);
         const key = to * 32 + 31;
         if (p > 0.002 && p > (offers.get(key)?.p ?? 0)) offers.set(key, { p, from, via: contact });
       }

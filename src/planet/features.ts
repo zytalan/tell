@@ -3,10 +3,10 @@
  *
  * Every trait is read off the simulated ground, water or weather. Nothing here is decoration.
  */
-import { DEG, clamp01, type Rng } from '../kernel/index.ts';
+import { clamp01, type Rng } from '../kernel/index.ts';
 import type { Climate } from './climate.ts';
 import { B, type Country } from './country.ts';
-import { distanceKm, spacingKm, spread, within } from './grid.ts';
+import { distanceKm, patches, spacingKm, spread, within } from './grid.ts';
 import type { RiverSystem } from './rivers.ts';
 import type { Tectonics } from './tectonics.ts';
 import type { CellId, GeoGrid, Landmark, LandmarkKind } from './types.ts';
@@ -23,29 +23,6 @@ export interface FeatureInput {
   system: RiverSystem;
   tect: Tectonics;
   rng: Rng;
-}
-
-/** Groups of touching cells for which `member` holds, largest first. */
-export function patches(grid: GeoGrid, member: (i: CellId) => boolean): CellId[][] {
-  const { adj, adjStart, count } = grid;
-  const seen = new Uint8Array(count);
-  const out: CellId[][] = [];
-  for (let s = 0; s < count; s++) {
-    if (seen[s] || !member(s)) continue;
-    const cells = [s];
-    seen[s] = 1;
-    for (let head = 0; head < cells.length; head++) {
-      const c = cells[head]!;
-      for (let k = adjStart[c]!; k < adjStart[c + 1]!; k++) {
-        const n = adj[k]!;
-        if (seen[n] || !member(n)) continue;
-        seen[n] = 1;
-        cells.push(n);
-      }
-    }
-    out.push(cells);
-  }
-  return out.sort((a, b) => b.length - a.length || a[0]! - b[0]!);
 }
 
 interface Basin {
@@ -134,9 +111,9 @@ function split(
 
 export function findLandmarks(input: FeatureInput): Landmark[] {
   const { grid, height, land, rugged, climate, country, water, system, tect, rng } = input;
-  const { count, areaKm2, adj, adjStart, lat } = grid;
+  const { count, areaKm2, adj, adjStart } = grid;
   const { biome } = country;
-  const { temp, tempSwing, rain } = climate;
+  const { temp, rain } = climate;
   const step = spacingKm(grid);
   /** Cells in a patch of so many square kilometres, at least one. */
   const cellsIn = (km2: number): number => Math.max(1, Math.round(km2 / (step * step * 0.866)));
@@ -207,6 +184,8 @@ export function findLandmarks(input: FeatureInput): Landmark[] {
 
   // ---- rivers ----------------------------------------------------------------------------------------------------------
   const biggest = Math.max(1, ...system.rivers.map((r) => r.discharge));
+  /** Rivers that another of nearly their own size runs into. */
+  const twins = new Set(system.rivers.filter((r) => r.joins >= 0 && r.discharge > 0.4 * system.rivers[r.joins]!.discharge).map((r) => r.joins));
   for (const r of system.rivers) {
     const c = r.cells;
     const source = c[0]!;
@@ -237,6 +216,8 @@ export function findLandmarks(input: FeatureInput): Landmark[] {
     if (r.endsIn === 'sink') traits.push('salt', 'sand');
     if (r.discharge < 260 && !traits.includes('small')) traits.push('small');
     if (dry > 0.7 && r.discharge > 600) traits.push('sweet');
+    if (twins.has(r.id)) traits.push('two');
+    if (traits.length === 0) traits.push(share(c, (i) => isForest(biome[i]!)) > 0.5 ? 'tree' : 'bright');
     add('river', c, c[Math.floor(c.length * 0.6)]!, 0.15 + 0.85 * Math.sqrt(r.discharge / biggest), traits, r.id);
   }
   function nextUp(source: CellId): CellId {
@@ -322,6 +303,7 @@ export function findLandmarks(input: FeatureInput): Landmark[] {
 
   // ---- peaks -------------------------------------------------------------------------------------------------------------
   const peaks: { cell: CellId; rise: number }[] = [];
+  const above = Float64Array.from(height, (h) => Math.max(0, h));
   for (let i = 0; i < count; i++) {
     if (!land[i] || height[i]! < 1100 || volcanoes.includes(i)) continue;
     let top = true;
@@ -329,7 +311,7 @@ export function findLandmarks(input: FeatureInput): Landmark[] {
     if (!top) continue;
     const near = within(grid, i, Math.max(260, 1.5 * step));
     if (near.some((n) => height[n]! > height[i]!)) continue;
-    peaks.push({ cell: i, rise: height[i]! - mean(near, height.length ? Float64Array.from(height, (h) => Math.max(0, h)) : height) });
+    peaks.push({ cell: i, rise: height[i]! - mean(near, above) });
   }
   peaks.sort((a, b) => b.rise - a.rise || a.cell - b.cell);
   for (const p of peaks.slice(0, 40)) {
@@ -339,7 +321,7 @@ export function findLandmarks(input: FeatureInput): Landmark[] {
     if (temp[i]! < 0) traits.push('snow', 'white');
     let rivals = 0;
     for (let k = adjStart[i]!; k < adjStart[i + 1]!; k++) if (height[adj[k]!]! > 0.93 * height[i]!) rivals++;
-    if (rivals === 1) traits.push('two', 'saddle');
+    if (rivals === 1) traits.push('two', 'horn');
     else if (rivals === 2) traits.push('three', 'tooth');
     else if (rivals === 0) traits.push('horn');
     else traits.push('back');
@@ -564,12 +546,9 @@ export function findLandmarks(input: FeatureInput): Landmark[] {
     if (traits.length === 0) traits.push('stone');
     add('valley', v.cells, v.cells[Math.floor(v.cells.length / 2)]!, Math.sqrt((v.depth * v.cells.length) / best), traits);
   }
-  void lat;
-  void DEG;
-  void tempSwing;
   return out;
 }
 
-export function isForest(b: number): boolean {
+function isForest(b: number): boolean {
   return b === B.taiga || b === B['temperate-forest'] || b === B['temperate-rainforest'] || b === B['dry-forest'] || b === B.rainforest;
 }

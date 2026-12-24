@@ -303,7 +303,8 @@ export class Trade {
     }
     for (const [key, r] of [...this.active]) {
       if (kept.has(key)) continue;
-      r.route.to = Math.min(w.year, r.route.to + EPOCH_YEARS - 1);
+      const ends = [r.route.a, r.route.b].map((t) => w.settlements[t]!.abandoned).filter((y) => y >= 0);
+      r.route.to = Math.min(w.year, r.route.to + EPOCH_YEARS - 1, ...ends);
       this.active.delete(key);
     }
   }
@@ -357,7 +358,8 @@ export class Trade {
       if (i < 0 || serves[i]! >= 0 || w.town0(i)) continue;
       const need = NEEDS[d.mineral];
       if (!w.chance(pull * d.richness, 'prospect', d.cell, d.mineral, w.year)) continue;
-      w.paths.flood([d.cell], 14, 1.4);
+      // For tin people have walked half a year.
+      w.paths.flood([d.cell], d.mineral === 'tin' ? 34 : 14, 1.4);
       let best: Town | undefined;
       let score = 0;
       for (const t of w.liveTowns) {
@@ -376,6 +378,8 @@ export class Trade {
       const by = local >= 0 && w.roll('miners', d.cell, w.year) < 0.5 ? local : best.people;
       const t = towns.found(w, i, { by, mother: best.id, as: 'mine', people: 350, realm: -1, weight: 0.18 });
       t.order = best.order * 0.8;
+      // Until the first loads come down the mountain, the mother town sends them bread.
+      t.trade = 600;
       if (w.liveTowns.length >= towns.most) return;
     }
   }

@@ -32,8 +32,8 @@ export class Weather {
   private readonly regions: Noise3;
   private readonly eruptions: Map<number, Eruption[]>;
   private droughts: Drought[] = [];
-  /** The last great eruption still felt, as a cause for failed harvests. */
-  private chill: { event: EventId; year: number } = { event: -1, year: -100 };
+  /** The last great eruption, whose veil may still cost the world a summer. */
+  private veil: { event: EventId; year: number } | undefined;
   private readonly quakes: { cells: number[]; weights: number[]; total: number };
 
   constructor(w: World) {
@@ -80,11 +80,11 @@ export class Weather {
     for (const t of w.liveTowns) {
       const i = t.li;
       t.harvest = 1 + 0.1 * climate - 0.35 * Math.max(0, -climate - 0.35) + 0.12 * (w.roll('harvest', w.year, t.id) - 0.5);
-      if (climate < -0.45 && w.year - this.chill.year < 5) strike(w, t, this.chill.event, 'famine', 0);
       t.harvest *= 1 - 0.3 * t.salt;
       t.harvest = Math.max(0.1, t.harvest * (0.85 + 0.15 * (1 - w.geo.dry[i]!)));
     }
     this.eruptionsOf(w);
+    this.darkSummer(w);
     this.droughtsOf(w);
     this.quakesOf(w);
     this.floodsOf(w);
@@ -104,19 +104,50 @@ export class Weather {
         }
       }
       if (near.length === 0 && e.size < 0.5) continue;
-      const event = w.log({ t: 'eruption', cell: e.cell, settlements: near, severity: round2(e.size) }, 0.35 + 0.65 * e.size);
+      const witnesses = near.reduce((n, id) => n + w.town(id).pop, 0);
+      const event = w.log({ t: 'eruption', cell: e.cell, settlements: near, severity: round2(e.size) }, 0.1 + 0.25 * e.size + 0.45 * e.size * ramp(witnesses, 200, 20_000) + (e.size > 0.5 ? 0.2 * ramp(w.liveTowns.length, 5, 60) : 0));
       for (const id of near) strike(w, w.town(id), event, 'eruption', e.size);
       for (const t of buried) {
         t.pop *= 0.04;
         for (const work of t.rec.works) work.history.push({ year: w.year, what: 'collapsed' });
       }
-      if (e.size > 0.5) this.chill = { event, year: w.year };
+      if (e.size > 0.5) this.veil = { event, year: w.year };
       const i = w.geo.at[e.cell]!;
       if (i >= 0) {
         w.pop[i] = w.pop[i]! * (1 - 0.8 * e.size);
         for (let k = w.geo.start[i]!; k < w.geo.start[i + 1]!; k++) w.stress[w.geo.adj[k]!] = clamp01(w.stress[w.geo.adj[k]!]! + 0.6 * e.size);
       }
     }
+  }
+
+  /** A mountain on the far side of the world can empty the granaries here, first where it is cold or dry anyway. */
+  private darkSummer(w: World): void {
+    const { veil } = this;
+    const cool = ramp(-w.climate[w.year]!, 0.4, 1);
+    if (!veil || cool <= 0) return;
+    this.veil = undefined;
+    if (w.year - veil.year > 3) return;
+    const { geo } = w;
+    const bites = (i: number): number => 0.65 * cool * Math.max(ramp(w.planet.temp[geo.cell[i]!]!, 13, 4), 0.6 * geo.dry[i]!);
+    const cells: CellId[] = [];
+    let people = 0;
+    let hungry = 0;
+    for (let i = 0; i < geo.n; i++) {
+      const hit = bites(i);
+      if (w.pop[i]! < 1 || hit < 0.05) continue;
+      w.stress[i] = clamp01(w.stress[i]! + 0.3 * hit);
+      people += w.pop[i]!;
+      hungry += w.pop[i]! * hit;
+      if (hit > 0.2) cells.push(geo.cell[i]!);
+    }
+    if (hungry < 35_000 || cells.length === 0) return;
+    const event = w.log({ t: 'famine', cells: sample(cells, cells[cells.length >> 1]!), severity: round2(hungry / people), because: 'eruption' }, 0.2 + 0.45 * ramp(hungry, 35_000, 2_500_000), [veil.event]);
+    for (const t of w.liveTowns) {
+      const hit = bites(t.li);
+      t.harvest *= 1 - hit;
+      if (hit > 0.2) strike(w, t, event, 'famine', hit);
+    }
+    for (const f of w.liveFolks) if (f.core >= 0 && bites(f.core) > 0.25) f.shock = event;
   }
 
   private droughtsOf(w: World): void {
@@ -179,13 +210,9 @@ export class Weather {
       hungry += w.pop[i]! * hit;
       if (hit > 0.2) cells.push(geo.cell[i]!);
     }
-    if (hungry < 9000 || cells.length === 0) return;
-    // A sample of the stricken country is enough for maps and memory; the centre comes first.
-    const step = Math.max(1, Math.ceil(cells.length / 40));
-    const shown = [cells.includes(centre) ? centre : cells[0]!];
-    for (let k = 0; k < cells.length; k += step) if (cells[k] !== shown[0]) shown.push(cells[k]!);
-    const weight = 0.15 + 0.5 * ramp(hungry, 9000, 900_000) + 0.25 * ramp(d.to - d.from, 3, 15);
-    d.event = w.log({ t: 'famine', cells: shown, severity: round2(hungry / Math.max(1, people)), because: d.why }, weight);
+    if (hungry < 35_000 || cells.length === 0) return;
+    const weight = 0.12 + 0.4 * ramp(hungry, 35_000, 1_500_000) + 0.25 * ramp(d.to - d.from, 3, 15);
+    d.event = w.log({ t: 'famine', cells: sample(cells, centre), severity: round2(hungry / Math.max(1, people)), because: d.why }, weight);
     for (const f of w.liveFolks) if (f.core >= 0 && bite(w, d, geo.cell[f.core]!, 1) > 0.3) f.shock = d.event;
   }
 
@@ -199,7 +226,7 @@ export class Weather {
     const hit: Town[] = [];
     for (const t of w.liveTowns) if (arcKm(w, c, t.cell) < 40 + 160 * size) hit.push(t);
     if (hit.length === 0 || size < 0.15) return;
-    const event = w.log({ t: 'quake', cell: c, settlements: hit.map((t) => t.id), severity: round2(size) }, 0.2 + 0.7 * size);
+    const event = w.log({ t: 'quake', cell: c, settlements: hit.map((t) => t.id), severity: round2(size) }, 0.08 + 0.3 * size + 0.5 * size * ramp(hit.reduce((n, t) => n + t.pop, 0), 500, 30_000));
     for (const t of hit) {
       t.pop *= 1 - 0.16 * size;
       t.wall *= 1 - 0.7 * size;
@@ -221,12 +248,14 @@ export class Weather {
     const silting = w.doom.kind === 'silting' ? w.dusk : 0;
     for (const r of [...byRiver.keys()].sort((a, b) => a - b)) {
       const rng = w.rng.fork('flood', w.year, r);
-      if (!rng.chance(0.006 + 0.02 * silting)) continue;
+      if (!rng.chance(0.0035 + 0.015 * silting)) continue;
       const towns = byRiver.get(r)!;
       const size = clamp01(0.25 + 0.75 * dpow(rng.float(), 1.5) + 0.2 * silting);
       const top = rng.int(towns.length);
       const hit = towns.filter((t) => w.planet.discharge[t.cell]! >= w.planet.discharge[towns[top]!.cell]!);
-      const event = w.log({ t: 'flood', river: r, settlements: hit.map((t) => t.id), severity: round2(size) }, 0.15 + 0.5 * size);
+      const drowned = hit.reduce((n, t) => n + t.pop, 0);
+      if (size < 0.4 || drowned < 800) continue;
+      const event = w.log({ t: 'flood', river: r, settlements: hit.map((t) => t.id), severity: round2(size) }, 0.05 + 0.25 * size + 0.35 * size * ramp(drowned, 2000, 60_000));
       for (const t of hit) {
         t.harvest *= 1 - 0.5 * size;
         t.pop *= 1 - 0.06 * size;
@@ -294,6 +323,15 @@ function planEruptions(w: World, rng: Rng): Map<number, Eruption[]> {
       else out.set(year, [e]);
     }
   }
+  if (w.doom.kind === 'winter' && vents.length > 0) {
+    // One mountain after the other: a single bad summer is survived, five in a row are not.
+    const r = rng.fork('winter');
+    const span = w.doom.to - w.doom.from;
+    for (const [at, size] of [[0.1, 1], [0.13, 0.75], [0.34, 0.9], [0.62, 0.8]] as const) {
+      const year = w.doom.from + Math.round(at * span) + r.between(0, 3);
+      if (year <= w.options.endYear) out.set(year, [...(out.get(year) ?? []), { year, cell: r.pick(vents), size }]);
+    }
+  }
   return out;
 }
 
@@ -318,6 +356,14 @@ function fillClimate(w: World, rng: Rng, eruptions: Map<number, Eruption[]>): vo
     }
     climate[year] = clamp(v, -1, 1);
   }
+}
+
+/** Some forty cells of a stricken country are enough for maps and memory; the centre comes first. */
+function sample(cells: CellId[], centre: CellId): CellId[] {
+  const step = Math.max(1, Math.ceil(cells.length / 40));
+  const shown = [cells.includes(centre) ? centre : cells[0]!];
+  for (let k = 0; k < cells.length; k += step) if (cells[k] !== shown[0]) shown.push(cells[k]!);
+  return shown;
 }
 
 export function areaShare(planet: Planet): number {

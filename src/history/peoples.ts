@@ -8,10 +8,10 @@ import { blend, capacity, usesOf } from './demography.ts';
 import { firstPantheon, godsOf, inheritPantheon } from './faith.ts';
 import { LandSearch } from './geo.ts';
 import { nameMonths, namePeople } from './naming.ts';
-import { TECH, type Folk, type World } from './world.ts';
+import { note, TECH, type Folk, type World } from './world.ts';
 
 /** Country, in km2 of easy going, beyond which daily contact fails and dialects become languages. */
-const SPAN: Record<Lifeway, number> = { forager: 950_000, fisher: 700_000, farmer: 380_000, herder: 2_400_000 };
+const SPAN: Record<Lifeway, number> = { forager: 1_250_000, fisher: 900_000, farmer: 760_000, herder: 3_400_000 };
 
 /** A detached or divided part smaller than this does not become a people of its own. */
 const LEAST_PEOPLE = 600;
@@ -248,9 +248,13 @@ export class Peoples {
 
   private vanish(w: World, f: Folk): void {
     if (f.cells > 0 && f.pop >= 150) return;
-    const heir = strongest(f.beside);
-    if (f.cells === 0) this.end(w, f, heir >= 0 && w.folk(heir).alive ? heir : this.lastTaker(w, f));
-    else this.end(w, f, heir);
+    const heir = this.nearest(w, f);
+    this.end(w, f, heir >= 0 || f.cells > 0 ? heir : this.lastTaker(w, f));
+  }
+
+  /** The living people with whom `f` shares most of its border, or -1. */
+  private nearest(w: World, f: Folk): CommId {
+    return strongest(new Map([...f.beside].filter(([id]) => w.folk(id).alive)));
   }
 
   /** Who took in most of a people that has lost its last land. */
@@ -272,7 +276,10 @@ export class Peoples {
       if (w.comm[i] !== f.id) continue;
       w.comm[i] = heir;
       if (heir < 0) w.pop[i] = 0;
-      else blend(w, heir, f.id, w.pop[i]!);
+      else {
+        blend(w, heir, f.id, w.pop[i]!);
+        this.members.get(heir)?.push(i);
+      }
     }
     f.alive = false;
     f.rec.died = w.year;
@@ -290,14 +297,14 @@ export class Peoples {
     for (const t of w.liveTowns) {
       if (t.people === from && (!only || only.has(t.li))) {
         t.people = to;
-        t.rec.people.push({ from: w.year, comm: to });
+        note(t.rec.people, { from: w.year, comm: to });
       }
       for (const q of t.rec.quarters) if (!only && q.to < 0 && q.comm === from) q.to = w.year;
     }
     for (const r of w.liveRealms) {
       if (r.people !== from || (only && !only.has(w.town(r.capital).li))) continue;
       r.people = to;
-      r.rec.people.push({ from: w.year, comm: to });
+      note(r.rec.people, { from: w.year, comm: to });
     }
   }
 
@@ -335,9 +342,9 @@ export class Peoples {
     // Overseas or cut-off parts drift away even when they are small.
     const boats = f.way === 'fisher' || f.tech[TECH.sail]! >= 0;
     const parts = this.components(w, f, boats);
-    if (parts.length > 1 && rng.chance(0.16)) {
-      // Three cells on a mainland are a district, on an island a world.
-      const off = parts.slice(1).filter((p) => people(w, p) >= LEAST_PEOPLE && (p.length >= 4 || geo.massCells[geo.mass[p[0]!]!]! < 60));
+    if (parts.length > 1 && rng.chance(0.12)) {
+      // Six cells on a mainland are a district, two on an island a world.
+      const off = parts.slice(1).filter((p) => people(w, p) >= LEAST_PEOPLE && (p.length >= 7 || (p.length >= 2 && geo.massCells[geo.mass[p[0]!]!]! < 60)));
       if (off.length > 0) {
         this.branch(w, f, off[0]!, f.way, [f.shock]);
         return;
@@ -362,7 +369,7 @@ export class Peoples {
     const first = states[0]?.[1] ?? 0;
     const second = states[1]?.[1] ?? 0;
     f.divided = second > 0.22 * f.pop ? f.divided + EPOCH_YEARS : Math.max(0, f.divided - 2 * EPOCH_YEARS);
-    if (f.divided >= 250 && eff > 0.3 * SPAN[f.way] && rng.chance(0.1)) {
+    if (f.divided >= 250 && states.length > 1 && eff > 0.3 * SPAN[f.way] && rng.chance(0.1)) {
       const r = states[1]![0];
       const theirs = this.largestPatch(w, cells.filter((i) => w.polity[i] === r));
       if (people(w, theirs) >= 0.18 * f.pop) {
@@ -526,6 +533,8 @@ export class Peoples {
     for (const id of [...suitors].sort((a, b) => a - b)) {
       if (id === x.id || !w.folk(id).alive) continue;
       const y = w.folk(id);
+      // Nobody with full granaries starts to speak like the hunters outside.
+      if (y.way === 'forager' && x.way !== 'forager') continue;
       let ruled = 0;
       for (const [r, p] of x.under) if (w.realm(r).people === id) ruled += p;
       ruled /= x.pop;
@@ -533,35 +542,38 @@ export class Peoples {
       const weight = y.pop / (y.pop + x.pop);
       const awe = Math.max(0, y.prestige - x.prestige);
       const rate =
-        0.17 * ruled * (0.35 * weight + 0.6 * awe + (y.letters >= 0 && x.letters < 0 ? 0.22 : 0)) +
-        0.13 * share * weight * (0.25 + awe) * frail +
+        0.3 * ruled * (0.35 * weight + 0.6 * awe + (y.letters >= 0 && x.letters < 0 ? 0.22 : 0)) +
+        0.42 * share * weight * (0.25 + awe) * frail +
         0.26 * (crowd.get(id) ?? 0);
-      const p = (x.pull.get(id) ?? 0) * 0.92 + rate * shelter * guard;
+      const p = (x.pull.get(id) ?? 0) * 0.95 + rate * shelter * guard;
       if (p < 0.01) x.pull.delete(id);
       else x.pull.set(id, p);
     }
-    for (const id of [...x.pull.keys()]) if (!suitors.has(id)) {
-      const p = x.pull.get(id)! * 0.85;
+    for (const id of [...x.pull.keys()]) if (!suitors.has(id) || !w.folk(id).alive) {
+      const p = w.folk(id).alive ? x.pull.get(id)! * 0.85 : 0;
       if (p < 0.01) x.pull.delete(id);
       else x.pull.set(id, p);
     }
 
     const suitor = strongest(x.pull);
     if (suitor >= 0 && x.pull.get(suitor)! >= 1) {
-      const years = w.apart(x.id, suitor);
-      if (years < 0 || years > 300) this.shift(w, x, w.folk(suitor), crowd.has(suitor));
+      const y = w.folk(suitor);
+      // Where the two still understand each other nobody changes his language; one day it is simply the same people.
+      if (w.kinship(x.id, suitor) < 0.4) this.shift(w, x, y, crowd.has(suitor));
+      else if (x.pop < 1.5 * y.pop) this.end(w, x, suitor);
       else x.pull.set(suitor, 0.6);
       return;
     }
     // Small neighbours of the same tongue and under the same rule stop being a people apart.
-    const near = strongest(x.beside);
+    const near = this.nearest(w, x);
     if (near < 0) return;
     const y = w.folk(near);
+    if (y.way === 'forager' && x.way !== 'forager') return;
     const years = w.apart(x.id, near);
-    if (years < 0 || years > 420 || x.pop > 0.45 * y.pop) return;
+    if (years < 0 || years > 700 || x.pop > 0.45 * y.pop) return;
     const together = [...x.under.keys()].some((r) => (y.under.get(r) ?? 0) > 0);
     const surrounded = border > 0 ? x.beside.get(near)! / border : 0;
-    const p = (together ? 0.16 : 0.05) * surrounded * (1 - 0.7 * x.refuge);
+    const p = (together ? 0.24 : 0.12) * surrounded * (1 - 0.7 * x.refuge);
     if (w.chance(p, 'merge', w.year, x.id)) this.end(w, x, near);
   }
 
@@ -609,7 +621,7 @@ export class Peoples {
       for (const t of w.liveTowns)
         if (t.li === i && t.people === c) {
           t.people = d;
-          t.rec.people.push({ from: w.year, comm: d });
+          note(t.rec.people, { from: w.year, comm: d });
         }
     }
   }
@@ -646,7 +658,7 @@ function firstCustoms(rng: Rng): Customs {
   return {
     burial: rng.pickWeighted(['inhumation', 'cremation', 'jar', 'mound', 'exposure'] as const, (_, i) => [5, 3, 2, 3, 1][i]!)!,
     descent: rng.pickWeighted(['patrilineal', 'matrilineal', 'bilateral'] as const, (_, i) => [6, 2, 3][i]!)!,
-    kingship: rng.pickWeighted(['dynastic', 'elective', 'divine', 'council'] as const, (_, i) => [5, 3, 2, 2][i]!)!,
+    kingship: rng.pickWeighted(['dynastic', 'elective', 'divine', 'council'] as const, (_, i) => [7, 2, 3, 1.2][i]!)!,
     house: rng.pick(['round', 'rectangular', 'courtyard', 'longhouse'] as const),
     numeralBase: rng.pickWeighted([10, 12, 20, 60, 5] as const, (_, i) => [11, 2, 4, 2, 2][i]!)!,
   };

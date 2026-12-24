@@ -1,4 +1,5 @@
-import { BIOMES, cellAtLatLon, distanceKm, locate, makePlanet, neighbours, type Biome, type Planet, type Spot } from '../../src/planet/index.ts';
+import { BIOMES, MINERALS, distanceKm, locate, makePlanet, neighbours, type Biome, type Planet, type Spot } from '../../src/planet/index.ts';
+import * as survey from '../../src/planet/survey.ts';
 import { num, str, type Args, type Command } from '../args.ts';
 import { Raster, type Colour } from '../raster.ts';
 
@@ -155,7 +156,7 @@ export class MapView {
     const r = this.each((_p, value, mix) => {
       const h = value(elevation);
       if (value(this.shore) < 0) {
-        const ice = value(Float32Array_ice(planet));
+        const ice = value(iceOn(planet));
         const t = Math.min(1, Math.sqrt(Math.max(0, -h) / 5200));
         const sea: Rgb = [168 - 88 * t, 192 - 84 * t, 203 - 62 * t];
         return ice > 0.5 ? [232, 238, 243] : sea;
@@ -176,6 +177,10 @@ export class MapView {
   rivers(r: Raster, colour: Colour = [58, 96, 140]): void {
     const { rivers, discharge, downstream } = this.planet;
     const k = Math.sqrt(this.scale * 9.1);
+    type Point = [number, number];
+    const half = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    /** Where the drawn line passes each river cell: near the middle of the cell, rounding the bend. */
+    const bend = new Map<number, Point>();
     for (const river of rivers) {
       const cells = river.cells.slice();
       const end = downstream[cells[cells.length - 1]!]!;
@@ -188,16 +193,22 @@ export class MapView {
         if (!a || !b) continue;
         if (Math.abs(a[0] - b[0]) > this.w / 2 || (m && Math.abs(m[0] - b[0]) > this.w / 2)) continue;
         const width = clampTo(0.35 + Math.sqrt(discharge[cells[i - 1]!]!) / 34, 0.5, 5) * k;
-        // Through the middles of the steps, rounding each bend.
-        const s: [number, number] = i === 1 ? a : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        const e: [number, number] = m ? [(b[0] + m[0]) / 2, (b[1] + m[1]) / 2] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const s = i === 1 ? a : half(a, b);
+        if (!m) {
+          // A river comes after the one it joins, whose bends are therefore known. Mouths stop at the shore.
+          const to = river.joins >= 0 ? (bend.get(cells[i]!) ?? b) : half(a, b);
+          r.line(s[0], s[1], to[0], to[1], colour, width);
+          continue;
+        }
+        const e = half(b, m);
+        bend.set(cells[i]!, [(s[0] + 2 * b[0] + e[0]) / 4, (s[1] + 2 * b[1] + e[1]) / 4]);
         let px = s[0];
         let py = s[1];
         for (let t = 1; t <= 6; t++) {
           const u = t / 6;
           const x = (1 - u) * (1 - u) * s[0] + 2 * u * (1 - u) * b[0] + u * u * e[0];
           const y = (1 - u) * (1 - u) * s[1] + 2 * u * (1 - u) * b[1] + u * u * e[1];
-          if (m || i === 1) r.line(px, py, x, y, colour, width);
+          r.line(px, py, x, y, colour, width);
           px = x;
           py = y;
         }
@@ -226,7 +237,7 @@ export class MapView {
 }
 
 let iceOf: { p: Planet; f: Float32Array } | undefined;
-function Float32Array_ice(p: Planet): Float32Array {
+function iceOn(p: Planet): Float32Array {
   if (iceOf?.p !== p) iceOf = { p, f: Float32Array.from(p.biome, (b) => (BIOMES[b] === 'ice' ? 1 : 0)) };
   return iceOf.f;
 }
@@ -297,43 +308,114 @@ const TEMP = rampOf([
   [20, [236, 176, 96]],
   [30, [190, 70, 50]],
 ]);
-const SEASON = rampOf([
-  [-1, [40, 80, 170]],
-  [0, [240, 240, 240]],
-  [1, [190, 90, 30]],
-]);
+const f = (x: number, digits = 0): string => x.toFixed(digits);
+const percent = (x: number): string => `${(100 * x).toFixed(1)}%`;
+const degrees = (rad: number): number => (rad * 180) / Math.PI;
+const place = (p: Planet, c: number): string => {
+  const la = degrees(p.grid.lat[c]!);
+  const lo = degrees(p.grid.lon[c]!);
+  return `${f(Math.abs(la))}${la < 0 ? 'S' : 'N'} ${f(Math.abs(lo))}${lo < 0 ? 'W' : 'E'}`;
+};
 
-function run(args: Args): void {
-  const seed = str(args, 'seed', 'tell');
-  const freq = num(args, 'freq', 64);
-  const width = num(args, 'width', 2000);
-  const t0 = performance.now();
-  const marks: string[] = [];
-  let last = t0;
-  const p = makePlanet(seed, { freq }, (e) => {
-    const t = performance.now();
-    marks.push(`${(t - last).toFixed(0)}`);
-    last = t;
-    void e;
-  });
-  console.log(`planet ${seed}: ${(performance.now() - t0).toFixed(0)} ms (${marks.join(' ')})`);
-  const out = str(args, 'out', 'out');
-  const v = new MapView(p, width);
-  v.terrain().save(`${out}/planet-${seed}.png`);
-  if (args.climate !== 'false') {
-    const w = new Raster(width, width);
-    const rain = v.field(p.rain, RAIN, true);
-    v.coast(rain);
-    const temp = v.field(p.temp, TEMP, true);
-    v.coast(temp);
-    w.blit(rain, 0, 0);
-    w.blit(temp, 0, width / 2);
-    w.save(`${out}/planet-${seed}-climate.png`);
-    void SEASON;
-  }
-  void cellAtLatLon;
-  void distanceKm;
+/** Distance from the tin of a planet to its largest belt of copper, km. */
+function tinToCopper(p: Planet): number {
+  const belt = survey.districts(p, 'copper')[0] ?? [];
+  let best = Infinity;
+  for (const t of p.deposits) if (t.mineral === 'tin') for (const c of belt) best = Math.min(best, distanceKm(p.grid, t.cell, c));
+  return best;
 }
 
-const command: Command = { name: 'planet', summary: 'make a planet, print its statistics and draw its maps', run };
+/** One line for each of several planets, to see what is usual and what is out of range. */
+function compare(seeds: string[], freq: number): void {
+  console.log('seed     land  continents  widest biome          deserts (15-35)  dry rivers  faults  tin        km  lapis  colour');
+  for (const seed of seeds) {
+    const p = makePlanet(seed, { freq });
+    const top = survey.biomeShares(p)[0]!;
+    const d = survey.desertBelts(p);
+    const { uphill, lost } = survey.drainageFaults(p);
+    const land = p.grid.areaKm2.reduce((s, a, i) => s + (p.land[i] ? a : 0), 0);
+    console.log(
+      [
+        seed.padEnd(8),
+        percent(survey.landShare(p)),
+        String(survey.continents(p).length).padEnd(11),
+        `${percent(top.share)} ${top.biome}`.padEnd(21),
+        `${percent(d.km2 / land)} (${percent(d.belt)})`.padEnd(16),
+        String(survey.desertRivers(p).length).padEnd(11),
+        String(uphill.length + lost.length).padEnd(7),
+        survey.districts(p, 'tin').map((t) => t.length).join('+').padEnd(9),
+        f(tinToCopper(p)).padStart(4),
+        String(survey.districts(p, 'lapis').length).padEnd(6),
+        `${f(survey.farthestFromColour(p))} km`,
+      ].join(' '),
+    );
+  }
+}
+
+function describe(p: Planet): void {
+  const { rivers, landmarks, deposits, sky } = p;
+  const largest = survey.continents(p).map((a) => f(a / 1e6, 1));
+  console.log(`land ${percent(survey.landShare(p))}, continents of ${largest.join(', ')} million km2`);
+  const at = [0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 1];
+  console.log(`height of the land: ${survey.hypsometry(p, at).map((h, k) => `${f(100 * at[k]!)}% below ${f(h)} m`).join(', ')}`);
+  console.log(`biomes: ${survey.biomeShares(p).map((b) => `${b.biome} ${percent(b.share)}`).join(', ')}`);
+  const d = survey.desertBelts(p);
+  console.log(`deserts: ${percent(d.belt)} between 15 and 35 degrees, ${percent(d.explained)} there or behind high ground`);
+  const bands = survey.rainBands(p, 10).reverse();
+  const row = (name: string, v: (b: survey.Band) => number): string => name + bands.map((b) => (Number.isNaN(v(b)) ? '-' : f(v(b))).padStart(6)).join('');
+  console.log(row('latitude', (b) => b.lat));
+  console.log(row('rain land', (b) => b.land).replace('land ', 'land'));
+  console.log(row('rain sea ', (b) => b.sea).replace('sea  ', 'sea '));
+
+  const { uphill, lost } = survey.drainageFaults(p);
+  const ends = ['sea', 'lake', 'river', 'sink'].map((e) => `${rivers.filter((r) => r.endsIn === e).length} in a ${e}`);
+  console.log(`rivers: ${rivers.length}, ending ${ends.join(', ')}; cells flowing uphill ${uphill.length}, going nowhere ${lost.length}`);
+  for (const r of rivers.slice().sort((a, b) => b.discharge - a.discharge || a.id - b.id).slice(0, 5))
+    console.log(`  ${f(r.discharge).padStart(6)} m3/s ${f(r.lengthKm).padStart(5)} km  ${place(p, r.cells[0]!)} to ${place(p, r.cells[r.cells.length - 1]!)}, ends in ${r.endsIn}`);
+  console.log(`  through dry country: ${survey.desertRivers(p).slice(0, 6).map((km) => `${f(km)} km`).join(', ') || 'none'}`);
+
+  const kinds = [...new Set(landmarks.map((l) => l.kind))];
+  console.log(`landmarks: ${kinds.map((k) => `${k} ${landmarks.filter((l) => l.kind === k).length}`).join(', ')}`);
+  console.log(`deposits: ${MINERALS.map((m) => `${m} ${deposits.filter((x) => x.mineral === m).length}`).join(', ')}`);
+  console.log(`  tin at ${survey.districts(p, 'tin').map((t) => place(p, t[0]!)).join(', ')}, ${f(tinToCopper(p))} km from the great copper; lapis at ${survey.districts(p, 'lapis').map((t) => place(p, t[0]!)).join(', ')}`);
+  console.log(`  farthest that a farmer lives from anything to colour with: ${f(survey.farthestFromColour(p))} km`);
+
+  console.log(`sky: year ${f(sky.yearDays, 2)} days, month ${f(sky.monthDays, 2)}, tilt ${f(degrees(sky.axialTilt), 1)}, wanderers ${sky.wanderers.map((w) => w.colour).join(' ')}`);
+  console.log(`  comets ${sky.comets.map((c) => `${c.look} every ${f(c.periodYears)} years from ${c.firstYear}`).join(', ')}; new stars ${sky.newStars.map((n) => n.year).join(', ') || 'none'}`);
+  const sites = survey.goodSites(p, 5);
+  const years = 4000;
+  console.log(`  eclipses in ${years} years, mean years between two: total sun, 2/5 of the sun, 1/3 of the moon`);
+  survey.eclipseRates(p, sites, 0, years - 1).forEach((r, k) => console.log(`    ${place(p, sites[k]!).padEnd(9)} ${f(r.total).padStart(4)} ${f(r.partial, 1).padStart(5)} ${f(r.lunar, 1).padStart(5)}`));
+}
+
+function run(args: Args): void {
+  const freq = num(args, 'freq', 64);
+  const seeds = str(args, 'seeds', '');
+  if (seeds) {
+    compare(seeds.split(','), freq);
+    return;
+  }
+  const seed = str(args, 'seed', 'tell');
+  const width = num(args, 'width', 2000);
+  const out = str(args, 'out', 'out');
+  const t0 = performance.now();
+  const p = makePlanet(seed, { freq });
+  console.log(`planet ${seed}, ${p.grid.count} cells, ${f(performance.now() - t0)} ms`);
+  describe(p);
+  if (args.maps === 'false') return;
+
+  const v = new MapView(p, width);
+  v.terrain().save(`${out}/planet-${seed}.png`);
+  const weather = new Raster(width, 2 * v.h);
+  const rain = v.field(p.rain, RAIN, true);
+  v.coast(rain);
+  const temp = v.field(p.temp, TEMP, true);
+  v.coast(temp);
+  weather.blit(rain, 0, 0);
+  weather.blit(temp, 0, v.h);
+  weather.save(`${out}/planet-${seed}-climate.png`);
+  console.log(`${out}/planet-${seed}.png, ${out}/planet-${seed}-climate.png (rain above, temperature below)`);
+}
+
+const command: Command = { name: 'planet', summary: 'make a planet, print its statistics and draw its maps (--seeds a,b,c compares)', run };
 export default command;

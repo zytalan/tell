@@ -10,10 +10,10 @@ import { nameRealm } from './naming.ts';
 import { newcomer } from './persons.ts';
 import type { Sim } from './sim.ts';
 import type { CommId, EventId, PersonId, Polity, PolityId, Reign } from './types.ts';
-import { TECH, type PolityKind, type Realm, type Town, type World } from './world.ts';
+import { note, TECH, type PolityKind, type Realm, type Town, type World } from './world.ts';
 
 /** How far orders carry in each kind of state, relative to a kingdom. */
-const SCOPE: Record<PolityKind, number> = { chiefdom: 0.6, 'city-state': 0.75, kingdom: 1, empire: 1.25, confederation: 1.35, league: 1 };
+const SCOPE: Record<PolityKind, number> = { chiefdom: 0.6, 'city-state': 0.7, kingdom: 0.95, empire: 1.15, confederation: 1.25, league: 0.9 };
 
 /** Years after which a realm takes stock again even if nothing has changed. */
 const STALE = 6;
@@ -24,6 +24,8 @@ export interface Establishment {
   kind: PolityKind;
   ruler: PersonId;
   heirOf?: PolityId;
+  /** Whether the family that ruled `heirOf` has come back. */
+  restored?: boolean;
   /** Towns that join at once, besides the capital. */
   with?: Town[];
   spirit: number;
@@ -55,7 +57,7 @@ export class States {
       reigns: [],
       overlord: [{ from: w.year, polity: -1 }],
       heirOf: o.heirOf ?? -1,
-      name: nameRealm(w, o.people, o.town.id, o.ruler, rng.fork('name'), wide),
+      name: nameRealm(w, o.people, o.town.id, o.ruler, rng.fork('name'), wide, o.heirOf ?? -1, o.restored),
       writing: [],
     };
     const r: Realm = {
@@ -73,6 +75,7 @@ export class States {
       spirit: clamp01(o.spirit),
       right: 0.55,
       calm: 0.6,
+      burden: 0,
       wealth: 0.5,
       people0: 0,
       levy: 0,
@@ -88,10 +91,13 @@ export class States {
       rimYear: -1000,
       shock: -1,
       shockYear: -1000,
+      crowned: -1,
+      most: 0,
       lastWar: -1000,
       lastBuilt: -1000,
       conquests: 0,
       bled: 0,
+      drive: 1,
       alive: true,
     };
     w.polities.push(rec);
@@ -124,12 +130,11 @@ export class States {
     }
     t.realm = to?.id ?? -1;
     t.since = w.year;
-    const last = t.rec.rule[t.rec.rule.length - 1]!;
-    if (last.from === w.year) last.polity = t.realm;
-    else t.rec.rule.push({ from: w.year, polity: t.realm });
+    note(t.rec.rule, { from: w.year, polity: t.realm });
     if (to) {
       to.towns.push(t.id);
       to.far.push(5);
+      to.most = Math.max(to.most, to.towns.length);
       to.rimYear = -1000;
       t.loyalty = 0.25 + 0.5 * w.kinship(t.people, to.people);
     } else t.loyalty = 0.6;
@@ -161,7 +166,7 @@ export class States {
 
   moveSeat(r: Realm, t: Town): void {
     r.capital = t.id;
-    r.rec.capital.push({ from: this.w.year, settlement: t.id });
+    note(r.rec.capital, { from: this.w.year, settlement: t.id });
     r.rimYear = -1000;
     t.loyalty = Math.max(t.loyalty, 0.75);
   }
@@ -174,9 +179,18 @@ export class States {
     w.liveRealms = w.liveRealms.filter((x) => x !== r);
     r.rec.ended = w.year;
     r.rec.end = by >= 0 ? { cause, by } : { cause };
-    const peak = r.rec.kind.some((k) => k.what === 'empire') ? 0.35 : r.rec.kind.some((k) => k.what === 'kingdom') ? 0.2 : 0;
-    const event = w.log({ t: 'state-end', polity: r.id, cause, by }, 0.2 + peak + 0.2 * ramp(w.year - r.rec.founded, 100, 500), [...causes, r.shock]);
+    const fame = 0.06 + 0.5 * ramp(r.most, 1, 30) + 0.08 * ramp(w.town(r.capital).pop, 1500, 15_000) + 0.12 * ramp(w.year - r.rec.founded, 100, 600);
+    const event = w.log({ t: 'state-end', polity: r.id, cause, by }, fame, causes);
     s.rulers.close(r, end, [event]);
+    if (by < 0) {
+      // With the court go the clerks, the market days and the watch on the roads. A village hardly notices; a country does.
+      const depth = 0.08 + 0.3 * ramp(r.towns.length, 2, 20);
+      for (const id of r.towns) {
+        const t = w.town(id);
+        t.order *= 1 - depth;
+        t.trade *= 1 - depth;
+      }
+    }
     for (const id of r.towns.slice()) this.take(w.town(id), undefined);
     for (const v of r.vassals.slice()) this.setOverlord(w.realm(v), undefined);
     this.setOverlord(r, undefined);
@@ -195,9 +209,7 @@ export class States {
       old.vassals = old.vassals.filter((v) => v !== r.id);
     }
     r.overlord = id;
-    const last = r.rec.overlord[r.rec.overlord.length - 1]!;
-    if (last.from === w.year) last.polity = id;
-    else r.rec.overlord.push({ from: w.year, polity: id });
+    note(r.rec.overlord, { from: w.year, polity: id });
     if (lord) lord.vassals.push(r.id);
   }
 
@@ -220,6 +232,7 @@ export class States {
       (0.7 + 0.6 * r.spirit) *
       SCOPE[r.kind] *
       (f.way === 'herder' ? 1.35 : 1) *
+      r.drive *
       (1 - 0.4 * w.dusk);
     s.roads.search(w, [r.capital], Math.max(9, 2.4 * r.reach), (a, b, d) => (a.realm === r.id && b.realm === r.id ? d * 0.8 : d));
     r.far = r.towns.map((t) => Math.min(60, s.roads.far(t)));
@@ -253,7 +266,7 @@ export class States {
     let men = 0.022 * ruled;
     // Among herders every grown man is a rider, and the whole people comes when it is called.
     if (f.way === 'herder') men += (k('horse') ? 0.09 : 0.05) * Math.min(f.pop, 400_000);
-    r.levy = men * (0.45 + 0.75 * r.spirit) * arms * (1 - 0.7 * r.bled);
+    r.levy = men * (0.45 + 0.75 * r.spirit) * arms * (1 - 0.7 * r.bled) * (0.5 + 0.5 * r.drive);
   }
 
   /** Strength that a state can bring to bear `days` away from its capital. */
@@ -290,9 +303,7 @@ export class States {
     // A name for the whole is given up reluctantly.
     if (next === 'chiefdom' && now !== 'confederation' && !w.chance(0.3, 'demote', r.id, w.year)) return;
     r.kind = next;
-    const last = r.rec.kind[r.rec.kind.length - 1]!;
-    if (last.from === w.year) last.what = next;
-    else r.rec.kind.push({ from: w.year, what: next });
+    note(r.rec.kind, { from: w.year, what: next });
   }
 
   /** Every 25 years: who rules the open country, and new states among towns that rule themselves. */
@@ -317,13 +328,15 @@ export class States {
     const { w } = this;
     for (const t of w.liveTowns.slice()) {
       if (t.realm >= 0 || !t.alive) continue;
-      const need = 0.42 + (w.dusk > 0 ? 0.3 * w.dusk : 0);
+      const need = 0.5 + 0.3 * w.dusk;
       if (t.order < need) continue;
-      const p = 0.3 * ramp(t.order, need, 0.8) * ramp(t.pop, 350, 2200) * (1 - w.dusk);
+      const p = 0.24 * ramp(t.order, need, 0.85) * ramp(t.pop, 700, 4000) * (1 - w.dusk);
       if (!w.chance(p, 'sprout', t.id, w.year)) continue;
       const f = w.folk(t.people);
       const rng = w.rng.fork('sprout', t.id, w.year);
-      const chief = newcomer(w, t.people, rng.chance(0.93) ? 'm' : 'f', rng.between(26, 46), -1, { martial: 0.75 });
+      const exile = this.s.rulers.pretender(t.id);
+      const back = exile && rng.chance(0.6) ? exile : undefined;
+      const chief = back?.person ?? newcomer(w, t.people, rng.chance(0.93) ? 'm' : 'f', rng.between(26, 46), -1, { martial: 0.75 });
       const kind: PolityKind = f.way === 'herder' ? 'confederation' : t.pop > 3000 && t.order > 0.72 ? 'city-state' : 'chiefdom';
       // Neighbours who rule themselves and speak the same come along if they are small.
       const others = t.links
@@ -331,8 +344,9 @@ export class States {
         .map((l) => w.town(l.to))
         .filter((o) => o.realm < 0 && o.pop < 0.6 * t.pop && w.kinship(o.people, t.people) > 0.5 && rng.chance(0.45))
         .slice(0, 2);
-      const before = this.formerState(t);
-      this.found({ town: t, people: t.people, kind, ruler: chief, with: others, spirit: rng.range(0.45, 0.75), heirOf: before, causes: [w.year - t.shock.year < 60 ? t.shock.event : -1] });
+      const before = back?.throne ?? this.formerState(t);
+      const why = back?.event ?? (w.year - t.shock.year < 60 ? t.shock.event : -1);
+      this.found({ town: t, people: t.people, kind, ruler: chief, with: others, spirit: rng.range(0.45, 0.75), heirOf: before, restored: back !== undefined, causes: [why] });
     }
   }
 
@@ -383,15 +397,20 @@ export class States {
     const { w } = this;
     const seat = w.town(r.capital);
     const ruler = w.persons[r.ruler]!.traits;
-    let strange = 0;
+    // What counts is how much of the state lives within sight of strangers: a village does, most of an empire does not.
+    const seen = new Map<number, number>();
     for (const e of r.rim) {
       const o = w.town(e.other);
       const hostile = e.realm >= 0 && ((r.grudges.get(e.realm)?.weight ?? 0) > 0.4 || w.realm(e.realm).kind === 'confederation');
-      strange += hostile ? 1 : 1 - w.kinship(o.people, r.people);
+      seen.set(e.own, Math.max(seen.get(e.own) ?? 0, hostile ? 1 : 1 - w.kinship(o.people, r.people)));
     }
-    const frontier = r.rim.length > 0 ? strange / r.rim.length : 0.2;
-    const comfort = 0.55 * ramp(seat.pop, 5000, 70_000) + 0.45 * (1 - frontier) * ramp(r.towns.length, 2, 12);
-    r.spirit = clamp(r.spirit + 0.021 * frontier * r.spirit * (1 - r.spirit) - 0.0058 * comfort * r.spirit - 0.004 * w.dusk, 0.04, 0.97);
+    let edge = r.rim.length > 0 ? 0 : 0.25 * r.towns.length;
+    for (const v of seen.values()) edge += v;
+    const many = r.towns.length;
+    edge *= (1 - 0.55 * ramp(many, 6, 30)) / many;
+    const comfort = 0.5 * ramp(seat.pop, 5000, 60_000) + 0.5 * ramp(many, 4, 30);
+    r.burden = clamp(r.burden + 0.006 * (0.4 + r.calm) * (0.55 + 0.45 * ramp(many, 1, 8)), 0, 1.3);
+    r.spirit = clamp(r.spirit + 0.022 * edge * r.spirit * (1 - r.spirit) - (0.0035 + 0.0085 * comfort + 0.004 * r.burden) * r.spirit - 0.004 * w.dusk, 0.04, 0.97);
 
     let hungry = 0;
     let loyal = 0;
@@ -406,7 +425,7 @@ export class States {
       weight += v;
       const kin = w.kinship(t.people, r.people);
       const target =
-        0.24 + 0.36 * kin + 0.22 * r.calm + 0.16 * r.spirit + 0.1 * ruler.just + 0.16 * ramp(w.year - t.since, 0, 140) - 0.6 * ramp(over, 0.6, 1.7) - 0.35 * t.hunger - (kin < 0.3 && w.year - t.since < 30 ? 0.12 : 0);
+        0.2 + 0.36 * kin + 0.22 * r.calm + 0.16 * r.spirit + 0.1 * ruler.just + 0.16 * ramp(w.year - t.since, 0, 140) - 0.6 * ramp(over, 0.6, 1.7) - 0.35 * t.hunger - (kin < 0.3 && w.year - t.since < 30 ? 0.12 : 0);
       t.loyalty = clamp01(t.loyalty + (target - t.loyalty) * 0.09);
       if (id === r.capital) t.loyalty = Math.max(t.loyalty, 0.55);
       loyal += v * t.loyalty;
@@ -422,7 +441,7 @@ export class States {
     const minor = r.ward >= 0 ? 0.08 : 0;
     const frail = w.age(r.ruler) > 66 ? 0.05 : 0;
     const target =
-      0.3 + 0.3 * r.spirit + 0.2 * r.right + 0.1 * (ruler.just - 0.5) + 0.2 * (loyal - 0.4) - 0.55 * hungry - 0.3 * far - 0.12 * Math.min(2, r.wars.length) - 0.25 * r.bled - minor - frail - 0.3 * w.dusk;
+      0.24 + 0.33 * r.spirit + 0.2 * r.right + 0.1 * (ruler.just - 0.5) + 0.2 * (loyal - 0.4) - 0.55 * hungry - 0.3 * far - 0.12 * Math.min(2, r.wars.length) - 0.25 * r.bled - 0.45 * ramp(r.burden, 0.5, 1.15) - minor - frail - 0.3 * w.dusk;
     r.calm = clamp01(r.calm + (target - r.calm) * 0.13);
     r.bled = Math.max(0, r.bled - 0.045);
     r.wealth = clamp(r.wealth + 0.05 * (0.4 + r.calm) - 0.03 - 0.08 * r.wars.length - 0.06 * hungry, 0, 4);
@@ -436,7 +455,7 @@ export class States {
   /** Crises: most years nothing happens; when the peace is thin enough something does. */
   private trouble(r: Realm): void {
     const { w, s } = this;
-    const strain = ramp(r.calm, 0.42, 0.1);
+    const strain = ramp(r.calm, 0.45, 0.12);
     const rng = w.rng.fork('trouble', r.id, w.year);
     if (rng.chance(0.0011 + 0.075 * dpow(strain, 1.6) + 0.02 * w.dusk * w.dusk)) {
       const shaky = r.towns.filter((t) => t !== r.capital && w.town(t).loyalty < 0.4);
@@ -444,10 +463,10 @@ export class States {
       const pick = rng.weighted([
         0.35 + 0.9 * (1 - r.right) + (r.general >= 0 ? 0.35 : 0),
         many > 1 ? (2.2 * shaky.length) / many : 0,
-        many >= 4 ? 1.3 * strain * (0.4 + ramp(many, 4, 16)) : 0,
-        many < 4 ? 0.55 * strain * (1 - r.spirit) + 0.8 * w.dusk : 0.3 * strain * w.dusk,
+        many >= 4 ? 2.4 * strain * (0.4 + ramp(many, 4, 16)) : 0,
+        many < 4 ? strain * (0.4 + 0.9 * (1 - r.spirit)) + 0.8 * w.dusk : 0.3 * strain * w.dusk,
       ]);
-      const why = [w.year - r.shockYear < 25 ? r.shock : -1];
+      const why = this.blame(r);
       if (pick === 0) s.rulers.coup(r, why);
       else if (pick === 1) this.revolt(r, w.town(rng.pick(shaky)), why);
       else if (pick === 2) this.breakUp(r, why);
@@ -463,6 +482,17 @@ export class States {
         return;
       }
     }
+  }
+
+  /** What people would name if asked why everything is going wrong this year. */
+  private blame(r: Realm): EventId[] {
+    const { w } = this;
+    const out: EventId[] = [];
+    if (w.year - r.shockYear < 25) out.push(r.shock);
+    if (r.wars.length > 0) out.push(w.wars[r.wars[0]!]!.last);
+    // A child on the throne, or a man whom nobody wanted there.
+    if ((r.ward >= 0 || r.right < 0.3) && w.year - r.reignFrom < 20) out.push(r.crowned);
+    return out;
   }
 
   /** A town rises against its state; if it can hold out, a new state is born. */
@@ -481,9 +511,13 @@ export class States {
     const crown = this.power(r, days) * 0.55;
     const kin = w.kinship(t.people, r.people);
     const lord = kin > 0.6 && rng.chance(0.55);
-    const leader = newcomer(w, lord ? r.people : t.people, rng.chance(0.95) ? 'm' : 'f', rng.between(28, 52), r.id, { martial: 0.75, just: 0.5 });
+    // The heir of those who once ruled here may have waited for this day at a foreign court.
+    const exile = s.rulers.pretender(t.id);
+    const back = exile && rng.chance(0.7) ? exile : undefined;
+    const leader = back?.person ?? newcomer(w, lord ? r.people : t.people, rng.chance(0.95) ? 'm' : 'f', rng.between(28, 52), r.id, { martial: 0.75, just: 0.5 });
+    if (back) causes = [...causes, back.event];
     const since = Math.max(w.year - rng.between(2, 9), w.persons[leader]!.born + 24, t.since);
-    if (since < w.year) w.persons[leader]!.roles.push({ from: since, to: w.year, role: lord ? 'governor' : 'rebel', at: t.id, polity: r.id });
+    if (!back && since < w.year) w.persons[leader]!.roles.push({ from: since, to: w.year, role: lord ? 'governor' : 'rebel', at: t.id, polity: r.id });
     const win = force / (force + crown);
     const success = rng.chance(win);
     const event = w.log({ t: 'rebellion', polity: r.id, settlement: t.id, leader, success }, 0.25 + 0.3 * ramp(t.pop, 1500, 25_000), causes);
@@ -496,7 +530,12 @@ export class States {
       return;
     }
     r.calm *= 0.8;
-    const q = this.found({ town: t, people: t.people, kind: t.pop > 3000 && t.order > 0.72 ? 'city-state' : 'chiefdom', ruler: leader, with: friends, heirOf: r.id, spirit: 0.55 + 0.3 * (1 - kin), causes: [event] });
+    // A small place that has thrown out the tax collector does not set up a throne of its own.
+    if (t.pop < 1000 && friends.length === 0) {
+      this.take(t, undefined);
+      return;
+    }
+    const q = this.found({ town: t, people: t.people, kind: t.pop > 3000 && t.order > 0.72 ? 'city-state' : 'chiefdom', ruler: leader, with: friends, heirOf: back?.throne ?? r.id, restored: back !== undefined, spirit: 0.55 + 0.3 * (1 - kin), causes: [event] });
     this.hold(r, q.id, 0.55, event);
     this.hold(q, r.id, 0.45, event);
     if (r.alive && r.towns.length > 0 && this.power(r, days) > force * 0.9 && rng.chance(0.6)) s.wars.declare(r, q, 'rebellion', [event]);
@@ -506,7 +545,7 @@ export class States {
   breakUp(r: Realm, causes: EventId[]): void {
     const { w } = this;
     const rng = w.rng.fork('breakup', r.id, w.year);
-    const survives = rng.chance(0.3 + 0.4 * r.spirit);
+    const survives = rng.chance(0.08 + 0.35 * r.spirit);
     const seat = w.town(r.capital);
     const provinces = r.towns.map((id) => w.town(id)).filter((t) => t !== seat);
     provinces.sort((a, b) => b.pop * (0.5 + b.order) - a.pop * (0.5 + a.order) || a.id - b.id);
@@ -517,7 +556,7 @@ export class States {
     for (const t of provinces) {
       if (!free.has(t)) continue;
       free.delete(t);
-      if (t.order < 0.5 || t.pop < 700 || !rng.chance(0.62)) {
+      if (t.order < 0.55 || t.pop < 1400 || !rng.chance(0.38)) {
         this.take(t, undefined);
         continue;
       }
@@ -534,6 +573,7 @@ export class States {
     }
     if (survives) {
       r.calm = 0.35;
+      r.burden *= 0.3;
       r.shock = event;
       r.shockYear = w.year;
       this.refresh(r);

@@ -10,7 +10,7 @@ import { standing } from './weather.ts';
 /** Days within which the countryside brings its surplus to a town. */
 const HINTERLAND = 4.5;
 /** A place with fewer people is no longer counted as a town. */
-const HAMLET = 130;
+export const HAMLET = 130;
 
 export interface Founding {
   by: CommId;
@@ -29,7 +29,7 @@ export class Towns {
 
   constructor(w: World, roads: Roads) {
     this.roads = roads;
-    this.most = Math.min(250, Math.round(14 + w.geo.n / 40));
+    this.most = Math.min(230, Math.round(14 + w.geo.n / 40));
   }
 
   found(w: World, li: number, o: Founding): Town {
@@ -75,6 +75,7 @@ export class Towns {
       has: new Set(),
       sieges: 0,
       immune: 0,
+      best: 0,
       alive: true,
     };
     w.settlements.push(rec);
@@ -126,14 +127,17 @@ export class Towns {
     const watered = k('irrigation') * ramp(geo.flood[t.li]! / geo.grid.areaKm2[t.cell]!, 1, 14) * (t.onRiver ? 1 : 0);
     const share = 0.026 + 0.006 * k('pottery') + 0.01 * k('wheel') + 0.02 * watered + 0.01 * k('iron') + 0.006 * k('horse') + 0.01 * k('coinage') + 0.008 * k('brick');
     const place = geo.site[t.li]! * (t.onRiver || geo.river[t.li]! < 0.05 ? 1 : 0.45);
-    let room = (120 + share * t.fields) * (0.45 + 0.75 * place) * (0.55 + 0.45 * t.order) + 0.9 * t.trade;
+    let room = (120 + share * t.fields) * (0.45 + 0.75 * place) * (0.42 + 0.58 * t.order) + 0.9 * t.trade;
     if (t.realm >= 0) {
       const r = w.realm(t.realm);
       if (r.capital === t.id) room += r.people0 * 0.014 * (0.4 + 0.6 * r.calm);
     }
     if (k('aqueduct') === 0) room = Math.min(room, 45_000 + 0.35 * room);
-    t.room = room * (1 - 0.35 * w.dusk);
+    // At the end the countryside keeps what it grows. Out-of-the-way places lose the least, having had the least to lose.
+    const night = ramp(w.dusk, 0.05, 0.8);
+    t.room = room * (1 - 0.94 * night * night * (0.62 + 0.38 * (1 - geo.refuge[t.li]!)));
     t.salt = watered > 0 ? w.worn[t.li]! : 0;
+    t.best = Math.max(t.best, t.pop);
     // The habit of being governed grows where people are many, and is learnt from those who have it.
     let taught = 0;
     for (const l of t.links) taught = Math.max(taught, w.town(l.to).order / (1 + l.days / 6));
@@ -146,7 +150,7 @@ export class Towns {
     const { geo, comm, pop, tilled, serves, servesDays } = w;
     let peasants = 0;
     for (const f of w.liveFolks) if (f.way === 'farmer') peasants += f.pop;
-    const wanted = Math.min(this.most, peasants / 120_000) * (1 - 0.8 * w.dusk);
+    const wanted = Math.min(this.most, peasants / 150_000) * (1 - 0.95 * w.dusk);
     const open = wanted - w.liveTowns.length;
     if (open <= 0) return;
     const candidates: { i: number; s: number }[] = [];
@@ -190,7 +194,7 @@ export class Towns {
     if (t.pop > 900 && !has('temple') && roll('temple', 0.35)) this.build(w, t, 'temple', -1, t.rec.patron);
     if (t.pop > 1800 && t.trade > 400 && !has('market') && roll('market', 0.25)) this.build(w, t, 'market', -1);
     if (t.pop > 1500 && w.planet.coastal[t.cell] && f.tech[TECH.sail]! >= 0 && t.trade > 500 && !has('harbour') && roll('harbour', 0.3)) this.build(w, t, 'harbour', -1);
-    if (t.pop > 700 && t.sieges > 0 && t.wall < 0.4 && roll('wall', 0.5)) this.build(w, t, 'wall', -1);
+    if (t.pop > 1100 && t.wall < 0.3 && t.sieges > 0 && w.year - t.shock.year < 60 && t.shock.kind === 'war' && roll('wall', 0.4)) this.build(w, t, 'wall', -1);
     if (t.pop > 1500 && t.hunger > 0.3 && !has('granary') && roll('granary', 0.35)) this.build(w, t, 'granary', -1);
     if (t.onRiver && f.tech[TECH.irrigation]! >= 0 && w.geo.flood[t.li]! > 4 * w.geo.grid.areaKm2[t.cell]! && t.pop > 900 && !has('canal') && roll('canal', 0.3)) this.build(w, t, 'canal', -1);
     if (t.pop > 2500 && (t.makes.includes('bronze') || t.makes.includes('cloth') || t.makes.includes('glass') || t.makes.includes('pot')) && !has('workshop') && roll('workshop', 0.2)) this.build(w, t, 'workshop', -1);
@@ -198,20 +202,23 @@ export class Towns {
 
   /** Put up a work, or rebuild one of its kind that has fallen. */
   build(w: World, t: Town, kind: Work['kind'], by: PersonId, deity?: DeityId, causes: EventId[] = []): Work {
-    const fallen = t.rec.works.find((x) => x.kind === kind && !standing(x) && kind !== 'tomb' && kind !== 'stela' && (deity === undefined || x.deity === deity));
+    // A town has one wall and one palace, however often they are renewed; tombs, stones and the houses of different gods add up.
+    const single = kind !== 'tomb' && kind !== 'stela' && kind !== 'temple';
+    const old = t.rec.works.find((x) => x.kind === kind && (single || (kind === 'temple' && !standing(x) && (deity === undefined || x.deity === deity))));
     let work: Work;
-    if (fallen) {
-      work = fallen;
+    if (old) {
+      work = old;
       work.history.push({ year: w.year, what: 'rebuilt' });
     } else work = w.addWork(t, kind, by, deity);
     if (kind === 'wall') t.wall = Math.max(t.wall, 0.45 + 0.4 * ramp(t.pop, 1500, 15_000) + (w.folk(t.people).tech[TECH.brick]! >= 0 ? 0.1 : 0));
     const size = { temple: 0.2, palace: 0.25, wall: 0.2, canal: 0.2, archive: 0.15, granary: 0.08, harbour: 0.15, tomb: 0.18, market: 0.08, workshop: 0.06, stela: 0.12 }[kind];
-    w.log({ t: 'building', settlement: t.id, work: work.id, what: kind, by, again: fallen !== undefined }, size * (0.6 + 0.8 * ramp(t.pop, 1000, 30_000)) + (by >= 0 ? 0.05 : 0), causes);
+    w.log({ t: 'building', settlement: t.id, work: work.id, what: kind, by, again: old !== undefined }, size * (0.6 + 0.8 * ramp(t.pop, 1000, 30_000)) + (by >= 0 ? 0.05 : 0), causes);
     return work;
   }
 
   /** One year in the life of every town. */
   yearly(w: World): void {
+    const { dusk } = w;
     let died = false;
     for (const t of w.liveTowns) {
       const want = Math.max(0, 0.8 - t.harvest);
@@ -222,7 +229,9 @@ export class Towns {
       else t.pop += Math.max(-0.12 * t.pop, 0.035 * (room - t.pop));
       if (t.hunger > 0.25) t.pop *= 1 - 0.1 * (t.hunger - 0.25);
       t.wall *= 0.9985;
-      if (t.pop < HAMLET && w.year - t.rec.founded > 5) {
+      // Small markets close when a better one opens down the road. At the end great towns are given up as well, once they are shells.
+      const quits = t.pop < 4000 && w.year - t.rec.founded > 80 ? 0.005 * ramp(t.pop, 600, 200) + dusk * dusk * (0.03 * ramp(t.pop, 600, 100) + 0.065 * hollow(t) * ramp(t.pop, 4000, 800) * (1 - 0.6 * w.geo.refuge[t.li]!)) : 0;
+      if ((quits > 0 && w.chance(quits, 'closed', t.id, w.year)) || (t.pop < HAMLET && w.year - t.rec.founded > 5)) {
         this.abandon(w, t);
         died = true;
         continue;
@@ -244,6 +253,11 @@ export class Towns {
     w.mapVersion++;
     w.lost.push(t.id);
   }
+}
+
+/** 0..1, how far a town has shrunk inside its own walls. */
+export function hollow(t: Town): number {
+  return ramp(t.pop, 0.35 * t.best, 0.06 * t.best);
 }
 
 function near(w: World, i: number, j: number, km: number): boolean {

@@ -29,9 +29,15 @@ import {
 
 /** Segment id of an IPA symbol that must exist. */
 export function seg(ipa: string): number {
-  const id = segByIpa(ipa);
+  const id = segIfAny(ipa);
   if (id === undefined) throw new Error(`No segment ${ipa}`);
   return id;
+}
+
+/** The same for text that may not be a sound at all. */
+export function segIfAny(ipa: string): number | undefined {
+  // Tables are typed on ordinary keyboards: with the plain letter g, and with accents that are one character with their vowel.
+  return segByIpa(ipa) ?? segByIpa((ipa.includes('ç') ? ipa : ipa.normalize('NFD')).replaceAll('g', 'ɡ'));
 }
 
 /** Segment ids of a space-separated list of IPA symbols. */
@@ -580,7 +586,7 @@ const KIN: [string, number][] = [
   ['θ s', 0.2], ['θ t', 0.25], ['θ f', 0.2], ['ð v', 0.25], ['w v', 0.15], ['w b', 0.35], ['w ɡʷ', 0.2], ['w ɡ', 0.4], ['w β', 0.12], ['w ʋ', 0.08], ['v ʋ', 0.08], ['w ʍ', 0.1],
   ['j dʒ', 0.35], ['j ʒ', 0.35], ['j ʝ', 0.1], ['j ɟ', 0.3], ['j ʎ', 0.22], ['j l', 0.4], ['j ɣ', 0.38], ['j ɡ', 0.45], ['j ɲ', 0.4], ['w ɣ', 0.35], ['w l', 0.42], ['w ɫ', 0.25],
   ['ŋ n', 0.2], ['ɲ n', 0.18], ['m n', 0.3], ['m b', 0.32], ['n d', 0.35], ['ŋ ɡ', 0.35], ['p f', 0.22], ['p ɸ', 0.15], ['b v', 0.2], ['b β', 0.12], ['k x', 0.22], ['ɡ ɣ', 0.12],
-  ['r ʁ', 0.15], ['r ʀ', 0.06], ['r ɾ', 0.04], ['r ɹ', 0.06], ['r ʐ', 0.35], ['ʁ h', 0.35], ['ɬ l', 0.18], ['ɬ s', 0.3], ['tɬ t', 0.3], ['tɬ k', 0.45], ['ʃ x', 0.35], ['ʃ s', 0.15], ['ʒ z', 0.15],
+  ['r ʁ', 0.15], ['r ʀ', 0.06], ['r ɾ', 0.04], ['r ɹ', 0.06], ['r ʐ', 0.35], ['ɾ ʁ', 0.2], ['ɹ ʁ', 0.2], ['l ʁ', 0.45], ['ʁ h', 0.35], ['ɬ l', 0.18], ['ɬ s', 0.3], ['tɬ t', 0.3], ['tɬ k', 0.45], ['ʃ x', 0.35], ['ʃ s', 0.15], ['ʒ z', 0.15],
 ];
 
 function consonantDistance(a: Consonant, b: Consonant): number {

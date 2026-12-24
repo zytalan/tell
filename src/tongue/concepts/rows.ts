@@ -9,10 +9,11 @@
  * - English: regular forms are worked out by english.ts, irregular ones spelled out: `foot/feet`, `give/gave/given`,
  *   `good/better/best`, `dead/-` (no comparison). `water~` cannot be counted, `cattle*` is always plural.
  *   In brackets the prepositions English wants, `-` for none, and the shape of a complement clause:
- *   `road [at:on]`, `wait [p:for]`, `tell/told/told [r:- comp:that]`. Adverbs give their place: `never [mid neg]`.
+ *   `road [at:on]`, `wait [p:for]`, `tell/told/told [r:- comp:that]`. Defective verbs name their infinitive:
+ *   `can/could/been able to [comp:bare modal inf:be_able_to]`. Adverbs give their place: `never [mid neg]`.
  * - keep freq: `.80 40`.
  * - marks: `@` has a pictogram of the same name, `@sun` borrows that of the sun; `!wheel` needs a technique or institution;
- *   `~sea ~river` is known only in such country; `+person+place` serves in names; `taboo.3`; `=12` value; `the` one of its kind.
+ *   `~sea ~river` is known only in such country; `+person+place` serves in names; `taboo.3`; `=12` or `=1/3` value; `the` one of its kind.
  * - drifts to: `day .7, god .2`.
  * - built from: compounds with the head last, `big man .5`, and derivations, `agent(to-hunt) .6`.
  *
@@ -79,13 +80,15 @@ export function verb(text: string): VerbEnglish {
     past: past ?? pastTense(s),
     pp: pp ?? past ?? pastTense(s),
     ing: gerund(s),
-    ...preps(b.pairs, ['comp']),
+    ...preps(b.pairs, ['comp', 'inf']),
   };
   if (s.startsWith('be ')) {
     const rest = s.slice(2);
     Object.assign(en, { past: 'was' + rest, pp: 'been' + rest, first: 'am' + rest, pl: 'are' + rest, pastPl: 'were' + rest });
   }
   if (b.pairs['comp']) en.comp = b.pairs['comp'] as 'that' | 'to' | 'bare';
+  if (b.words.includes('modal')) Object.assign(en, { modal: true, third: s });
+  if (b.pairs['inf']) Object.assign(en, { inf: b.pairs['inf'], ing: gerund(b.pairs['inf']) });
   return en;
 }
 
@@ -123,7 +126,10 @@ function marks(text: string, id: string, c: Draft): void {
       if (!COUNTRIES.includes(rest as Country)) throw new Error(`unknown country ~${rest}`);
       c.where = [...((c.where as Country[] | undefined) ?? []), rest as Country];
     } else if (tok[0] === '+') c.naming = rest.split('+') as NamingUse[];
-    else if (tok[0] === '=') c.value = Number(rest);
+    else if (tok[0] === '=') {
+      const [above, below = '1'] = rest.split('/');
+      c.value = Number(above) / Number(below);
+    }
     else if (tok.startsWith('taboo.')) c.taboo = Number(tok.slice(5));
     else throw new Error(`unknown mark "${tok}"`);
   }

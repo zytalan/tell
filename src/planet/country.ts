@@ -1,7 +1,7 @@
 /**
  * What the land is like to live on: vegetation, soil, clay, and how hard it is to cross.
  */
-import { DEG, Noise3, clamp, clamp01, dexp, ramp, smoothstep, type Rng } from '../kernel/index.ts';
+import { Noise3, clamp, clamp01, dexp, ramp, smoothstep, type Rng } from '../kernel/index.ts';
 import type { Climate, Compass } from './climate.ts';
 import { spacingKm } from './grid.ts';
 import type { Tectonics } from './tectonics.ts';
@@ -48,7 +48,7 @@ export function describeCountry(
   tect: Tectonics,
   rng: Rng,
 ): Country {
-  const { x, y, z, lat, adj, adjStart, count } = grid;
+  const { x, y, z, adj, adjStart, count } = grid;
   const { temp, tempSwing, rain, rainSeason, thirst } = climate;
   const biome = new Uint8Array(count);
   const fertility = new Float32Array(count);
@@ -61,7 +61,9 @@ export function describeCountry(
     const warmest = temp[i]! + tempSwing[i]!;
     const coldest = temp[i]! - tempSwing[i]!;
     if (!land[i]) {
-      biome[i] = temp[i]! < -11 ? B.ice : height[i]! > -200 ? B.shelf : B.ocean;
+      // Wind and swell break the edge of the pack, so it does not follow a line of latitude.
+      const drift = 8 * grain.fbm(x[i]! * 3.5, y[i]! * 3.5, z[i]! * 3.5, 4);
+      biome[i] = temp[i]! + drift < -11 ? B.ice : height[i]! > -200 ? B.shelf : B.ocean;
       continue;
     }
     if (water.lakeAt[i]! >= 0) {
@@ -103,7 +105,7 @@ export function describeCountry(
     if (forest || b === B.savanna || b === B.steppe || b === B.desert || b === B.mediterranean) {
       const soaked = flat * (ramp(q, 300, 5000) * 0.75 + ramp(wet, 0.9, 2.2) * 0.62 + (coastal[i] ? 0.22 : 0)) * (alt < 260 ? 1 : 0.5);
       const v = 0.5 + 0.5 * grain.fbm(x[i]! * 14, y[i]! * 14, z[i]! * 14, 2);
-      if (soaked * (0.55 + 0.9 * v) > 0.72) b = B.wetland;
+      if (soaked * (0.55 + 0.9 * v) > 0.45) b = B.wetland;
     }
     biome[i] = b;
   }
@@ -164,7 +166,5 @@ export function describeCountry(
     const river = 0.5 * smoothstep(q, 500, 9000);
     roughness[i] = b === B.ice ? 10 : clamp(go + steep + river, 1, 8);
   }
-  void lat;
-  void DEG;
   return { biome, fertility, clay, roughness, coastal };
 }

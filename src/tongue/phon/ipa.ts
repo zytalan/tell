@@ -265,13 +265,12 @@ export function plain(form: Form): string {
       continue;
     }
     if (id === ENG) {
-      out += after && (has(after, 'velar') || has(after, 'uvular')) ? 'n' : 'ng';
+      out += after && after !== ENG && (has(after, 'velar') || has(after, 'uvular')) ? 'n' : 'ng';
       continue;
     }
     let letters = s.plain;
-    // ky, ny before i or y, and kw before u or at the end of a syllable, lose the helping letter.
-    if (letters.length > 1 && letters.endsWith('y') && (!isVowelId(after) || has(after, 'high')) && (after === J || has(after || 1, 'front') || !after))
-      letters = letters.slice(0, -1);
+    // ky and ny before i, before consonants and at the end, and kw before u and there too, lose the helping letter.
+    if (letters.length > 1 && letters.endsWith('y') && (!isVowelId(after) || (has(after, 'high') && has(after, 'front')))) letters = letters.slice(0, -1);
     if (letters.length > 1 && letters.endsWith('w') && (!isVowelId(after) || (has(after, 'high') && has(after, 'back')))) letters = letters.slice(0, -1);
     if (letters.length > 1 && out.endsWith(letters)) continue;
     if (letters === 'h' && /[hg]$/.test(out)) continue;
@@ -286,10 +285,13 @@ export function nameCase(form: Form): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** Symbols of several sounds side by side, for sentences about them: "p, t and k". */
-export function listSounds(ids: readonly number[]): string {
-  const names = ids.map(ipaOf);
+/** Things side by side in a sentence: "p, t and k". */
+export function enumerate(names: readonly string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+export function listSounds(ids: readonly number[]): string {
+  return enumerate(ids.map(ipaOf));
 }
 
 /** Consonants whose symbol is made of several letters; exported for tools that lay out tables. */

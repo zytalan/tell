@@ -4,7 +4,7 @@
  */
 import type { Rng } from '../kernel/index.ts';
 import { BIOMES, type Landmark, type LandmarkKind } from '../planet/types.ts';
-import type { CommId, ConceptId, DeityId, Domain, Good, NameMotive, NameSeed, PersonId, SettlementId } from './types.ts';
+import type { CommId, ConceptId, DeityId, Domain, Good, NameMotive, NameSeed, PersonId, PolityId, SettlementId } from './types.ts';
 import type { Folk, World } from './world.ts';
 
 /** Common noun for each kind of landmark. */
@@ -209,9 +209,17 @@ export function nameTown(w: World, t: TownNaming, rng: Rng): NameSeed {
   return make({ t: 'describe', concepts: [mod, rng.pick(heads)] });
 }
 
-export function nameRealm(w: World, by: CommId, capital: SettlementId, founder: PersonId, rng: Rng, wide: boolean): NameSeed {
+export function nameRealm(w: World, by: CommId, capital: SettlementId, founder: PersonId, rng: Rng, wide: boolean, heirOf: PolityId, restored = false): NameSeed {
   const roll = rng.float();
-  if (wide && roll < 0.55) return seed(by, w.year, { t: 'after', name: { t: 'people', id: by }, generic: 'land' });
+  if (restored && heirOf >= 0 && roll < 0.6) return seed(by, w.year, { t: 'transfer', of: { t: 'polity', id: heirOf }, mod: 'new' });
+  if (wide) {
+    // The name of the people serves once; whoever comes later is told apart by a river, a hill, or by being the new one.
+    const taken = w.polities.some((p) => p.name.motive.t === 'after' && p.name.motive.name.t === 'people' && p.name.motive.name.id === by);
+    if (!taken && roll < 0.55) return seed(by, w.year, { t: 'after', name: { t: 'people', id: by }, generic: 'land' });
+    if (heirOf >= 0 && roll < 0.15) return seed(by, w.year, { t: 'transfer', of: { t: 'polity', id: heirOf }, mod: 'new' });
+    const m = landmarkAt(w, w.town(capital).li, ['river', 'range', 'plain', 'plateau', 'lake', 'forest', 'sea', 'gulf', 'island', 'valley', 'marsh', 'desert']);
+    if (m && roll < 0.5) return seed(by, w.year, { t: 'after', name: { t: 'landmark', id: m.id }, generic: 'land' });
+  }
   if (founder >= 0 && roll > 0.88) return seed(by, w.year, { t: 'after', name: { t: 'person', id: founder }, generic: 'house' });
   return seed(by, w.year, { t: 'after', name: { t: 'settlement', id: capital } });
 }
@@ -223,6 +231,8 @@ export interface PersonNaming {
   father?: PersonId;
   /** Ancestors whose names may be given again, best first. */
   forebears?: PersonId[];
+  /** Brothers and sisters, whose names are taken. */
+  siblings?: PersonId[];
   /** Usual gods of the household, best first. */
   gods?: readonly DeityId[];
 }
@@ -237,6 +247,19 @@ function habits(w: World, comm: CommId): { theophoric: number; namesake: number 
 }
 
 export function namePerson(w: World, p: PersonNaming, rng: Rng): NameSeed {
+  const taken = (p.siblings ?? []).map((id) => bearer(w, id));
+  let name = proposeName(w, p, rng);
+  for (let k = 0; k < 5 && taken.includes(JSON.stringify(plain(w, name.motive))); k++) name = proposeName(w, p, rng.fork('again', k));
+  return name;
+}
+
+/** The motive behind a name that was given again after an ancestor. */
+function plain(w: World, m: NameMotive): NameMotive {
+  return m.t === 'namesake' && m.of.t === 'person' ? plain(w, w.persons[m.of.id]!.name.motive) : m;
+}
+const bearer = (w: World, id: PersonId): string => JSON.stringify(plain(w, w.persons[id]!.name.motive));
+
+function proposeName(w: World, p: PersonNaming, rng: Rng): NameSeed {
   const h = habits(w, p.comm);
   const make = (motive: NameMotive): NameSeed => seed(p.comm, p.born, motive);
   const forebears = p.forebears ?? [];

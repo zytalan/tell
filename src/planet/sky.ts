@@ -12,7 +12,6 @@ import {
   clamp01,
   dacos,
   dasin,
-  datan2,
   dcos,
   dsin,
   type Rng,
@@ -48,26 +47,56 @@ export function planSky(rng: Rng): SkyPlan {
   const yearDays = 330 + r.float() * 90;
   const monthDays = 24.5 + r.float() * 9;
   const siderealMonth = 1 / (1 / monthDays + 1 / yearDays);
-  const moonDistance = r.range(52, 68);
-  const sunRadius = r.range(0.00455, 0.00475);
-  const eccentricity = r.range(0.035, 0.06);
-  return {
+  const orbit = {
     yearDays,
     monthDays,
-    axialTilt: r.range(19, 27) * DEG,
     inclination: r.range(4.7, 5.6) * DEG,
+    eccentricity: r.range(0.035, 0.06),
+    moonDistance: r.range(58, 72),
+    sunRadius: r.range(0.00455, 0.00475),
+  };
+  return {
+    ...orbit,
+    axialTilt: r.range(19, 27) * DEG,
     nodeYears: r.range(14, 23),
     anomalisticDays: siderealMonth * r.range(1.0075, 1.0095),
-    eccentricity,
-    moonDistance,
-    sunRadius,
-    // Just large enough to cover the sun when it stands near; most central eclipses are total, some leave a ring.
-    moonRadius: sunRadius * r.range(1.012, 1.03),
+    moonRadius: moonFor(orbit, r.range(230, 345)),
     phase: { sun: r.float(), moon: r.float(), node: r.float(), anomaly: r.float(), spin: r.float() },
     wanderers: planWanderers(rng.fork('wanderers'), yearDays),
     comets: planComets(rng.fork('comets'), yearDays),
     newStars: planNewStars(rng.fork('new stars'), yearDays),
   };
+}
+
+type Orbit = Pick<SkyPlan, 'yearDays' | 'monthDays' | 'inclination' | 'eccentricity' | 'moonDistance' | 'sunRadius'>;
+
+/**
+ * Size of the moon with which one place sees a total eclipse every so many years on average. Whether an eclipse is total
+ * hangs on a few hundredths of the moon's width, so the size is worked out from the rarity and not the other way round.
+ */
+function moonFor(o: Orbit, years: number): number {
+  let lo = 1 - o.eccentricity;
+  let hi = 1 + o.eccentricity;
+  for (let k = 0; k < 20; k++) {
+    const mid = (lo + hi) / 2;
+    if (totalsPerYear(o, mid) * years < 1) lo = mid;
+    else hi = mid;
+  }
+  return o.sunRadius * hi;
+}
+
+/**
+ * Total eclipses per year for one place: new moons that pass close enough to a node, times the width of the full shadow
+ * averaged over the moon's near and far passages. The factor was measured against the full geometry below.
+ */
+function totalsPerYear(o: Orbit, moonToSun: number): number {
+  const N = 48;
+  let width = 0;
+  for (let k = 0; k < N; k++) {
+    const nearer = o.eccentricity * dcos((TAU * (k + 0.5)) / N);
+    width += Math.max(0, o.moonDistance * (moonToSun - 1 + nearer) + 0.5) / N;
+  }
+  return (0.29 * (o.yearDays / o.monthDays) * o.sunRadius * width) / (o.moonDistance * dsin(o.inclination));
 }
 
 function planWanderers(r: Rng, yearDays: number): Sky['wanderers'] {
@@ -175,44 +204,57 @@ export function makeSky(grid: GeoGrid, plan: SkyPlan): Sky {
   /** Turn of the globe against the stars at time t; noon follows the sun. */
   const spinAt = (t: number): number => frac(phase.spin + frac(t) + frac(t / yearDays));
 
+  /** Scratch vectors: sun, moon, and the axis of the moon's shadow. */
   const S = new Float64Array(3);
   const M = new Float64Array(3);
+  const A = new Float64Array(3);
 
-  const solar = (t0: number): { eclipse: Eclipse } | undefined => {
-    const at = moonPlace(t0);
+  /** From the frame of the stars into that of the globe at time t. */
+  const overGround = (v: Float64Array, t: number): void => {
+    const a = spinAt(t) * TAU;
+    const ca = dcos(a);
+    const sa = dsin(a);
+    const x = v[0]! * ca + v[1]! * sa;
+    v[1] = v[1]! * ca - v[0]! * sa;
+    v[0] = x;
+  };
+
+  /**
+   * The shadow of the moon at time t, over the ground: direction of the sun in S, and in A the point where the axis of the
+   * shadow crosses the plane through the globe's centre that is square to the sun. Returns the moon's distance from it.
+   */
+  const castShadow = (t: number): number => {
+    const m = moonPlace(t);
+    equatorial(sunAt(t), 0, S);
+    equatorial(m.lon, m.lat, A);
+    const along = A[0]! * S[0]! + A[1]! * S[1]! + A[2]! * S[2]!;
+    for (let c = 0; c < 3; c++) A[c] = m.dist * (A[c]! - along * S[c]!);
+    overGround(S, t);
+    overGround(A, t);
+    return m.dist * along;
+  };
+
+  const solar = (t0: number): Eclipse | undefined => {
+    const met = moonPlace(t0);
     // Beyond this the penumbra misses the globe.
-    const reach = (1 + 0.6) / at.dist + 1e-3;
-    if (Math.abs(at.lat) > reach) return undefined;
+    if (Math.abs(met.lat) > (1 + 0.6) / met.dist + 1e-3) return undefined;
 
-    // The shadow axis in the plane through the planet's centre, square to the sun, at a few moments around new moon.
-    const day = 1;
-    const span = 0.16 * day;
-    const N = 9;
-    const px = new Float64Array(N);
-    const py = new Float64Array(N);
-    const pz = new Float64Array(N);
-    const sx = new Float64Array(N);
-    const sy = new Float64Array(N);
-    const sz = new Float64Array(N);
-    const dist = new Float64Array(N);
-    const turn = new Float64Array(N);
+    // The shadow at a few moments around new moon.
+    const N = 25;
+    const pace = 0.32 / (N - 1);
+    const time = (k: number): number => t0 + pace * (k - (N - 1) / 2);
+    const sun = new Float64Array(3 * N);
+    const axis = new Float64Array(3 * N);
+    const axis2 = new Float64Array(N);
     let nearest = Infinity;
     for (let k = 0; k < N; k++) {
-      const t = t0 + span * ((2 * k) / (N - 1) - 1);
-      const m = moonPlace(t);
-      equatorial(sunAt(t), 0, S);
-      equatorial(m.lon, m.lat, M);
-      const along = m.dist * (M[0]! * S[0]! + M[1]! * S[1]! + M[2]! * S[2]!);
-      px[k] = m.dist * M[0]! - along * S[0]!;
-      py[k] = m.dist * M[1]! - along * S[1]!;
-      pz[k] = m.dist * M[2]! - along * S[2]!;
-      sx[k] = S[0]!;
-      sy[k] = S[1]!;
-      sz[k] = S[2]!;
-      dist[k] = along;
-      turn[k] = spinAt(t) * TAU;
-      nearest = Math.min(nearest, Math.sqrt(px[k]! * px[k]! + py[k]! * py[k]! + pz[k]! * pz[k]!));
+      castShadow(time(k));
+      sun.set(S, 3 * k);
+      axis.set(A, 3 * k);
+      axis2[k] = A[0]! * A[0]! + A[1]! * A[1]! + A[2]! * A[2]!;
+      nearest = Math.min(nearest, Math.sqrt(axis2[k]!));
     }
+    const d0 = castShadow(t0);
     const sunR = plan.sunRadius;
     const moonR = plan.moonRadius * plan.moonDistance;
     /** Obscuration for an observer at height `up` towards the sun whose offset from the shadow axis is `off`. */
@@ -220,67 +262,71 @@ export function makeSky(grid: GeoGrid, plan: SkyPlan): Sky {
       const gap = d - up;
       return covered(sunR, moonR / gap, off / gap);
     };
-    const mid = (N - 1) / 2;
-    const d0 = dist[mid]!;
-    const magnitude =
-      nearest < 1 ? obscured(0, Math.sqrt(1 - nearest * nearest), d0) : obscured(nearest - 1, 0, d0);
+    const magnitude = nearest < 1 ? obscured(0, Math.sqrt(1 - nearest * nearest), d0) : obscured(nearest - 1, 0, d0);
     if (magnitude < 0.004) return undefined;
+    const widest = (sunR * d0 + moonR) * 1.05;
 
     const seenFrom = (cell: CellId): number => {
       const gx = grid.x[cell]!;
       const gy = grid.y[cell]!;
       const gz = grid.z[cell]!;
-      const widest = (sunR * d0 + moonR) * 1.05;
-      let best = 0;
-      const at = (f: number): number => {
-        const k = Math.min(N - 2, Math.floor(f));
-        const u = f - k;
-        const a = turn[k]! + u * wrapStep(turn[k + 1]! - turn[k]!);
-        const ca = dcos(a);
-        const sa = dsin(a);
-        const ox = gx * ca - gy * sa;
-        const oy = gx * sa + gy * ca;
-        const ux = sx[k]! + u * (sx[k + 1]! - sx[k]!);
-        const uy = sy[k]! + u * (sy[k + 1]! - sy[k]!);
-        const uz = sz[k]! + u * (sz[k + 1]! - sz[k]!);
-        const up = ox * ux + oy * uy + gz * uz;
-        if (up < 0) return -1;
-        const qx = px[k]! + u * (px[k + 1]! - px[k]!) - (ox - up * ux);
-        const qy = py[k]! + u * (py[k + 1]! - py[k]!) - (oy - up * uy);
-        const qz = pz[k]! + u * (pz[k + 1]! - pz[k]!) - (gz - up * uz);
-        const off = Math.sqrt(qx * qx + qy * qy + qz * qz);
-        if (off > widest) return 0;
-        return obscured(off, up, dist[k]! + u * (dist[k + 1]! - dist[k]!));
-      };
-      let bf = -1;
-      const steps = 24;
-      for (let s = 0; s <= steps; s++) {
-        const f = ((N - 1) * s) / steps;
-        const v = at(Math.min(f, N - 1 - 1e-9));
-        if (v > best) {
-          best = v;
-          bf = f;
+      const upAt = (k: number): number => gx * sun[3 * k]! + gy * sun[3 * k + 1]! + gz * sun[3 * k + 2]!;
+      const alongAxis = (k: number): number => gx * axis[3 * k]! + gy * axis[3 * k + 1]! + gz * axis[3 * k + 2]!;
+      // The moment at which the axis passes closest while the sun is up...
+      let best = -1;
+      let least = widest * widest;
+      for (let k = 0; k < N; k++) {
+        const up = upAt(k);
+        if (up < 0) continue;
+        const off2 = 1 - up * up - 2 * alongAxis(k) + axis2[k]!;
+        if (off2 < least) {
+          least = off2;
+          best = k;
         }
       }
-      if (bf < 0) return 0;
-      let w = (N - 1) / steps;
-      for (let k = 0; k < 9; k++) {
-        w /= 2;
-        for (const f of [bf - w, bf + w]) {
-          if (f < 0 || f >= N - 1) continue;
-          const v = at(f);
-          if (v > best) {
-            best = v;
-            bf = f;
-          }
-        }
+      if (best < 0) return 0;
+      // ... and then more closely, on parabolas through three of the moments.
+      const mid = Math.max(1, Math.min(N - 2, best));
+      const between = (a: number, b: number, c: number, u: number): number => b + 0.5 * u * (c - a + u * (a - 2 * b + c));
+      const u0 = upAt(mid - 1);
+      const u1 = upAt(mid);
+      const u2 = upAt(mid + 1);
+      const o0 = axis2[mid - 1]! - 2 * alongAxis(mid - 1);
+      const o1 = axis2[mid]! - 2 * alongAxis(mid);
+      const o2 = axis2[mid + 1]! - 2 * alongAxis(mid + 1);
+      const height = (u: number): number => between(u0, u1, u2, u);
+      const offset2 = (u: number): number => 1 - height(u) * height(u) + between(o0, o1, o2, u);
+      let u = best - mid;
+      for (let h = 0.8; h > 0.01; h /= 5) {
+        const l = offset2(u - h);
+        const c = offset2(u);
+        const r = offset2(u + h);
+        const bent = l - 2 * c + r;
+        if (bent > 0) u = clamp(u + clamp((0.5 * h * (l - r)) / bent, -h, h), -1, 1);
       }
-      return best;
+      if (height(u) < 0) {
+        // The sun rises or sets in the middle of it: what counts is the last sight of it at the horizon.
+        let day = best - mid;
+        let night = u;
+        for (let k = 0; k < 12; k++) {
+          const half = (day + night) / 2;
+          if (height(half) < 0) night = half;
+          else day = half;
+        }
+        u = day;
+      }
+      // The full shadow is narrow: the last word needs the exact place, not one read off a parabola.
+      const d = castShadow(time(mid + u));
+      const up = Math.max(0, gx * S[0]! + gy * S[1]! + gz * S[2]!);
+      const qx = A[0]! + up * S[0]! - gx;
+      const qy = A[1]! + up * S[1]! - gy;
+      const qz = A[2]! + up * S[2]! - gz;
+      return obscured(Math.sqrt(qx * qx + qy * qy + qz * qz), up, d);
     };
-    return { eclipse: { kind: 'solar', ...dateOf(t0), magnitude, seenFrom } };
+    return { kind: 'solar', ...dateOf(t0), magnitude, seenFrom };
   };
 
-  const lunar = (t0: number): { eclipse: Eclipse } | undefined => {
+  const lunar = (t0: number): Eclipse | undefined => {
     const at = moonPlace(t0);
     // Radii of moon and planet's full shadow at the moon's distance, as angles.
     const moonR = (plan.moonRadius * plan.moonDistance) / at.dist;
@@ -291,23 +337,27 @@ export function makeSky(grid: GeoGrid, plan: SkyPlan): Sky {
     // Speed of the moon across the shadow, radians per day.
     const speed = TAU / monthDays;
     const half = Math.sqrt(Math.max(0, (moonR + shadow) * (moonR + shadow) - off * off)) / speed;
+    const N = 17;
+    const moon = new Float64Array(3 * N);
+    const dark = new Float64Array(N);
+    for (let k = 0; k < N; k++) {
+      const dt = half * ((2 * k) / (N - 1) - 1);
+      const m = moonPlace(t0 + dt);
+      equatorial(m.lon, m.lat, M);
+      overGround(M, t0 + dt);
+      moon.set(M, 3 * k);
+      dark[k] = covered(moonR, shadow, Math.sqrt(off * off + dt * speed * dt * speed));
+    }
     const seenFrom = (cell: CellId): number => {
+      const gx = grid.x[cell]!;
+      const gy = grid.y[cell]!;
+      const gz = grid.z[cell]!;
       let best = 0;
-      const steps = 8;
-      for (let s = -steps; s <= steps; s++) {
-        const dt = (half * s) / steps;
-        const m = moonPlace(t0 + dt);
-        equatorial(m.lon, m.lat, M);
-        const a = spinAt(t0 + dt) * TAU;
-        const ox = grid.x[cell]! * dcos(a) - grid.y[cell]! * dsin(a);
-        const oy = grid.x[cell]! * dsin(a) + grid.y[cell]! * dcos(a);
-        if (ox * M[0]! + oy * M[1]! + grid.z[cell]! * M[2]! < 1 / at.dist) continue;
-        const d = Math.sqrt(off * off + dt * speed * dt * speed);
-        best = Math.max(best, covered(moonR, shadow, d));
-      }
+      for (let k = 0; k < N; k++)
+        if (dark[k]! > best && gx * moon[3 * k]! + gy * moon[3 * k + 1]! + gz * moon[3 * k + 2]! >= 1 / at.dist) best = dark[k]!;
       return best;
     };
-    return { eclipse: { kind: 'lunar', ...dateOf(t0), magnitude, seenFrom } };
+    return { kind: 'lunar', ...dateOf(t0), magnitude, seenFrom };
   };
 
   const dateOf = (t: number): { year: number; day: number } => {
@@ -335,7 +385,7 @@ export function makeSky(grid: GeoGrid, plan: SkyPlan): Sky {
           const t = syzygy((n + target - offset) * monthDays, target);
           if (t < start || t >= end) continue;
           const e = kind === 'solar' ? solar(t) : lunar(t);
-          if (e) out.push(e.eclipse);
+          if (e) out.push(e);
         }
       }
       return out;
@@ -355,8 +405,3 @@ export function makeSky(grid: GeoGrid, plan: SkyPlan): Sky {
     },
   };
 }
-
-function wrapStep(d: number): number {
-  return d < -PI ? d + TAU : d > PI ? d - TAU : d;
-}
-void datan2;

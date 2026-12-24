@@ -5,8 +5,7 @@
 import { DEG, clamp01, type Rng } from '../kernel/index.ts';
 import { shape, type Body, type BodyOptions } from './body.ts';
 import { B } from './country.ts';
-import { patches } from './features.ts';
-import { spacingKm } from './grid.ts';
+import { patches, spacingKm } from './grid.ts';
 import type { Blueprint } from './tectonics.ts';
 
 const SCOUT_FREQ = 18;

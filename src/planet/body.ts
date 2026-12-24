@@ -9,7 +9,7 @@ import { describeCountry, ruggedness, type Country } from './country.ts';
 import { blur, makeGrid, seaLevel } from './grid.ts';
 import { buildRelief, type Blueprint, type Tectonics } from './tectonics.ts';
 import type { GeoGrid } from './types.ts';
-import { Flood, drain, erode, scour, type Drainage } from './water.ts';
+import { Flood, drain, erode, landlocked, scour, type Drainage } from './water.ts';
 
 export interface Body {
   grid: GeoGrid;
@@ -69,6 +69,9 @@ export function shape(bp: Blueprint, rng: Rng, o: BodyOptions, tell: (frac: numb
   sea = seaLevel(grid, height, o.landFraction);
   for (let i = 0; i < count; i++) height[i] = height[i]! - sea;
   scour(grid, height, coarse.up(early.temp), rng);
+
+  const hollow = landlocked(grid, height);
+  for (let i = 0; i < count; i++) if (hollow[i]) height[i] = 0.5;
 
   tell(0.68, 'climate', height);
   const land = new Uint8Array(count);

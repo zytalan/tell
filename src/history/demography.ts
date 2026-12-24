@@ -53,7 +53,8 @@ export function growPeople(w: World, weather: Weather): void {
     }
     const f = w.folks[c]!;
     const u = f.uses;
-    const cap = capacity(geo, u, i) * weather.factor(w, i) * (1 - 0.6 * worn[i]!);
+    // When nobody mends the dykes or lends seed after a bad year, the same fields feed fewer.
+    const cap = capacity(geo, u, i) * weather.factor(w, i) * (1 - 0.6 * worn[i]!) * (f.way === 'farmer' ? 1 - 0.45 * w.dusk : 1);
     room[i] = cap;
     const p = pop[i]!;
     if (cap < LONELY) {
@@ -61,7 +62,8 @@ export function growPeople(w: World, weather: Weather): void {
       if (pop[i] === 0) comm[i] = -1;
       continue;
     }
-    const g = GROWTH[f.way];
+    // Families on new land are large.
+    const g = GROWTH[f.way] * (f.way === 'farmer' && w.year - (tilled[i]! < 0 ? w.year : tilled[i]!) < 400 ? 2.4 : 1);
     pop[i] = p < cap ? Math.min(cap, p + g * p * (1 - p / cap) + 0.5) : cap + (p - cap) * 0.45;
     if (f.way === 'farmer') {
       if (tilled[i]! < 0) tilled[i] = w.year;
@@ -71,6 +73,7 @@ export function growPeople(w: World, weather: Weather): void {
   }
   evenOut(w);
   for (let pass = 0; pass < 3; pass++) advance(w, weather, pass);
+  leap(w, weather);
 }
 
 /** Irrigated land salts up over a thousand years or so; steep dry slopes lose their soil. Both mend when left alone. */
@@ -119,14 +122,14 @@ function advance(w: World, weather: Weather, pass: number): void {
     const d = comm[j]!;
     const f = w.folks[c]!;
     const full = pop[i]! / Math.max(1, room[i]!);
-    if (full < 0.45) return;
+    if (full < 0.2) return;
     const cap = capacity(geo, f.uses, j) * (1 - 0.6 * w.worn[j]!);
     if (cap < LONELY * 1.6) return;
     let drive: number;
-    if (d < 0) drive = ramp(full, 0.45, 0.75);
+    if (d < 0) drive = ramp(full, 0.3, 0.65);
     else {
       const gain = cap / Math.max(1, room[j]!, pop[j]!);
-      drive = ramp(gain, 1.4, 5) * ramp(full, 0.5, 0.85);
+      drive = ramp(gain, 1.4, 5) * ramp(full, 0.2, 0.5);
       if (w.polity[j]! >= 0) {
         const r = w.realm(w.polity[j]!);
         if (r.people !== c) drive *= 0.12;
@@ -159,6 +162,45 @@ function advance(w: World, weather: Weather, pass: number): void {
   for (let k = 0; k < flips.length; k += 2) takeCell(w, weather, flips[k]!, comm[flips[k + 1]!]!, flips[k + 1]!);
 }
 
+/** Some do not wait for their neighbour's field but walk on for a week, along a river, to the best soil anyone has heard of. */
+function leap(w: World, weather: Weather): void {
+  const { geo, comm, pop, room } = w;
+  const jumps: [number, number][] = [];
+  for (let i = 0; i < geo.n; i++) {
+    const c = comm[i]!;
+    if (c < 0 || w.folks[c]!.way !== 'farmer' || pop[i]! < 0.45 * room[i]! || pop[i]! < 1500) continue;
+    if (!w.chance(0.03, 'leap', w.year, geo.cell[i]!)) continue;
+    const f = w.folks[c]!;
+    const ring = [i];
+    const seen = new Set(ring);
+    let from = 0;
+    let best = -1;
+    let most = 1500;
+    for (let r = 0; r < 5; r++) {
+      const to = ring.length;
+      for (; from < to; from++) {
+        const near: number[] = [];
+        for (let k = geo.start[ring[from]!]!; k < geo.start[ring[from]! + 1]!; k++) near.push(geo.adj[k]!);
+        for (let k = geo.hopStart[ring[from]!]!; k < geo.hopStart[ring[from]! + 1]!; k++) if (geo.hopKm[k]! < 90) near.push(geo.hopTo[k]!);
+        for (const j of near) {
+          if (seen.has(j) || geo.rough[j]! > 3.4) continue;
+          seen.add(j);
+          ring.push(j);
+          const d = comm[j]!;
+          if (d >= 0 && w.folks[d]!.way === 'farmer') continue;
+          const cap = capacity(geo, f.uses, j) * (1 + geo.river[j]!);
+          if (cap > most && cap > 4 * pop[j]!) {
+            most = cap;
+            best = j;
+          }
+        }
+      }
+    }
+    if (best >= 0) jumps.push([best, i]);
+  }
+  for (const [j, i] of jumps) takeCell(w, weather, j, comm[i]!, i);
+}
+
 /** Settlers from `from` make the cell theirs. Part of those who lived there stay and are counted among them. */
 export function takeCell(w: World, weather: Weather, j: number, c: CommId, from: number): void {
   const { geo, comm, pop, room } = w;
@@ -174,6 +216,27 @@ export function takeCell(w: World, weather: Weather, j: number, c: CommId, from:
   pop[j] = Math.max(LONELY, settlers + stay);
   room[j] = Math.max(LONELY, cap);
   if (f.way === 'farmer' && w.tilled[j]! < 0) w.tilled[j] = w.year;
+}
+
+/** Colonists take a harbour and the country next to it, if whoever lives there is too few to stop them. */
+export function plant(w: World, weather: Weather, c: CommId, li: number, people: number): void {
+  const { geo, comm, pop, room } = w;
+  const f = w.folk(c);
+  const own = [li];
+  for (let k = geo.start[li]!; k < geo.start[li + 1]! && own.length < 4; k++) {
+    const j = geo.adj[k]!;
+    if (w.serves[j]! >= 0 && w.servesDays[j]! < 1.5) continue;
+    if (geo.rough[j]! < 2.4 && capacity(geo, f.uses, j) > 1.2 * pop[j]!) own.push(j);
+  }
+  for (const j of own) {
+    const d = comm[j]!;
+    const cap = capacity(geo, f.uses, j) * weather.factor(w, j) * (1 - 0.6 * w.worn[j]!);
+    if (d >= 0 && d !== c) blend(w, c, d, 0.5 * pop[j]!);
+    comm[j] = c;
+    pop[j] = Math.max(LONELY, 0.5 * pop[j]! + people / own.length);
+    room[j] = Math.max(LONELY, cap);
+    if (f.way === 'farmer' && w.tilled[j]! < 0) w.tilled[j] = w.year;
+  }
 }
 
 /** Remember that people of `d` were taken in by `c`: the languages will show it. */

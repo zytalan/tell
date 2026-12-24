@@ -3,7 +3,7 @@
  * spreading. Cells are the vertices of a subdivided icosahedron; their Voronoi polygons (hexagons and twelve
  * pentagons) tile the sphere.
  */
-import { PI, dasin, datan, datan2, dacos, dcos, dsin } from '../kernel/index.ts';
+import { PI, dasin, datan, datan2, dcos, dsin } from '../kernel/index.ts';
 import type { CellId, GeoGrid } from './types.ts';
 
 /** Icosahedron edge as an angle: atan(2). */
@@ -467,6 +467,29 @@ export function within(grid: GeoGrid, centre: CellId, km: number): CellId[] {
   return found.sort((a, b) => dist.get(a)! - dist.get(b)! || a - b);
 }
 
+/** Groups of touching cells for which `member` holds, largest first. */
+export function patches(grid: GeoGrid, member: (i: CellId) => boolean): CellId[][] {
+  const { adj, adjStart, count } = grid;
+  const seen = new Uint8Array(count);
+  const out: CellId[][] = [];
+  for (let s = 0; s < count; s++) {
+    if (seen[s] || !member(s)) continue;
+    const cells = [s];
+    seen[s] = 1;
+    for (let head = 0; head < cells.length; head++) {
+      const c = cells[head]!;
+      for (let k = adjStart[c]!; k < adjStart[c + 1]!; k++) {
+        const n = adj[k]!;
+        if (seen[n] || !member(n)) continue;
+        seen[n] = 1;
+        cells.push(n);
+      }
+    }
+    out.push(cells);
+  }
+  return out.sort((a, b) => b.length - a.length || a[0]! - b[0]!);
+}
+
 export interface Spread {
   /** Least total cost from any source; Infinity where nothing reaches. */
   cost: Float64Array;
@@ -623,9 +646,4 @@ export function blur(grid: GeoGrid, field: Float64Array, km: number): Float64Arr
     }
   }
   return a;
-}
-
-/** Angle at the planet's centre between two directions given as unit vectors. */
-export function angleBetween(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
-  return dacos(ax * bx + ay * by + az * bz);
 }

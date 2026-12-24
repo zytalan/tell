@@ -25,6 +25,18 @@ export interface MineralInput {
   rng: Rng;
 }
 
+/** Finds grouped into districts: each lies within `km` of another of its group. The richest group comes first. */
+export function clusters(grid: GeoGrid, finds: readonly Deposit[], km: number): Deposit[][] {
+  let out: Deposit[][] = [];
+  for (const d of finds) {
+    const near = out.filter((g) => g.some((o) => distanceKm(grid, o.cell, d.cell) < km));
+    out = out.filter((g) => !near.includes(g));
+    out.push([...near.flat(), d]);
+  }
+  const wealth = (g: Deposit[]): number => g.reduce((s, d) => s + d.richness, 0);
+  return out.sort((a, b) => wealth(b) - wealth(a) || a[0]!.cell - b[0]!.cell);
+}
+
 export function placeDeposits(input: MineralInput): Deposit[] {
   const { grid, height, land, rugged, climate, country, water, tect, landmarks, rng } = input;
   const { count, x, y, z, lat } = grid;
@@ -107,7 +119,8 @@ export function placeDeposits(input: MineralInput): Deposit[] {
   place('carnelian', 11, 600, (i) => arid(i) * (0.35 + 0.5 * tect.volcanic[i]! + 0.3 * tect.old[i]!));
   place('flint', 34, 260, (i) => lowland(i) * smoothstep(tect.crust[i]!, 0.5, 0.65) * (1 - tect.volcanic[i]!) * (1 - 0.5 * smoothstep(tect.crust[i]!, 0.85, 1)));
   place('alabaster', 14, 420, (i) => arid(i) * lowland(i) * 0.8);
-  place('ochre', 90, 420, (i) => 0.4 + 0.35 * arid(i) + 0.2 * smoothstep(temp[i]!, 12, 24), 0);
+  // Red earth is wherever iron has weathered. The good beds are spaced so that nobody lives far from one.
+  place('ochre', Infinity, 640, (i) => 0.4 + 0.35 * arid(i) + 0.2 * smoothstep(temp[i]!, 12, 24), 0);
 
   // ---- salt, pitch, amber ----------------------------------------------------------------------------------------------------------
   for (const s of water.sinks) if (usable[s]) out.push({ mineral: 'salt', cell: s, richness: 0.5 + 0.4 * dice('pan', s) });
@@ -136,17 +149,7 @@ export function placeDeposits(input: MineralInput): Deposit[] {
   function placeTin(): void {
     const r = rng.fork('tin');
     const districts = r.between(3, 5);
-    const crowd = (d: Deposit): number => copper.filter((o) => distanceKm(grid, o.cell, d.cell) < 650).reduce((s, o) => s + o.richness, 0);
-    let belt: CellId = -1;
-    let most = -1;
-    for (const c of copper) {
-      const w = crowd(c);
-      if (w > most) {
-        most = w;
-        belt = c.cell;
-      }
-    }
-    const greatBelt = belt < 0 ? [] : copper.filter((o) => distanceKm(grid, o.cell, belt) < 650);
+    const greatBelt = clusters(grid, copper, 400)[0] ?? [];
     const noise = new Noise3(r.fork('granite'));
     const found: { cell: CellId; score: number }[] = [];
     for (let i = 0; i < count; i++) {

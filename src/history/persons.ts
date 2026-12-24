@@ -38,6 +38,8 @@ export interface Birth {
   /** Leanings the circumstances demand: a usurper is martial, a prophet pious. */
   lean?: Partial<Traits>;
   forebears?: PersonId[];
+  /** Brothers and sisters, whose names are taken. */
+  siblings?: PersonId[];
 }
 
 export function bear(w: World, b: Birth): PersonId {
@@ -63,7 +65,7 @@ export function bear(w: World, b: Birth): PersonId {
     mother,
     spouses: [],
     comm: b.comm,
-    name: namePerson(w, { comm: b.comm, sex: b.sex, born: b.born, father, ...(b.forebears ? { forebears: b.forebears } : {}), gods: godsOf(w, b.comm) }, rng.fork('name')),
+    name: namePerson(w, { comm: b.comm, sex: b.sex, born: b.born, father, ...(b.forebears ? { forebears: b.forebears } : {}), ...(b.siblings ? { siblings: b.siblings } : {}), gods: godsOf(w, b.comm) }, rng.fork('name')),
     roles: [],
     traits,
   };
@@ -74,6 +76,7 @@ export function bear(w: World, b: Birth): PersonId {
     alive: true,
     realm: b.realm ?? -1,
     kids: [],
+    throne: -1,
     settled: false,
     deeds: { won: 0, lost: 0, taken: 0, burned: 0, built: 0, laws: 0 },
   });
@@ -95,7 +98,7 @@ export function raise(w: World, parent: PersonId, kid: Kid): PersonId {
       if (great >= 0) forebears.push(great);
     }
   } else if (mother >= 0 && w.persons[mother]!.mother >= 0) forebears.push(w.persons[mother]!.mother);
-  kid.id = bear(w, { sex: kid.sex, born: kid.born, comm: p.rec.comm, father, mother, span: kid.dies, realm: p.realm, forebears });
+  kid.id = bear(w, { sex: kid.sex, born: kid.born, comm: p.rec.comm, father, mother, span: kid.dies, realm: p.realm, forebears, siblings: p.kids.filter((k) => k.id >= 0).map((k) => k.id) });
   return kid.id;
 }
 
@@ -104,9 +107,12 @@ export function hold(w: World, id: PersonId, role: PersonRole, at: SettlementId 
 }
 
 /** End a role (or, without `role`, every role) this year. */
-export function lay(w: World, id: PersonId, role?: PersonRole): void {
-  for (const r of w.persons[id]!.roles) if (r.to < 0 && (!role || r.role === role)) r.to = w.year;
+export function lay(w: World, id: PersonId, role?: PersonRole, year = w.year): void {
+  for (const r of w.persons[id]!.roles) if (r.to < 0 && (!role || r.role === role)) r.to = Math.max(r.from, year);
 }
+
+/** Year of death as far as it is settled: the real one, or the one that nature has in mind. */
+export const deathOf = (w: World, id: PersonId): number => (w.life(id).alive ? w.life(id).span : w.persons[id]!.died);
 
 export function die(w: World, id: PersonId): void {
   const l = w.life(id);
@@ -131,10 +137,11 @@ export function wed(w: World, a: PersonId, b: PersonId): void {
 }
 
 /**
- * Work out the household of somebody who has come to rule: whom they married, which children live past infancy. Years may
- * lie in the past or the future; nothing about it is known to others until it happens.
+ * Work out the household of somebody who has come to rule: which children live past infancy, and, with probability
+ * `named`, a consort who is known by name. Years may lie in the past or the future; nothing about it is known to others
+ * until it happens.
  */
-export function settleHousehold(w: World, id: PersonId, named: boolean): void {
+export function settleHousehold(w: World, id: PersonId, named: number): void {
   const l = w.life(id);
   if (l.settled) return;
   l.settled = true;
@@ -143,7 +150,7 @@ export function settleHousehold(w: World, id: PersonId, named: boolean): void {
   if (rng.chance(0.05)) return;
   const married = p.born + (p.sex === 'm' ? rng.between(17, 27) : rng.between(15, 21));
   let spouse: PersonId = p.spouses[0] ?? -1;
-  if (spouse < 0 && named && married <= w.year) {
+  if (spouse < 0 && married <= w.year && rng.chance(named)) {
     const age = p.sex === 'm' ? rng.between(15, 20) : rng.between(18, 30);
     const born = married - age;
     // Somebody must be alive now to be presented as consort; earlier wives are forgotten.
@@ -158,19 +165,40 @@ export function bringUp(w: World, id: PersonId, spouse: PersonId, start: number,
   const l = w.life(id);
   const p = l.rec;
   const wife = p.sex === 'f' ? p : spouse >= 0 ? w.persons[spouse]! : undefined;
-  const wifeBorn = wife ? wife.born : start - 18;
-  const end = Math.min(l.span, spouse >= 0 ? w.life(spouse).span : 9999, wifeBorn + rng.between(34, 42), p.sex === 'm' ? p.born + 64 : 9999);
+  // A man whose wives nobody named had more than one, together or one after the other.
+  const end = Math.min(l.span, spouse >= 0 ? deathOf(w, spouse) : 9999, wife ? wife.born + rng.between(34, 42) : 9999, p.sex === 'm' ? p.born + 60 : 9999);
   for (let year = start + rng.between(1, 3); year < end; year += rng.between(2, 5)) {
-    if (!rng.chance(0.58)) continue;
+    if (!rng.chance(0.62)) continue;
     const span = year + lifespan(rng.fork('kid', year), rng.chance(0.85) ? 14 : 4);
     l.kids.push({ sex: rng.chance(0.5) ? 'm' : 'f', born: year, dies: span, other: spouse, id: -1 });
   }
   l.kids.sort((a, b) => a.born - b.born);
 }
 
+/** The mother of a ruler's child. If nobody ever wrote her name down, this is the moment she steps out of the crowd. */
+export function motherOf(w: World, child: PersonId): PersonId {
+  const c = w.persons[child]!;
+  if (c.mother >= 0 || c.father < 0) return c.mother;
+  const rng = w.rng.fork('mother', child);
+  const l = w.life(c.father);
+  const born = c.born - rng.between(17, 30);
+  const id = bear(w, { sex: 'f', born, comm: l.rec.comm, realm: l.realm });
+  wed(w, c.father, id);
+  for (const k of l.kids) {
+    if (k.other >= 0 || k.born - born < 16 || k.born - born > 42) continue;
+    k.other = id;
+    if (k.id >= 0) w.persons[k.id]!.mother = id;
+  }
+  c.mother = id;
+  return id;
+}
+
+/** Whether a child of a ruler is free to take what is offered: not on another throne already. */
+export const unthroned = (w: World, k: Kid): boolean => k.id < 0 || w.life(k.id).throne < 0;
+
 /** Children alive now, eldest first. */
 export function childrenOf(w: World, id: PersonId): Kid[] {
-  return w.life(id).kids.filter((k) => k.born <= w.year && (k.id >= 0 ? w.life(k.id).alive : k.dies > w.year));
+  return w.life(id).kids.filter((k) => k.born <= w.year && (k.id >= 0 ? w.living(k.id) : k.dies > w.year));
 }
 
 /** Living brothers and sisters by the recorded father (or mother), eldest first. */
@@ -180,7 +208,7 @@ export function siblingsOf(w: World, id: PersonId): { kid: Kid; parent: PersonId
   if (parent < 0) return [];
   return w
     .life(parent)
-    .kids.filter((k) => k.id !== id && k.born <= w.year && (k.id >= 0 ? w.life(k.id).alive : k.dies > w.year))
+    .kids.filter((k) => k.id !== id && k.born <= w.year && (k.id >= 0 ? w.living(k.id) : k.dies > w.year))
     .map((kid) => ({ kid, parent }));
 }
 

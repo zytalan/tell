@@ -187,7 +187,7 @@ export interface Reign {
   person: PersonId;
   from: number;
   to: number;
-  /** Position in the dynasty; a new dynasty starts at a usurpation or a change of house. */
+  /** Number of the family within this state. A family that comes back to the throne gets its old number again. */
   dynasty: number;
   how: 'inherited' | 'elected' | 'usurped' | 'installed' | 'founded' | 'regency';
   end: 'died' | 'killed' | 'deposed' | 'abdicated' | 'battle' | 'plague' | 'assassinated' | 'end-of-state';
@@ -414,9 +414,10 @@ export type HEvent = EventBase &
     | { t: 'war'; war: number; attacker: PolityId; defender: PolityId; why: WarCause; endYear: number; outcome: 'attacker' | 'defender' | 'draw' }
     | { t: 'battle'; war: number; cell: CellId; near: SettlementId; winner: PolityId; loser: PolityId; dead: number; commanders: [PersonId | -1, PersonId | -1] }
     | { t: 'siege'; war: number; settlement: SettlementId; by: PolityId; taken: boolean; months: number }
-    | { t: 'sack'; war: number; settlement: SettlementId; by: PolityId; burned: boolean; dead: number }
+    /** `war` is -1 for a town punished after a rising, taken without a war, or fallen upon by a people on the move (then `by` is -1 as well). */
+    | { t: 'sack'; war: number; settlement: SettlementId; by: PolityId | -1; burned: boolean; dead: number }
     | { t: 'raid'; settlement: SettlementId; by: CommId }
-    | { t: 'conquest'; settlement: SettlementId; by: PolityId; from: PolityId }
+    | { t: 'conquest'; settlement: SettlementId; by: PolityId; from: PolityId | -1 }
     | { t: 'treaty'; a: PolityId; b: PolityId; kind: 'peace' | 'alliance' | 'vassalage' | 'trade' | 'border'; terms: TreatyTerm[] }
     | { t: 'tribute'; from: PolityId; to: PolityId; goods: { good: Good; amount: number }[] }
     | { t: 'rebellion'; polity: PolityId; settlement: SettlementId; leader: PersonId | -1; success: boolean }
@@ -429,6 +430,7 @@ export type HEvent = EventBase &
     | { t: 'erasure'; of: PersonId; by: PersonId; polity: PolityId }
     | { t: 'reform'; polity: PolityId; person: PersonId; what: 'calendar' | 'law' | 'weights' | 'writing' | 'cult' }
     | { t: 'famine'; cells: CellId[]; severity: number; because: 'drought' | 'flood' | 'locusts' | 'eruption' | 'war' }
+    /** Towns in the order in which they fell ill. The sickness needs about a year from one to the next. */
     | { t: 'plague'; settlements: SettlementId[]; severity: number; origin: SettlementId }
     | { t: 'flood'; river: number; settlements: SettlementId[]; severity: number }
     | { t: 'quake'; cell: CellId; settlements: SettlementId[]; severity: number }
@@ -464,9 +466,12 @@ export interface Snapshot {
   comm: Int16Array;
   /** Polity per land cell, -1 where no state rules. */
   polity: Int16Array;
-  /** Persons per cell, rounded. */
-  pop: Uint32Array;
+  /** Persons per cell in units of `POP_UNIT`, rounded up, so that an inhabited cell is never 0. */
+  pop: Uint16Array;
 }
+
+/** Persons that one unit of `Snapshot.pop` stands for. */
+export const POP_UNIT = 10;
 
 export const EPOCH_YEARS = 25;
 export const SNAPSHOT_YEARS = 50;
@@ -503,7 +508,7 @@ export interface History {
   readonly doom: { kind: Doom; from: number; to: number };
   /**
    * After the end: which communities still had their own language in which year, down to the one that is left in the
-   * present. Sorted by year of loss.
+   * present. Sorted by year of loss; the one that is left (`last`) is not in the list.
    */
   readonly silence: { comm: CommId; lost: number }[];
   /** The community of the last speaker. */
