@@ -75,3 +75,6 @@ the DOM. `test/purity.test.ts` enforces the mechanical part.
 
 `npm test` runs everything; `npx vitest run test/planet` runs one module. `npm run typecheck` is strict and must be clean.
 Long simulations in tests use small worlds (`freq` 16 to 24, fewer years) unless the point is the full size.
+
+Commands that need a world call `loadHistory(seed)` from `tools/world.ts`: planet and history come from a cache in `out/cache` as
+long as their code has not changed (0.2 s instead of 16). `cached(label, folders, make)` does the same for later stages.
