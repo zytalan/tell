@@ -124,8 +124,8 @@ export type Utterance =
   | { t: 'voc'; np: NP }
   /** Total line of an account: the realiser uses the language's word for a sum. */
   | { t: 'sum'; np: NP }
-  /** Interjections and set formulas that are single concepts: 'hail', 'woe', 'amen', 'end'. */
-  | { t: 'cry'; id: ConceptId };
+  /** Interjections and set formulas that are single concepts: 'hail', 'woe', 'amen', 'end'. `to`: "woe to the town". */
+  | { t: 'cry'; id: ConceptId; to?: NP };
 
 // Small constructors, so that text templates read like sentences. -------------------------------------------------
 

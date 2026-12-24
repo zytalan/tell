@@ -76,106 +76,215 @@ export function bulgeThrough(ax: number, ay: number, bx: number, by: number, px:
   return clamp(h / Math.max(0.35, 4 * u * (1 - u)), -0.6, 0.6);
 }
 
+/** Point at share t of piece k. Arcs are taken for parabolas, which is exact in the middle and good enough elsewhere. */
+export function pointOn(l: Limb, k: number, t: number): [number, number] {
+  const a = k * 2, b = to(l, k);
+  const ax = l.n[a]!, ay = l.n[a + 1]!;
+  const dx = l.n[b]! - ax, dy = l.n[b + 1]! - ay;
+  const h = 4 * l.b[k]! * t * (1 - t);
+  return [ax + dx * t - dy * h, ay + dy * t + dx * h];
+}
+
+/** The same limb with every point moved by `f`; an arc goes through the new place of its middle. */
+export function mapLimb(l: Limb, f: (x: number, y: number) => readonly [number, number]): Limb {
+  const n = new Array<number>(l.n.length);
+  for (let i = 0; i < n.length; i += 2) {
+    const q = f(l.n[i]!, l.n[i + 1]!);
+    n[i] = q[0];
+    n[i + 1] = q[1];
+  }
+  const b = l.b.map((v, k) => {
+    if (Math.abs(v) < 1e-3) return 0;
+    const m = f(...pointOn(l, k, 0.5));
+    const e = to(l, k);
+    return bulgeThrough(n[k * 2]!, n[k * 2 + 1]!, n[e]!, n[e + 1]!, m[0], m[1]);
+  });
+  return { ...l, n, b };
+}
+
+/** The same line drawn the other way. */
+export function backwards(l: Limb): Limb {
+  const n: number[] = [];
+  for (let i = l.n.length - 2; i >= 0; i -= 2) n.push(l.n[i]!, l.n[i + 1]!);
+  let b = l.b.map((v) => -v).reverse();
+  // The piece that closes a shape stays the last one.
+  if (l.closed) b = [...b.slice(1), b[0]!];
+  return { ...l, n, b };
+}
+
+export interface Extent {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export function extent(ls: readonly Limb[]): Extent {
+  const e = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  const add = (x: number, y: number, r: number): void => {
+    e.x0 = Math.min(e.x0, x - r);
+    e.x1 = Math.max(e.x1, x + r);
+    e.y0 = Math.min(e.y0, y - r);
+    e.y1 = Math.max(e.y1, y + r);
+  };
+  for (const l of ls) {
+    for (let i = 0; i < l.n.length; i += 2) add(l.n[i]!, l.n[i + 1]!, l.dot);
+    for (let k = 0; k < l.b.length; k++) if (Math.abs(l.b[k]!) > 0.05) for (const t of [0.25, 0.5, 0.75]) add(...pointOn(l, k, t), 0);
+  }
+  return e.x0 > e.x1 ? { x0: 0.5, y0: 0.5, x1: 0.5, y1: 0.5 } : e;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // From glyphs
 // ---------------------------------------------------------------------------------------------------------------
 
-/** The same line with a point about every `step`, corners kept exactly. */
-function resample(p: number[], step: number): { p: number[]; corner: boolean[] } {
-  const out = [p[0]!, p[1]!];
+/**
+ * Points about every `step` along a polyline, and at its corners. Between two corners the steps are of one length, so that a
+ * line gives the same points whichever end one starts from.
+ */
+function resample(line: number[], step: number): { p: number[]; corner: boolean[] } {
+  const p = line.slice(0, 2);
+  for (let i = 2; i < line.length; i += 2) {
+    const dx = line[i]! - p[p.length - 2]!, dy = line[i + 1]! - p[p.length - 1]!;
+    if (dx * dx + dy * dy > 1e-18) p.push(line[i]!, line[i + 1]!);
+  }
+  const n = p.length >> 1;
+  const long = (k: number): number => {
+    const dx = p[k * 2]! - p[k * 2 - 2]!, dy = p[k * 2 + 1]! - p[k * 2 - 1]!;
+    return Math.sqrt(dx * dx + dy * dy);
+  };
+  const sharp = (k: number): boolean => {
+    const ax = p[k * 2]! - p[k * 2 - 2]!, ay = p[k * 2 + 1]! - p[k * 2 - 1]!, bx = p[k * 2 + 2]! - p[k * 2]!, by = p[k * 2 + 3]! - p[k * 2 + 1]!;
+    return ax * bx + ay * by < 0.8 * long(k) * long(k + 1);
+  };
+  const out = p.slice(0, 2);
   const corner = [true];
-  let gone = 0;
-  for (let i = 2; i < p.length; i += 2) {
-    const x0 = p[i - 2]!, y0 = p[i - 1]!, x1 = p[i]!, y1 = p[i + 1]!;
-    const dx = x1 - x0, dy = y1 - y0;
-    const l = Math.sqrt(dx * dx + dy * dy);
-    if (l < 1e-9) continue;
-    let at = step - gone;
-    while (at < l - 1e-9) {
-      out.push(x0 + (dx * at) / l, y0 + (dy * at) / l);
-      corner.push(false);
-      at += step;
+  for (let start = 0, end = 0; end < n - 1; start = end) {
+    let length = 0;
+    do length += long(++end);
+    while (end < n - 1 && !sharp(end));
+    const s = length / Math.max(1, Math.round(length / step));
+    let gone = 0;
+    for (let k = start + 1; k <= end; k++) {
+      const l = long(k);
+      let at = s - gone;
+      // The corner itself comes afterwards, so nothing may be set right in front of it.
+      for (; at < l - (k === end ? s / 2 : 1e-9); at += s) {
+        out.push(p[k * 2 - 2]! + ((p[k * 2]! - p[k * 2 - 2]!) * at) / l, p[k * 2 - 1]! + ((p[k * 2 + 1]! - p[k * 2 - 1]!) * at) / l);
+        corner.push(false);
+      }
+      gone = l - (at - s);
     }
-    gone = l - (at - step);
-    const last = i + 2 >= p.length;
-    let sharp = last;
-    if (!last) {
-      const ex = p[i + 2]! - x1, ey = p[i + 3]! - y1;
-      const m = Math.sqrt(ex * ex + ey * ey);
-      sharp = m > 1e-9 && (dx * ex + dy * ey) / (l * m) < 0.8;
-    }
-    if (sharp) {
-      out.push(x1, y1);
-      corner.push(true);
-      gone = 0;
-    }
+    out.push(p[end * 2]!, p[end * 2 + 1]!);
+    corner.push(true);
   }
   return { p: out, corner };
 }
 
+/** Bulge of the arc that the last call of `arc` found. */
+let bow = 0;
+
+/** What it costs to draw the points from i to j as one line or arc: 1 and more the further they stray from it. */
+function arc(p: readonly number[], i: number, j: number, tolerance: number, most: number): number {
+  bow = 0;
+  if (j - i < 2) return 1;
+  const ax = p[i * 2]!, ay = p[i * 2 + 1]!;
+  const dx = p[j * 2]! - ax, dy = p[j * 2 + 1]! - ay;
+  const l2 = dx * dx + dy * dy;
+  if (l2 < 1e-6) return Infinity;
+  let top = 0;
+  for (let k = i + 1; k < j; k++) {
+    const h = ((p[k * 2 + 1]! - ay) * dx - (p[k * 2]! - ax) * dy) / l2;
+    if (Math.abs(h) > Math.abs(top)) top = h;
+  }
+  if (Math.abs(top) >= 0.03) bow = top;
+  if (Math.abs(bow) > most) return Infinity;
+  const l = Math.sqrt(l2);
+  let stray = 0;
+  if (bow === 0) stray = Math.abs(top) * l;
+  else {
+    // Centre and radius of the circle through both ends with that height.
+    const s = bow * l;
+    const r = (l2 / 4 + s * s) / (2 * s);
+    const cx = ax + dx / 2 + (-dy / l) * (s - r), cy = ay + dy / 2 + (dx / l) * (s - r);
+    for (let k = i + 1; k < j; k++) {
+      const ex = p[k * 2]! - cx, ey = p[k * 2 + 1]! - cy;
+      stray = Math.max(stray, Math.abs(Math.sqrt(ex * ex + ey * ey) - Math.abs(r)));
+    }
+  }
+  const e = stray / tolerance;
+  return 1 + e * e + (bow === 0 ? 0 : 0.1);
+}
+
+/** Whether a row of points is its own mirror image when read from the other end. */
+function twofold(p: readonly number[]): boolean {
+  const e = p.length;
+  const across = p[0]! + p[e - 2]!, down = p[1]! + p[e - 1]!;
+  let x = true, y = true;
+  for (let i = 0; i < e / 2 && (x || y); i += 2) {
+    const u = p[e - 2 - i]!, v = p[e - 1 - i]!;
+    if (Math.abs(p[i]! + u - across) > 0.02 || Math.abs(p[i + 1]! - v) > 0.02) x = false;
+    if (Math.abs(p[i + 1]! + v - down) > 0.02 || Math.abs(p[i]! - u) > 0.02) y = false;
+  }
+  return x || y;
+}
+
 /**
- * The fewest lines and arcs that follow a drawn line within about `tolerance`: least cost over all ways to choose nodes
- * among its points, where straying by the tolerance costs as much as one more piece.
+ * The cheapest chain of lines and arcs through the points. A row that is the same from both ends is cut the same from both
+ * ends, or its two halves would wear differently and nobody could see why.
  */
 function fit(p: number[], corner: boolean[], tolerance: number, most: number): { n: number[]; b: number[] } {
   const n = p.length >> 1;
   const cost = new Array<number>(n).fill(Infinity);
   const prev = new Array<number>(n).fill(-1);
-  const bow = new Array<number>(n).fill(0);
+  const bows = new Array<number>(n).fill(0);
   cost[0] = 0;
-  for (let j = 1; j < n; j++) {
-    const bx = p[j * 2]!, by = p[j * 2 + 1]!;
+  const half = twofold(p);
+  const last = half ? n >> 1 : n - 1;
+  for (let j = 1; j <= last; j++)
     for (let i = j - 1; i >= 0; i--) {
-      const ax = p[i * 2]!, ay = p[i * 2 + 1]!;
-      const dx = bx - ax, dy = by - ay;
-      const l2 = dx * dx + dy * dy;
-      let stray = 0;
-      let b = 0;
-      if (j - i > 1) {
-        if (l2 < 1e-6) continue;
-        let top = 0;
-        for (let k = i + 1; k < j; k++) {
-          const h = ((p[k * 2 + 1]! - ay) * dx - (p[k * 2]! - ax) * dy) / l2;
-          if (Math.abs(h) > Math.abs(top)) top = h;
-        }
-        b = Math.abs(top) < 0.03 ? 0 : top;
-        if (Math.abs(b) > most) continue;
-        const l = Math.sqrt(l2);
-        if (b === 0) stray = Math.abs(top) * l;
-        else {
-          // Centre and radius of the circle through both ends with that height.
-          const s = b * l;
-          const r = (l2 / 4 + s * s) / (2 * s);
-          const mx = (ax + bx) / 2, my = (ay + by) / 2;
-          const cx = mx + (-dy / l) * (s - r), cy = my + (dx / l) * (s - r);
-          for (let k = i + 1; k < j; k++) {
-            const ex = p[k * 2]! - cx, ey = p[k * 2 + 1]! - cy;
-            stray = Math.max(stray, Math.abs(Math.sqrt(ex * ex + ey * ey) - Math.abs(r)));
-          }
-        }
-      }
-      const e = stray / tolerance;
-      const c = cost[i]! + 1 + e * e + (b === 0 ? 0 : 0.1);
+      const c = cost[i]! + arc(p, i, j, tolerance, most);
       if (c < cost[j]!) {
         cost[j] = c;
         prev[j] = i;
-        bow[j] = b;
+        bows[j] = bow;
       }
       if (corner[i]) break;
     }
+  let end = last, mid: number | undefined;
+  if (half) {
+    // Either a node in the very middle, or one piece across it.
+    let best = n % 2 === 1 ? 2 * cost[last]! : Infinity;
+    if (!(n % 2 === 1 && corner[last]))
+      for (let i = (n - 1) >> 1; i >= 0; i--) {
+        if (n - 1 - i === i) continue;
+        const c = 2 * cost[i]! + arc(p, i, n - 1 - i, tolerance, most);
+        if (c < best) {
+          best = c;
+          end = i;
+          mid = bow;
+        }
+        if (corner[i]) break;
+      }
   }
-  const nodes: number[] = [];
-  const bows: number[] = [];
-  for (let j = n - 1; j >= 0; j = prev[j]!) {
+  const nodes: number[] = [], out: number[] = [];
+  for (let j = end; j >= 0; j = prev[j]!) {
     nodes.unshift(p[j * 2]!, p[j * 2 + 1]!);
     if (j === 0) break;
-    bows.unshift(bow[j]!);
+    out.unshift(bows[j]!);
   }
-  return { n: nodes, b: bows };
+  if (half) {
+    const left = out.slice();
+    if (mid !== undefined) out.push(mid);
+    // Mirrored and run the other way, an arc bulges to the same side.
+    out.push(...left.reverse());
+    for (let j = mid === undefined ? prev[end]! : end; j >= 0; j = prev[j]!) nodes.push(p[(n - 1 - j) * 2]!, p[(n - 1 - j) * 2 + 1]!);
+  }
+  return { n: nodes, b: out };
 }
 
-/** Whether a closed line is a circle or an upright ellipse, within a tenth. */
-function round(p: number[]): { cx: number; cy: number; rx: number; ry: number } | undefined {
+/** Whether a closed line is a circle or an upright ellipse, within `slack` of its radius. */
+function round(p: number[], slack = 0.11): { cx: number; cy: number; rx: number; ry: number } | undefined {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let i = 0; i < p.length; i += 2) {
     x0 = Math.min(x0, p[i]!);
@@ -188,7 +297,7 @@ function round(p: number[]): { cx: number; cy: number; rx: number; ry: number } 
   for (let i = 0; i < p.length; i += 2) {
     const u = (p[i]! - cx) / rx, v = (p[i + 1]! - cy) / ry;
     const r = Math.sqrt(u * u + v * v);
-    if (r < 0.9 || r > 1.12) return undefined;
+    if (r < 1 - slack || r > 1 + slack) return undefined;
   }
   return { cx, cy, rx, ry };
 }
@@ -275,6 +384,28 @@ export function limbOf(s: Stroke, how: Reading = {}): Limb | undefined {
   return f.n.length < 4 ? undefined : { n: f.n, b: f.b, closed: false, dot: 0, weight };
 }
 
+/**
+ * The same line drawn faster: corners are cut and small turns run together as long as nothing strays much further than
+ * `tolerance`. A closed shape that has become about round is made round.
+ */
+export function refit(l: Limb, tolerance: number): Limb {
+  if (l.dot > 0 || pieces(l) < 2) return l;
+  const p: number[] = [];
+  for (let k = 0; k < pieces(l); k++) {
+    const steps = Math.max(1, Math.round((chord(l, k) * stretch(l.b[k]!)) / 0.09));
+    for (let i = k === 0 ? 0 : 1; i <= steps; i++) p.push(...pointOn(l, k, i / steps));
+  }
+  if (l.closed) {
+    const o = round(p, tolerance * 4.5);
+    if (o) return { ...ovalLimb(o.cx, o.cy, o.rx, o.ry, 'poles'), weight: l.weight };
+  }
+  const n = p.length >> 1;
+  const f = fit(p, new Array<boolean>(n).fill(false), tolerance, l.closed ? 0.32 : 0.5);
+  if (!l.closed) return { ...l, n: f.n, b: f.b };
+  if (f.n.length < 8) return l;
+  return { ...l, n: f.n.slice(0, -2), b: f.b };
+}
+
 export function limbsOf(glyph: Glyph, how: Reading = {}): Limb[] {
   const out: Limb[] = [];
   for (const s of glyph.strokes) {
@@ -331,7 +462,13 @@ export function strokeOf(l: Limb, soft = 0.004): Stroke {
     const j = ((i + 1) % nodes) * 2;
     const x1 = l.n[j]!, y1 = l.n[j + 1]!;
     const b = l.b[i]!;
-    if (Math.abs(b) < 0.02) continue;
+    if (Math.abs(b) < 0.02) {
+      // Between soft corners two more points hold a straight line straight.
+      const d = Math.sqrt((x1 - x) * (x1 - x) + (y1 - y) * (y1 - y));
+      if (soft > 0.01 && d > 5 * soft)
+        for (const e of [2.1 * soft, d - 2.1 * soft]) out.pts.push(x + ((x1 - x) * e) / d, y + ((y1 - y) * e) / d);
+      continue;
+    }
     const [mx, my] = middle(x, y, x1, y1, b);
     if (Math.abs(b) < 0.14) {
       out.pts.push(mx, my);

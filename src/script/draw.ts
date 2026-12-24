@@ -443,6 +443,10 @@ export function outline(glyph: Glyph, nib: Nib): number[][] {
   const out: number[][] = [];
   for (const s of glyph.strokes) {
     const w = s.weight ?? 1;
+    if (s.dot !== undefined && nib.shape === 'wedge' && s.dot < 0.13) {
+      out.push(wedge(s.pts[0]! - s.dot * 0.7, s.pts[1]!, s.pts[0]! - s.dot * 0.7 + 1e-3, s.pts[1]!, nib, w * 1.15));
+      continue;
+    }
     if (s.dot !== undefined) {
       const c = circle(s.pts[0]!, s.pts[1]!, s.dot, 0.002);
       c.length -= 2;

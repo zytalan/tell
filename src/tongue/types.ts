@@ -46,7 +46,8 @@ export type Pos = 'n' | 'v' | 'adj' | 'num' | 'pron' | 'adv' | 'func' | 'name' |
 export type Origin =
   /** As far back as the simulation goes. */
   | { t: 'root' }
-  | { t: 'derived'; base: LexemeId; by: LexemeId; pattern: string }
+  /** `by` is the affix; -1 (with an empty pattern) when the word went over to another word class as it was. */
+  | { t: 'derived'; base: LexemeId; by: LexemeId | -1; pattern: string }
   | { t: 'compound'; parts: LexemeId[] }
   | { t: 'redup'; base: LexemeId }
   | { t: 'loan'; of: LexemeId; from: LectId; form: Form }
@@ -56,8 +57,8 @@ export type Origin =
   | { t: 'eponym'; name: NameRef }
   /** A word on its way to becoming grammar: "back" > "behind" > ending. */
   | { t: 'grammaticalised'; of: LexemeId }
-  /** Reshaped to look regular, or to avoid a clash of homophones. */
-  | { t: 'remade'; of: LexemeId; why: 'levelling' | 'homophony' | 'folk-etymology' | 'taboo' };
+  /** Reshaped to look regular, to avoid a clash of homophones, or cut down because it was too long. */
+  | { t: 'remade'; of: LexemeId; why: 'levelling' | 'homophony' | 'folk-etymology' | 'taboo' | 'clipping' };
 
 /**
  * A word (or bound morpheme) as a historical individual. The same lexeme lives on in every daughter lect: words of two
@@ -75,6 +76,12 @@ export interface Lexeme {
   origin: Origin;
   /** Noun class (gender) or inflection class, when the language has them. 0 = default. */
   cls: number;
+}
+
+/** All words of a world, by id. There are too many to keep an object for each, so they are made when asked for. */
+export interface LexemeTable {
+  readonly length: number;
+  get(id: LexemeId): Lexeme;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -100,10 +107,22 @@ export type Innovation = { year: number } & (
 
 export type GrammarChange =
   | { t: 'param'; key: keyof Typology; value: string }
-  /** Words that become bound: the slot gains an exponent. */
-  | { t: 'fuse'; slot: string; pos: 'n' | 'v' | 'adj'; exponent: Exponent; from: LexemeId }
-  /** A category stops being marked. */
-  | { t: 'lose'; slot: string; pos: 'n' | 'v' | 'adj'; when?: Partial<Features>; because: 'erosion' | 'merger' | 'contact' | 'disuse' }
+  /**
+   * Words that become bound: the slot gains an exponent. A slot that is new opens on `side` (a suffix if left out), outside
+   * the others or, with `rank`, at that distance from the stem, and those outside it move outwards.
+   */
+  | { t: 'fuse'; slot: string; pos: 'n' | 'v' | 'adj'; exponent: Exponent; from: LexemeId; side?: 'prefix' | 'suffix'; rank?: number }
+  /** A category stops being marked. When a case is lost in a merger, `into` takes over its work. */
+  | {
+      t: 'lose';
+      slot: string;
+      pos: 'n' | 'v' | 'adj';
+      when?: Partial<Features>;
+      because: 'erosion' | 'merger' | 'contact' | 'disuse';
+      into?: CaseId;
+    }
+  /** The markers of a slot, or those for `when`, lose their outermost sound where they stand at the edge of the word. */
+  | { t: 'wear'; slot: string; pos: 'n' | 'v' | 'adj'; when?: Partial<Features> }
   /** A function is taken over by another word: "back" for 'behind'. */
   | { t: 'func'; func: FuncId; lexeme: LexemeId; old: LexemeId | -1 }
   /**
@@ -155,6 +174,34 @@ export interface Typology {
   /** What counting goes by, and whether "twenty-three" is said as twenty three or three twenty. */
   base: '5' | '10' | '12' | '20' | '60';
   sums: 'big-first' | 'small-first';
+
+  // What has to be said, and how, as long as no ending says it.
+  /** Articles that are words: none, for what is known, for the known and the new. */
+  art: 'none' | 'def' | 'both';
+  /** Whether a word beside the noun tells that there are several. */
+  plural: 'none' | 'word';
+  /** The noun after a number. */
+  counted: 'sg' | 'pl';
+  /** Adjectives take the endings of their noun. */
+  agree: 'yes' | 'no';
+  /** Case of a noun beside an adposition, or 'bare'. */
+  govern: 'bare' | CaseId;
+  /** The side of the verb on which unstressed subject pronouns stand. */
+  weak: 'before' | 'after';
+  /** Tenses that are told by a word: `f:done` for the past, `f:fut` for the future. */
+  tense: 'none' | 'past' | 'fut' | 'both';
+  /** Whether one has to say that something is only known from others. */
+  hearsay: 'yes' | 'no';
+  /** "I have a dog", or "at me is a dog". */
+  have: 'verb' | 'at';
+  /** Question words open the sentence, or stand where the answer would. */
+  ask: 'first' | 'there';
+  /** Without a passive people say "they killed him". */
+  passive: 'yes' | 'no';
+  /** Forbidding has a word of its own (`f:proh`), or is a command with "not". */
+  forbid: 'yes' | 'no';
+  /** "I want see her" or "I want I see her", where there is no infinitive. */
+  want: 'bare' | 'clause';
 }
 
 /** Morphosyntactic features a word can be inflected for. */
@@ -186,6 +233,10 @@ export interface Exponent {
   morph: LexemeId | -1;
   /** Year it became bound. Sound laws after this year see stem and affix as one word. */
   fused: number;
+  /** Older markers between it and the stem, innermost first: it became bound to a form that had an ending already ("of the house in"). */
+  under?: readonly { morph: LexemeId; fused: number; worn?: readonly number[] }[];
+  /** Years in which it lost a sound at the edge of the word, beyond what sound laws do: what is said all the time is said carelessly. */
+  worn?: readonly number[];
 }
 
 export interface Slot {
@@ -334,6 +385,8 @@ export interface EtymologyStep {
   what: string;
   law?: SoundLaw;
   sense?: ConceptId;
+  /** The words it was made of or taken from, for those who want to go on from there. */
+  from?: LexemeId[];
 }
 
 export interface NameForm {
@@ -347,7 +400,7 @@ export interface NameForm {
 /** The finished tongue stage. All methods are pure and cached. */
 export interface Tongues {
   readonly lects: Lect[];
-  readonly lexemes: ReadonlyArray<Lexeme>;
+  readonly lexemes: LexemeTable;
   /** Language of a community in a year. */
   lectOf(comm: CommId, year: number): LectId;
   /** State of a lect (or, before its birth, of its ancestors; after its death, as it was last spoken) in a year. */
