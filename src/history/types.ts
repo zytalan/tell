@@ -110,6 +110,8 @@ export interface Calendar {
   eraStart?: number;
   months: number;
   newYear: 'spring' | 'summer' | 'autumn' | 'winter';
+  /** One name per month, in the order of the year. A daughter people usually keeps its mother's (`by` tells whose they are). */
+  monthNames: NameSeed[];
 }
 
 /** Stable cultural habits that texts, sites and names draw on. */
