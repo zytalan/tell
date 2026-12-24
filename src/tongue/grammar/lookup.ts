@@ -44,8 +44,8 @@ export interface Habits {
   /** `n.case`, `n.case=acc`, `v.subj`: what there are endings for. */
   marks: ReadonlySet<string>;
   ways: Map<ConceptId, Said>;
-  /** Persons whose ending on the verb says beyond doubt who acts. */
-  clear: ReadonlySet<string>;
+  /** Whether the ending says beyond doubt who acts, by person and by what else the verb form says. */
+  told: Map<string, boolean>;
   /** Numbers that have a word of their own, smallest first. */
   numbers: readonly { value: number; id: ConceptId }[];
 }
@@ -95,25 +95,28 @@ export function habitsOf(speech: Speech): Habits {
         marks.add(`${s.pos}.${k}`);
         marks.add(`${s.pos}.${k}=${v}`);
       }
-  const habits: Habits = { year: speech.year, grammar: speech.grammar, marks, ways: new Map(), clear: clearPersons(speech, marks), numbers: NUMBERS.filter((n) => speech.word(n.id) >= 0) };
+  const habits: Habits = { year: speech.year, grammar: speech.grammar, marks, ways: new Map(), told: new Map(), numbers: NUMBERS.filter((n) => speech.word(n.id) >= 0) };
   speech.memo.set('habits', habits);
   return habits;
 }
 
 /**
- * Where two persons have come to sound alike, the pronoun has to be said again; only "he" and "they", of whom one speaks
- * most, are understood without.
+ * Whether the ending of a verb tells who acts, in the tense and mood in which it stands. Where two persons have come to
+ * sound alike the pronoun has to be said again; only "he", of whom one speaks most, is understood without.
  */
-function clearPersons(speech: Speech, marks: ReadonlySet<string>): ReadonlySet<string> {
-  const out = new Set<string>();
-  if (!marks.has('v.subj')) return out;
-  const verbs = speech.living('v').slice(0, 5);
-  const made = PERSONS.map((subj) => verbs.map((v) => inflectAs(speech, v, 'v', { subj }).form));
-  PERSONS.forEach((p, i) => {
-    const rivals = p === '3sg' ? [] : p === '3pl' ? ['3sg'] : PERSONS;
-    const same = made.some((forms, j) => j !== i && rivals.includes(PERSONS[j]!) && forms.filter((f, k) => f === made[i]![k]).length > verbs.length / 3);
-    if (!same) out.add(p);
-  });
+export function tells(env: Env, person: string, f: Features): boolean {
+  const { speech, habits } = env;
+  if (!habits.marks.has('v.subj')) return false;
+  const { subj: _subj, obj: _obj, ...rest } = f;
+  const key = `${person} ${Object.values(rest).join()}`;
+  let out = habits.told.get(key);
+  if (out === undefined) {
+    const verbs = speech.living('v').slice(0, 4);
+    const made = (subj: string): Form[] => verbs.map((v) => inflectAs(speech, v, 'v', { ...rest, subj: subj as Features['subj'] }).form);
+    const own = made(person);
+    out = person === '3sg' || PERSONS.every((p) => p === person || made(p).filter((x, k) => x === own[k]).length <= 1);
+    habits.told.set(key, out);
+  }
   return out;
 }
 
@@ -268,9 +271,11 @@ export function shape(speech: Speech, w: Word): { form: Form; morphs: Morph[] } 
   }
   if (w.stem === undefined) return inflectAs(speech, w.lexeme, w.as, w.features, w.gloss);
   const made = inflectForm(speech, w.stem, w.as, w.features, w.gloss);
-  if (!w.pieces || w.pieces.length < 2) return made;
-  // The seams inside a stem can be shown as long as the endings have left it as it was.
-  const morphs = made.morphs.flatMap((m) => (m.kind === 'stem' && m.form === w.stem && m.gloss === w.gloss ? w.pieces! : [m]));
+  const { pieces, stem } = w;
+  if (!pieces?.length) return made;
+  // The seams inside a stem can be shown as long as the endings have left it as it was; what it is made of is known anyway.
+  const root = pieces.find((p) => p.kind === 'stem') ?? pieces[0]!;
+  const morphs = made.morphs.flatMap((m) => (m.kind !== 'stem' || m.gloss !== w.gloss ? [m] : m.form === stem ? pieces : [{ ...m, gloss: pieces.map((p) => p.gloss).join('.'), lexeme: root.lexeme }]));
   return { form: made.form, morphs };
 }
 

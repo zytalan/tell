@@ -3,9 +3,9 @@
  * docs/notes/grammar.md.
  */
 export { foundGrammar } from './found.ts';
-export { developGrammar, type GrammarContext, type GrammarStep } from './develop.ts';
+export { developGrammar, pluralWord, type GrammarContext, type GrammarStep } from './develop.ts';
 export { applyGrammarChange } from './change.ts';
-export { attach, inflect, inflectForm, type Inflected } from './inflect.ts';
+export { attach, inflect, inflectForm, several, type Inflected } from './inflect.ts';
 export { realise } from './realise.ts';
 export { sketch, originLine, type Sketch, type SketchExample, type SketchOrigin, type SketchSection, type SketchTable } from './sketch.ts';
 export { owners, paradigm, surprises, unfinished, type Paradigm, type Surprise } from './paradigm.ts';

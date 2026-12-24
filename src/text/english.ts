@@ -47,6 +47,8 @@ const VERBS: Record<string, Partial<VerbEnglish>> = {
   dwell: live,
   request: { s: 'ask', third: 'asks', past: 'asked', pp: 'asked', ing: 'asking', prep: { r: '', p: 'for' } },
   become: { prep: { as: '' } },
+  throw: { prep: { to: 'into' } },
+  leap: { prep: { to: 'into' } },
   make: { prep: { as: '' } },
   appoint: { prep: { as: '' } },
   choose: { prep: { as: '' } },
@@ -77,13 +79,14 @@ const NOUNS: Record<string, Partial<NounEnglish>> = {
   'new-moon': { prep: { at: 'at', 'in-time': 'at' } },
   battle: { prep: { at: 'in' } },
   hunt: { prep: { at: 'on' } },
-  campaign: { prep: { at: 'on' } },
   altar: { prep: { at: 'on' } },
   tablet: { prep: { at: 'on' } },
   list: { prep: { at: 'on' } },
   stela: { prep: { at: 'on' } },
   scroll: { prep: { at: 'on' } },
   shoulder: { prep: { at: 'on' } },
+  face: { prep: { at: 'on' } },
+  stone: { prep: { at: 'on' } },
   head: { prep: { at: 'on' } },
   back: { prep: { at: 'on' } },
   knee: { prep: { at: 'on' } },
@@ -125,7 +128,7 @@ const CALENDAR = new Set(['year', 'month', 'day', 'season', 'age', 'time', 'reig
 const STATES = new Set(['be', 'have', 'live', 'dwell', 'know', 'want', 'owe', 'own', 'need', 'lack', 'hate', 'to-love', 'to-fear', 'sleep', 'sit', 'stand', 'stay', 'reign', 'be-silent', 'can', 'must', 'believe', 'think', 'trust']);
 /** Nouns that stand without an article unless it is a particular one: "war", "evil", "in winter", "at dawn". */
 const BARE = new Set(
-  'life death sickness plague fever pain profit loss war victory rebellion crime murder drought famine danger beauty honour evil joy grief hope desire truth fire poison medicine cloth dye perfume cheese spice fur metal ore tax winter summer autumn springtime dawn noon night old-age number stone'.split(' '),
+  'life death sickness plague fever pain profit loss war victory rebellion crime murder drought famine danger beauty honour evil joy grief hope desire truth fire poison medicine cloth dye perfume cheese spice fur metal ore tax winter summer autumn springtime dawn noon night old-age number stone grass oak pine cedar birch willow'.split(' '),
 );
 /** Nouns that are known without having been mentioned: "in the evening". */
 const KNOWN = new Set(['morning', 'evening']);
@@ -309,6 +312,8 @@ function one(x: NP, env: Env, place: Place, subject: boolean): string {
       const own = x.of?.head.t === 'pro' ? pronoun(x.of, env)[2] : x.count === 'many' || x.count === 'all' ? '' : 'the';
       const q = typeof x.count === 'string' ? x.count : x.count !== undefined ? number(x.count, env) : '';
       const of = x.of && x.of.head.t !== 'pro' ? `of ${np(x.of, env)}` : '';
+      // "Orun, beloved of Hadad", "Orun the wise".
+      if (place === 'appos' && x.num === 'sg' && x.count === undefined) return company(x, env, join(of ? '' : own, word, of));
       return company(x, env, join(q === 'all' ? 'all the' : q, own, ...(x.adj ?? []).map(adjective), word, isPlural(x) ? '' : 'one', of));
     }
     case 'c':
@@ -356,7 +361,7 @@ function company(x: NP, env: Env, word: string): string {
 }
 
 /** "Karu the merchant". */
-const simple = (a: NP): boolean => a.head.t === 'c' && !a.of && !a.adj && !a.rel && !a.count && !a.appos && !a.and && a.def !== false;
+const simple = (a: NP): boolean => (a.head.t === 'c' || (a.head.t === 'adj' && a.num === 'sg')) && !a.of && !a.adj && !a.rel && !a.count && !a.appos && !a.and && a.def !== false;
 
 function noun(x: NP, id: ConceptId, env: Env, place: Place): string {
   const { ctx } = env;
@@ -374,10 +379,11 @@ function noun(x: NP, id: ConceptId, env: Env, place: Place): string {
   if (x.unit) {
     const u = nounOf(x.unit);
     const many = isPlural({ ...x, and: undefined });
-    const stuff = en.mass || en.plural ? en.s : (en.p ?? en.s);
+    const stuff = en.mass || en.plural || x.unit === 'piece' || x.unit === 'acre' ? en.s : (en.p ?? en.s);
     core = `${many ? (u.p ?? u.s) : u.s} of ${join(adj, stuff)}`;
   } else {
-    const form = plural && (x.and === undefined || isPlural({ ...x, and: undefined })) ? (en.p ?? en.s) : en.s;
+    // One people is many persons, and still one people.
+    const form = plural && (x.and === undefined || isPlural({ ...x, and: undefined })) && !(MANY.has(id) && x.num !== 'pl') ? (en.p ?? en.s) : en.s;
     core = join(adj, form);
   }
 
@@ -396,6 +402,9 @@ function noun(x: NP, id: ConceptId, env: Env, place: Place): string {
     else after = `of ${np(of, env)}`;
     owned = before === '';
   }
+
+  // "Six of them": not "their six people".
+  if ((id === 'person' || id === 'cubit' || id === 'acre') && typeof x.count === 'number' && of && isPro(of) && !x.rel && !x.adj && !x.unit) return `${number(x.count, env)}${id === 'person' ? '' : ` ${core}`} of ${pronoun(of, env)[1]}`;
 
   // Somebody or something with a name: "the river Tamur", "my brother Karu", "King Orun".
   const calls = (a: NP): boolean => a.head.t === 'name' && !(place === 'item' && typeof x.count === 'number');
@@ -437,7 +446,7 @@ function noun(x: NP, id: ConceptId, env: Env, place: Place): string {
   // How many?
   let out: string;
   if (q === undefined) out = lead(det, join(ord, core));
-  else if (typeof q === 'number') out = join(det === 'a?' ? '' : det, ord, number(q, env), core);
+  else if (typeof q === 'number') out = join(det === 'a?' ? '' : det, ord, id === 'side' ? words(q) : number(q, env), core);
   else {
     const fixed = det === 'a?' ? '' : det;
     switch (q) {
@@ -643,10 +652,12 @@ function oblique(o: Oblique, c: Clause, env: Env, compared = false): string {
   if (prep === undefined && id && !unit) prep = nounOf(id).prep?.[o.role];
   if (prep === undefined) prep = DEFAULT_PREP[o.role];
   if (o.role === 'like' && compared) prep = 'than';
+  // "Went home", "is at home": nobody goes to a home of his own.
+  if (id === 'home' && (o.role === 'at' || o.role === 'to') && !o.np.adj && !o.np.dem && !o.np.rel && (!o.np.of || (isPro(o.np.of) && o.role === 'to'))) return o.role === 'at' ? 'at home' : 'home';
   if (o.role === 'at' && id === 'home' && o.np.of) prep = 'in';
   if (o.role === 'as' && id && (OFFICE.has(id) || c.v === 'call') && !o.np.of && o.np.def === undefined && !o.np.adj) return join(prep, nounOf(id).s);
   if (o.role === 'in-time' && id === 'night' && !o.np.of && !o.np.adj && !o.np.dem && !o.np.rel && o.np.count === undefined) return 'at night';
-  if (o.role === 'in-time' && o.np.head.t === 'name') prep = 'in';
+  if (o.role === 'in-time' && (o.np.head.t === 'name' || (id === 'day' && o.np.num === 'pl'))) prep = 'in';
   // "Every evening", "this year", "last year" need no preposition.
   if (o.role === 'in-time' && (o.np.count === 'every' || (o.np.dem === 'this' && id !== 'day') || (o.np.adj?.includes('last') && !o.np.of && !o.np.rel))) return np({ ...o.np, ...(o.np.adj?.includes('last') ? { def: undefined, num: 'pl' } : {}) }, env).replace(/^last (\w+?)s$/, 'last $1');
   if (o.role === 'by' && prep === '') prep = 'by';
@@ -710,7 +721,7 @@ function clause(c: Clause, env: Env, how: How): string {
   const declarative = how.kind === 'main' && !isQuestion && (c.mood ?? 'ind') === 'ind' && !front && !how.drop && !how.led;
   const times = obl.filter((o) => o.role === 'in-time');
   // A full date is too heavy to stand in front.
-  const timely = declarative && times.length === 1 ? times[0] : undefined;
+  const timely = declarative && (times.length === 1 || (times.length > 1 && times[0]!.np.head.t === 'c' && times[0]!.np.head.id === 'year')) ? times[0] : undefined;
   if (timely) early = oblique(timely, c, env);
   const later = obl.filter((o) => o !== timely);
 
@@ -783,7 +794,8 @@ function clause(c: Clause, env: Env, how: How): string {
   else {
     const [first = '', ...others] = aux;
     const verb = first === 'can' && not ? join('cannot', ...mids) : join(first, not, ...mids, ...others);
-    body = join(opening, said, first ? verb : join(...mids), g.main);
+    // "Nobody knows what we did": inside another sentence the question word stands first and nothing is turned round.
+    body = join(opening, askedSubject ? '' : asked, said, first ? verb : join(...mids), g.main);
   }
   if (opening && mids.length === 0) body = join(opening, g.main);
 
@@ -950,7 +962,9 @@ export function english(u: Utterance, names: Names, ctx: Context = newContext())
       const about = !u.np && u.obl?.length === 1 && u.obl[0]!.role === 'about';
       const text = itemText(u, about ? { ...env, digits: false } : env);
       for (const x of [...(u.obl ?? []).map((o) => o.np), u.np]) remember(x, env);
-      return finish(text, about ? ':' : '.');
+      // "Every king who erases my name," and what follows is the curse.
+      const threat = u.np?.count === 'every' && u.np.rel !== undefined && !u.obl;
+      return finish(text, about ? ':' : threat ? ',' : '.');
     }
     case 'sum':
       remember(u.np, env);

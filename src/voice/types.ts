@@ -44,6 +44,8 @@ export interface SayOptions {
   beats?: number[];
   /** Echo of the room, 0..1. */
   room?: number;
+  /** A wall between speaker and listener, 0 (none) .. 1 (hardly the words). From 0.2 on the hissing sounds suffer. */
+  wall?: number;
   /** Colour of a wax cylinder, 0 (none) .. 1 (worn). */
   wax?: number;
 }

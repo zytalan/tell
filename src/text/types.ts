@@ -8,7 +8,7 @@
  * composed on demand from its plan, so nothing that rots unread costs anything.
  */
 import type { CommId, EventId, Good, NameRef, PersonId, PolityId, SettlementId } from '../history/types.ts';
-import type { Scribe, ScriptId, SignToken } from '../script/types.ts';
+import type { Scribe, ScriptId, SignToken, Tool } from '../script/types.ts';
 import type { Utterance } from '../tongue/meaning.ts';
 import type { LectId, WordToken } from '../tongue/types.ts';
 
@@ -133,6 +133,8 @@ export interface DocVersion {
   words: WordToken[];
   /** Lines of sign tokens as laid out on the object. */
   lines: SignToken[][];
+  /** What the signs were made with. */
+  tool: Tool;
 }
 
 export interface Doc extends Composition {

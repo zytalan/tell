@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Objects under the lamp</title>
+    <style>
+      :root {
+        --paper: #dfe4de;
+        --ink: #1d1f20;
+        --faint: #6c7570;
+        --line: #b9c2bb;
+        --accent: #8a5a1f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(19rem, 26rem);
+        background: #050505;
+        color: var(--ink);
+        font: 1rem/1.45 'Gentium Book Plus', Georgia, serif;
+      }
+      #photo {
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+        font-size: 0.8rem;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+      }
+      canvas:focus-visible {
+        box-shadow: inset 0 0 0 1px #4a4334;
+      }
+      #state {
+        position: absolute;
+        right: 1rem;
+        bottom: 0.8rem;
+        margin: 0;
+        color: #a8a79f;
+        text-shadow: 0 0 3px #050505, 0 0 3px #050505;
+        pointer-events: none;
+      }
+      aside {
+        display: flex;
+        flex-direction: column;
+        gap: 1.1rem;
+        min-height: 0;
+        padding: 1.4rem 1.5rem;
+        overflow-y: auto;
+        background: var(--paper);
+      }
+      h1 {
+        margin: 0;
+        font: 500 1.45rem/1.2 'EB Garamond Variable', Georgia, serif;
+      }
+      ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li button {
+        display: flex;
+        width: 100%;
+        gap: 0.7rem;
+        padding: 0.32rem 0;
+        border: 0;
+        border-top: 1px solid var(--line);
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      li:last-child button {
+        border-bottom: 1px solid var(--line);
+      }
+      li span:first-child {
+        width: 1.1rem;
+        color: var(--faint);
+      }
+      [aria-current='true'],
+      [aria-pressed='true'] {
+        color: var(--accent);
+      }
+      button:hover {
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.2em;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 4.2rem 1fr;
+        gap: 0.3rem 0.6rem;
+        margin: 0;
+      }
+      dt {
+        color: var(--faint);
+      }
+      dd {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 1rem;
+        margin: 0;
+      }
+      dd button {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      input[type='range'] {
+        width: 100%;
+        accent-color: var(--accent);
+      }
+      figure {
+        margin: 0;
+      }
+      figure svg {
+        display: block;
+        width: 100%;
+        max-height: 60vh;
+      }
+      figcaption,
+      p {
+        margin: 0;
+        color: var(--faint);
+        font-size: 0.88rem;
+      }
+      [data-mark] {
+        cursor: pointer;
+      }
+      [data-mark]:hover,
+      [data-mark].chosen {
+        color: var(--accent);
+        fill: currentColor;
+      }
+      @media (max-width: 50rem) {
+        body {
+          grid-template: 58vh auto / 1fr;
+        }
+        aside {
+          overflow: visible;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="photo">
+      <canvas aria-label="The object under a lamp. Arrow keys move the lamp."></canvas>
+      <p id="state" role="status"></p>
+    </div>
+    <aside>
+      <h1>Objects under the lamp</h1>
+      <ol id="objects"></ol>
+      <dl>
+        <dt>Light</dt>
+        <dd id="light"></dd>
+        <dt>Picture</dt>
+        <dd id="picture"></dd>
+        <dt><label for="wear">Wear</label></dt>
+        <dd><input id="wear" type="range" min="0" max="1" step="0.05" /></dd>
+      </dl>
+      <figure>
+        <div id="copy"></div>
+        <figcaption id="caption"></figcaption>
+      </figure>
+      <p>
+        The lamp follows the pointer. Drag to turn the object, with shift to move it, scroll to come closer. The arrow keys move the lamp too, and L keeps it where it is.
+      </p>
+    </aside>
+    <script type="module" src="./tablet.ts"></script>
+  </body>
+</html>

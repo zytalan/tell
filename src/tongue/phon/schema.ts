@@ -386,9 +386,12 @@ export function row(r: Row): Schema {
     ...(r.rest === undefined ? {} : { rest: r.rest }),
     weight(p) {
       const factor = r.when ? r.when(p) : 1;
-      if (!(factor > 0)) return 0;
+      if (!(factor > 0) || !sources.some((id) => p.has(id) || (id >= 0x80 && p.has(id | LONG_BIT)))) return 0;
       let best = 0;
-      for (const { where } of possible(p)) best = Math.max(best, reach(p, sites(p, sources, where)));
+      for (const [where, w] of r.where) {
+        if (best === 1) break;
+        if (!where.known || where.known(p)) if (weightOf(w, p) > 0) best = Math.max(best, reach(p, sites(p, sources, where)));
+      }
       return r.share * factor * best;
     },
     instances(rng, p) {

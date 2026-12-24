@@ -115,12 +115,15 @@ export function pluralWord(speech: Speech): ConceptId {
 // Listening
 // ---------------------------------------------------------------------------------------------------------------
 
-/** How many old words are listened to. */
-const WORDS = 8;
+/** How many old words are listened to for an ending of words, and for one that makes words. */
+const WORDS = 7;
+const DERIVED = 5;
 
 interface Tally {
   year: number;
   forms: Map<string, Form>;
+  /** The words that were listened to for the endings of a class that go back to some year. */
+  words: Map<string, readonly LexemeId[]>;
 }
 
 /** What an ending sounds like today on some old words. */
@@ -152,6 +155,7 @@ const share = (a: readonly Form[], b: readonly Form[]): number => {
 class Ear {
   private readonly last: Tally;
   private readonly next = new Map<string, Form>();
+  private readonly words = new Map<string, readonly LexemeId[]>();
   readonly heard = new Map<Kind, Heard[]>();
   readonly affixes = new Map<string, number>();
 
@@ -160,8 +164,8 @@ class Ear {
     if (old && old.year <= speech.year) {
       const keys = [...old.forms.keys()];
       const forms = old.year === speech.year ? [...old.forms.values()] : speech.evolveAll([...old.forms.values()], old.year);
-      this.last = { year: speech.year, forms: new Map(keys.map((k, i) => [k, forms[i]!])) };
-    } else this.last = { year: speech.year, forms: new Map() };
+      this.last = { year: speech.year, forms: new Map(keys.map((k, i) => [k, forms[i]!])), words: old.words };
+    } else this.last = { year: speech.year, forms: new Map(), words: new Map() };
 
     for (const kind of ['n', 'v', 'adj'] as const) {
       const slots = speech.grammar.slots.filter((s) => s.pos === kind);
@@ -169,7 +173,7 @@ class Ear {
       for (const slot of slots) {
         const start = slot.exponents.reduce((y, e) => (e.morph < 0 ? y : Math.min(y, e.under?.[0]?.fused ?? e.fused)), Infinity);
         if (start === Infinity) continue;
-        const ids = eldersOf(speech, kind, start).slice(0, WORDS);
+        const ids = this.witnesses(kind, start, WORDS);
         const bare = ids.map((id) => speech.form(id));
         for (const exponent of slot.exponents) {
           if (exponent.morph < 0) continue;
@@ -182,10 +186,24 @@ class Ear {
     }
     for (const [pattern, affix] of Object.entries(speech.grammar.affixes)) {
       if (!affix) continue;
-      const ids = eldersOf(speech, 'n', affix.fused).slice(0, WORDS - 2);
+      const ids = this.witnesses('n', affix.fused, DERIVED);
       this.affixes.set(pattern, share(this.with('n', ids, [{ ...affix, gloss: '' }]), ids.map((id) => speech.form(id))));
     }
-    speech.memo.set('tally', { year: speech.year, forms: this.next });
+    speech.memo.set('tally', { year: speech.year, forms: this.next, words: this.words } satisfies Tally);
+  }
+
+  /** The commonest old words; those that were listened to before go on being listened to as long as they are common. */
+  private witnesses(kind: Kind, start: number, many: number): readonly LexemeId[] {
+    const key = `${kind}${start}/${many}`;
+    let out = this.words.get(key);
+    if (!out) {
+      // From a somewhat longer list, so that a word is not given up as soon as another one overtakes it.
+      const all = eldersOf(this.speech, kind, start, 2 * many);
+      const known = (this.last.words.get(key) ?? []).filter((id) => all.includes(id));
+      out = [...known, ...all.filter((id) => !known.includes(id)).slice(0, many - known.length)];
+      this.words.set(key, out);
+    }
+    return out;
   }
 
   private with(kind: Kind, ids: readonly LexemeId[], links: readonly Link[]): Form[] {
@@ -232,7 +250,7 @@ const AUXILIARIES = new Set<ConceptId>(['f:have', 'f:cop', 'want', 'go', 'come',
 const RELATIONAL = new Set<ConceptId>(['hand', 'property', 'inside', 'belly', 'gut', 'place', 'house', 'back', 'side', 'face', 'friend', 'people', 'crowd', 'herd', 'heap', 'child', 'thing', 'person', 'body', 'eye']);
 
 /** How much rarer it is for a word before its neighbour to become a prefix than for one after it to become a suffix. */
-const PREFIX = 0.15;
+const PREFIX = 0.07;
 
 class Century {
   readonly steps: GrammarStep[] = [];
@@ -446,7 +464,7 @@ class Century {
     if (this.grown >= this.most || chance <= 0 || !this.happens(`grow ${what}`, chance)) return false;
     const source = sourceFor(this.speech, this.rng.fork('source', what), pos, when, taste);
     if (!source) return false;
-    if (this.side(pos, source.from) === 'prefix' && !this.rng.fork('front', what).chance(pos === 'v' ? PREFIX * 1.6 : PREFIX)) return false;
+    if (this.side(pos, source.from) === 'prefix' && !this.rng.fork('front', what).chance(pos === 'v' ? 1.6 * PREFIX : PREFIX)) return false;
     if (!this.fuse(pos, name, when, source)) return false;
     this.grown++;
     return true;
@@ -474,7 +492,7 @@ class Century {
   private growCases(): void {
     const { typ } = this.g;
     const have = casesOf(this.g);
-    const size = clamp(Math.round(1.9 + 2.7 * this.want('cases')), 0, 9);
+    const size = clamp(Math.round(0.7 + 3.1 * this.want('cases')), 0, 9);
     if (have.length >= size) return;
     const missing: [CaseId, number][] = CASES.filter(([c]) => !have.includes(c) && !(c === 'all' && !have.includes('dat')) && !(c === 'com' && have.length < 3));
     const core: CaseId = typ.align === 'erg-abs' || typ.align === 'split-past' ? 'erg' : 'acc';
@@ -488,7 +506,7 @@ class Century {
 
   private growNouns(): void {
     const { typ } = this.g;
-    if (!this.marks('n', 'num', 'pl') && this.want('plural') > -0.8) {
+    if (!this.marks('n', 'num', 'pl') && this.want('plural') > -0.65) {
       const word = typ.plural === 'word' ? pluralWord(this.speech) : undefined;
       this.grow('plural', 'n', 'num', { num: 'pl' }, (word ? 0.22 : 0.08) * this.eager, (from) => (from === word ? 8 : 1));
     }
@@ -499,7 +517,7 @@ class Century {
 
   private growPersons(): void {
     if (!this.marks('v', 'subj')) {
-      if (this.want('persons') > -0.85) this.persons('subj', 'v', 0.1 * this.eager);
+      if (this.want('persons') > -0.6) this.persons('subj', 'v', 0.1 * this.eager);
     } else if (!this.marks('v', 'obj') && this.want('object') > 0.55) this.persons('obj', 'v', 0.04);
   }
 
@@ -509,7 +527,7 @@ class Century {
     const { typ } = this.g;
     // Pronouns acted on stand where the object stands, those of the owner where the owner stands.
     const side = feature === 'obj' ? (verbLast(typ.order) ? 'prefix' : 'suffix') : this.side(pos, 'f:pro:1sg');
-    if (side === 'prefix' && !this.rng.fork('front', feature).chance(PREFIX * 1.7)) return;
+    if (side === 'prefix' && !this.rng.fork('front', feature).chance(2 * PREFIX)) return;
     const { slot, rank } = this.place(pos, feature, side, 'f:pro:1sg');
     const at = rank === undefined ? { slot, side } : { slot, side, rank };
     const taken = new Set<Form>();
@@ -652,8 +670,8 @@ class Century {
     const coreCase = this.g.slots.some((s) => s.pos === 'n' && s.exponents.some((e) => e.when.case === 'acc' || e.when.case === 'erg'));
     const loose = coreCase ? 0.6 : 2;
     const roads: Record<Typology['order'], [Typology['order'], number][]> = {
-      SOV: [['SVO', 0.0035 * loose], ['VSO', 0.0004], ['OVS', 0.00015]],
-      SVO: [['SOV', 0.0014], ['VSO', 0.0014]],
+      SOV: [['SVO', 0.0013 * loose], ['VSO', 0.0004], ['OVS', 0.00015]],
+      SVO: [['SOV', 0.002], ['VSO', 0.0012]],
       VSO: [['SVO', 0.0035], ['VOS', 0.0009], ['SOV', 0.0005]],
       VOS: [['VSO', 0.003], ['SVO', 0.003]],
       OVS: [['SOV', 0.004], ['SVO', 0.003]],

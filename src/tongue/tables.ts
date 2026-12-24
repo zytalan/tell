@@ -4,7 +4,7 @@
  */
 import { dlog, dpow } from '../kernel/index.ts';
 import type { ConceptId } from '../history/types.ts';
-import { CONCEPTS, CORE, COUNTRIES, GRAM_PATHS, INSTITUTIONS, conceptId, type DerivationId } from './concepts/index.ts';
+import { CONCEPTS, CORE, COUNTRIES, GRAM_PATHS, INSTITUTIONS, RELICS, conceptId, type DerivationId } from './concepts/index.ts';
 import { TECHS } from '../history/types.ts';
 import type { Pos, Typology } from './types.ts';
 
@@ -61,7 +61,7 @@ export const HAZARD: Float64Array = Float64Array.from(CONCEPTS, (c) => (-dlog(c.
   // Among the basic words the differences are smaller than the dictionary has them: with some that last nearly for ever and
   // some that never last, sister languages would differ too much after a thousand years and too little after five.
   const mean = CORE_INDEX.reduce((s, i) => s + HAZARD[i]!, 0) / CORE_INDEX.length;
-  for (const i of CORE_INDEX) HAZARD[i] = 1.15 * mean * dpow(HAZARD[i]! / mean, 0.35);
+  for (const i of CORE_INDEX) HAZARD[i] = 1.2 * mean * dpow(HAZARD[i]! / mean, 0.25);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -124,6 +124,11 @@ CONCEPTS.forEach((c, i) => {
   }
 });
 for (const p of GRAM_PATHS) if (p.to.t === 'word') ROADS_IN[at(`f:${p.to.func}`)]!.push({ other: at(p.from), weight: p.weight });
+
+/** Meanings that the word for a thing of the towns finds among people who know it only from stories; see `RELICS`. */
+export const RELIC_ROADS: ReadonlyMap<number, readonly Road[]> = new Map(
+  Object.entries(RELICS).map(([from, list]) => [at(from), list.map(([to, weight]) => ({ other: at(to), weight: weight / 10 }))]),
+);
 
 /** A compound of the words for `parts` (modifier first), or a derivation from the word for `base`. */
 export interface Make {

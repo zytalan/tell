@@ -51,10 +51,11 @@ export function weather(g: Ground): void {
     const uneven = field(f);
     addNoise(uneven, f, seed + 10, unit * 3.4, unit * 3.4, 0.17);
     addNoise(uneven, f, seed + 11, unit * 1.5, unit * 1.5, 0.12);
-    // Letters that stand up are the first to go: the wear starts from their tops.
+    // Letters that stand up are the first to go: the wear starts from their tops, and every hand and pocket helps it along.
     const crest = spec.marks.reduce((m, k) => Math.max(m, -k.depth), 0);
+    const loss = Math.max(matter.loss * unit, crest * 1.1);
     for (let p = 0; p < n; p++) {
-      const lost = crest - matter.loss * unit * onset(g.wear[p]!) * Math.max(0, 1 + uneven[p]!);
+      const lost = crest - loss * onset(g.wear[p]!) * Math.max(0, 1 + uneven[p]!);
       if (r[p]! > lost) r[p] = lost;
     }
     const wide = (matter.melt * unit * dpow(Math.min(1.2, spec.wear * 1.25), 1.35)) / f.mm;
@@ -126,8 +127,13 @@ function scar(g: Ground, s: Scar, i: number, unit: number): void {
       break;
     }
     case 'chisel': {
-      // Struck out, blow by blow, all from one side. Whatever was cut deeper than the blows is still there.
+      // Struck out, blow by blow, all from one side: a rough hollow. Whatever was cut deeper than the blows is still there.
       const turn = rng.range(0, TAU);
+      const sunk = unit * sev * 0.5;
+      patch(g, x, y, R, 0.3, 0.3, seed, (p, w) => {
+        if (-sunk * w < r[p]!) r[p] = -sunk * w;
+        bare[p] = Math.max(bare[p]!, w * 0.4 * sev);
+      });
       const long = unit * 3.2 + S * 0.012;
       const n = Math.min(900, Math.ceil(((R * R * 3.14) / (long * long * 0.32)) * (0.8 + 1.4 * sev)));
       const pts: number[] = [];
@@ -137,7 +143,7 @@ function scar(g: Ground, s: Scar, i: number, unit: number): void {
         pts.push(x + d * dcos(a), y + d * dsin(a));
       }
       for (let k = 0; k < n; k++)
-        gouge(g, pts[k * 2]!, pts[k * 2 + 1]!, turn + rng.gauss(0, 0.16), long * rng.range(0.6, 1.2), long * rng.range(0.22, 0.34), unit * sev * rng.range(0.35, 0.95));
+        gouge(g, pts[k * 2]!, pts[k * 2 + 1]!, turn + rng.gauss(0, 0.16), long * rng.range(0.6, 1.2), long * rng.range(0.22, 0.34), sunk * 0.7 + unit * sev * rng.range(0.2, 0.85));
       break;
     }
     case 'plough': {

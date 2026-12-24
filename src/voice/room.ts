@@ -1,4 +1,4 @@
-/** What lies between the speaker and the listener: a small room, if wanted a wax cylinder, and the way to another sampling rate. */
+/** What lies between the speaker and the listener: a small room, if wanted a wall or a wax cylinder, and the way to another sampling rate. */
 import { PI, TAU, dcos, dexp, dpow, dsin, dtanh, lerp, type Rng } from '../kernel/index.ts';
 
 /** First reflections: the table, the walls, the ceiling. Seconds and gains. */
@@ -54,6 +54,27 @@ export function room(x: Float32Array, rate: number, amount: number): Float32Arra
     y -= base;
     floor += (y - floor) * weight;
     out[i] = y - 0.75 * floor;
+  }
+  return out;
+}
+
+/**
+ * A wall between the speaker and the listener. It has to be moved, and the faster the harder, so little more than the low part
+ * of a voice comes through: who it is and how they feel, but hardly the words.
+ */
+export function wall(x: Float32Array, rate: number, amount: number): Float32Array {
+  const out = new Float32Array(x.length);
+  const give = 1 - dexp((-TAU * 5200 * dpow(0.075, amount)) / rate);
+  // Plaster lets a little pass where its own waves run as fast as the sound.
+  const leak = band(rate, 2700, 1.4);
+  const share = Math.min(1, amount * 4);
+  let one = 0;
+  let two = 0;
+  for (let i = 0; i < x.length; i++) {
+    const s = x[i]!;
+    one += (s - one) * give;
+    two += (one - two) * give;
+    out[i] = lerp(s, two, share) + 0.05 * amount * leak(s);
   }
   return out;
 }

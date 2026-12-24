@@ -4,6 +4,7 @@
  */
 import type { Rng } from '../kernel/index.ts';
 import type { Good, HEvent, PersonId, PolityId, SettlementId, WarCause, Work } from '../history/types.ts';
+import type { Landmark } from '../planet/types.ts';
 import type { Lore } from './lore.ts';
 import type { Clause, ConceptId, NP } from './say.ts';
 import { I, a, against, and, as, at, before, by, c, did, during, for_, from, got, he, it, my, named, nm, not, of, our, over, pl, r, rel, some, the, thepl, they, this1, to, was, we } from './say.ts';
@@ -12,6 +13,8 @@ import { I, a, against, and, as, at, before, by, c, did, during, for_, from, got
 export interface Eye {
   /** The person who says "I". */
   me?: PersonId;
+  /** The one the text is about: "he", without saying who. */
+  him?: PersonId;
   /** The state whose doings are "ours". */
   ours?: PolityId;
   /** The town in which this is written: "this town". */
@@ -30,7 +33,7 @@ export function chief(lore: Lore, p: PolityId, year: number, eye: Eye): NP {
   const x = lore.ch.reignAt(p, year);
   return x ? person(lore, x.person, eye) : men(p);
 }
-const person = (lore: Lore, id: PersonId, eye: Eye): NP => (id === eye.me ? I : named(lore.great(id)));
+const person = (lore: Lore, id: PersonId, eye: Eye): NP => (id === eye.me ? I : id === eye.him ? he(lore.great(id)) : named(lore.great(id)));
 /** Taken up again after `chief`. */
 export function again(lore: Lore, p: PolityId, year: number, eye: Eye): NP {
   const x = lore.ch.reignAt(p, year);
@@ -52,16 +55,16 @@ export function dark(kind: 'solar' | 'lunar', magnitude: number): Clause {
 }
 
 /** The reason an attacker gives. */
-export function grievance(why: WarCause, enemy: NP): Clause {
+export function grievance(why: WarCause, enemy: NP, me: NP = I): Clause {
   switch (why) {
     case 'land':
       return did('take', enemy, our('field', { num: 'pl' }));
     case 'trade':
       return did('close', enemy, the('road'));
     case 'succession':
-      return did('want', enemy, my('throne'));
+      return did('want', enemy, of('throne', me));
     case 'insult':
-      return did('mock', enemy, my('messenger'));
+      return did('mock', enemy, of('messenger', me));
     case 'rebellion':
       return did('to-rebel', enemy);
     case 'tribute':
@@ -71,7 +74,7 @@ export function grievance(why: WarCause, enemy: NP): Clause {
     case 'hunger':
       return did('find', we, some('no', 'bread'));
     case 'glory':
-      return did('forget', enemy, my('name'));
+      return did('forget', enemy, of('name', me));
   }
 }
 
@@ -135,8 +138,17 @@ export function tale(lore: Lore, e: HEvent, eye: Eye): [Clause, ...Clause[]] | u
       const x = person(lore, e.person, eye);
       return [e.how === 'killed' || e.how === 'assassinated' ? got('kill', x) : did(e.how === 'battle' ? 'fall' : 'die', x)];
     }
-    case 'marriage':
-      return [did('marry', person(lore, e.a, eye), person(lore, e.b, eye))];
+    case 'marriage': {
+      // Whose daughter goes to whom is the whole point: "I gave my daughter Tamar to Orun, king of Nemet".
+      const [his, hers] = e.between;
+      const abroad = (id: PersonId, polity: PolityId): NP => named(lore.great(id), lore.ch.reignAt(polity, y)?.person === id ? { appos: [crown(lore, id, { of: stateName(polity) })] } : {});
+      if (eye.ours === hers && his !== hers && eye.me !== e.b) {
+        const parent = lore.h.persons[e.b]!.father;
+        const girl = parent >= 0 && parent === eye.me ? my('daughter', { appos: [named(lore.great(e.b))] }) : named(lore.great(e.b));
+        return [did('give', chief(lore, hers, y, eye), girl, r(abroad(e.a, his)))];
+      }
+      return [did('marry', person(lore, e.a, eye), named(lore.great(e.b), his === hers ? {} : { appos: [c('daughter', { of: c('king', { of: stateName(hers), def: true }) })] }))];
+    }
     case 'cult':
       return [did('come', named(lore.god(e.deity)), to(town(e.settlement)))];
     case 'erasure':
@@ -178,6 +190,10 @@ export function tale(lore: Lore, e: HEvent, eye: Eye): [Clause, ...Clause[]] | u
   }
 }
 
+const FEATURE: Partial<Record<Landmark['kind'], ConceptId>> = { range: 'mountain', peak: 'mountain' };
+/** "the river Tamur" */
+export const feature = (l: Landmark): NP => the(FEATURE[l.kind] ?? l.kind, { appos: [nm({ t: 'landmark', id: l.id })] });
+
 /** King or queen. */
 export const crown = (lore: Lore, id: PersonId, x: Partial<NP> = {}): NP => c(lore.h.persons[id]!.sex === 'f' ? 'queen' : 'king', x);
 
@@ -191,6 +207,11 @@ export function giftSize(good: Good, amount: number): NP {
   const n = Math.max(1, Math.round(amount));
   return unit ? c(good, { count: n, unit }) : some(n, good);
 }
+
+/** A good as such: "gold", "horses". */
+export const stuff = (good: Good): NP => (GIFT_UNIT[good] ? c(good) : pl(good));
+/** "many pounds of gold", "few horses" */
+export const lots = (good: Good, count: 'many' | 'few' = 'many'): NP => (GIFT_UNIT[good] ? c(good, { count, unit: GIFT_UNIT[good]! }) : pl(good, { count }));
 
 /** "the temple of Hadad" */
 export function work(lore: Lore, what: Work['kind'], deity: number | undefined, town: NP): NP {

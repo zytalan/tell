@@ -247,13 +247,27 @@ export class Living implements Speech {
   }
 
   isFaded(concept: number, lexeme: LexemeId): boolean {
-    return this.faded.some((f) => f.concept === concept && f.lexeme === lexeme);
+    return this.fadedAt()[concept] === 1 && this.faded.some((f) => f.concept === concept && f.lexeme === lexeme);
   }
 
   /** The older words for a concept, youngest first. */
   fadedOf(concept: number): LexemeId[] {
-    return this.faded.filter((f) => f.concept === concept).map((f) => f.lexeme);
+    return this.fadedAt()[concept] === 1 ? this.faded.filter((f) => f.concept === concept).map((f) => f.lexeme) : [];
   }
+
+  /** Which concepts have an older word at all: few do, and whoever makes a word asks about every neighbour of its meaning. */
+  private fadedAt(): Uint8Array {
+    if (this.fadedFor !== this.faded || this.fadedCount !== this.faded.length) {
+      this.fadedMask.fill(0);
+      for (const f of this.faded) this.fadedMask[f.concept] = 1;
+      this.fadedFor = this.faded;
+      this.fadedCount = this.faded.length;
+    }
+    return this.fadedMask;
+  }
+  private readonly fadedMask = new Uint8Array(SIZE);
+  private fadedFor: readonly Faded[] | null = null;
+  private fadedCount = -1;
 
   allFaded(): readonly { concept: number; lexeme: LexemeId }[] {
     return this.faded;
@@ -300,6 +314,10 @@ export class Living implements Speech {
 
   lexeme(id: LexemeId): Lexeme {
     return this.archive.words.get(id);
+  }
+
+  born(id: LexemeId): number {
+    return this.archive.words.year[id]!;
   }
 
   living(pos: Pos): readonly LexemeId[] {

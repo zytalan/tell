@@ -38,6 +38,8 @@ export class Economy {
   readonly staple: ConceptId;
   /** Fruit that grows here. */
   readonly fruit: ConceptId[];
+  /** The wild beast that people here are afraid of and that kings like to be seen with. */
+  readonly beast: ConceptId;
 
   constructor(lore: Lore, town: SettlementId) {
     this.lore = lore;
@@ -48,6 +50,7 @@ export class Economy {
     const wet = rain[cell]!;
     this.staple = t > 21 && wet > 1300 ? 'rice' : t > 20 && wet > 600 ? 'millet' : wet > 550 && t > 7 ? 'wheat' : 'barley';
     const land = BIOMES[biome[cell]!]!;
+    this.beast = t > 13 ? 'lion' : t > 5 ? (lore.rng.fork('beast', cell).chance(0.5) ? 'wild-bull' : 'bear') : 'bear';
     this.fruit = land === 'mediterranean' || (t > 13 && t < 21 && wet < 900) ? ['fig', 'olive', 'pomegranate'] : t >= 21 && wet < 500 ? ['date', 'fig'] : t >= 21 ? ['fig', 'date'] : ['apple', 'nut'];
   }
 
@@ -144,7 +147,9 @@ export class Economy {
   }
 
   beasts(year: number): ConceptId[] {
-    return FARM_BEASTS.filter((x) => this.known(x, year));
+    const herds = FARM_BEASTS.filter((x) => this.known(x, year));
+    // Peoples who never tamed anything larger still keep these.
+    return herds.length > 0 ? herds : ['goose', 'dog'];
   }
   /** What carries loads here. */
   carrier(year: number): ConceptId {

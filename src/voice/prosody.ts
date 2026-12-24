@@ -481,10 +481,10 @@ export function score(words: readonly Form[], options: SayOptions, rng: Rng): Sc
       const from = now;
       for (let i = syl.start; i < syl.end; i++) {
         const s = sounds[i]!;
-        const quiet = syl.stressed ? 0 : stressful.has(syl.word) ? -2.6 : -1.2;
+        const quiet = syl.stressed ? 0 : stressful.has(syl.word) ? -1.4 : -0.8;
         units.push({
           phone: s.phone, word: s.word, from: now, to: now + s.seconds, rest: s.rest,
-          level: quiet - (k === phrase.end - 1 && phrase.cadence === 'stop' && mode !== 'chant' ? 1.2 : 0),
+          level: quiet - (k === phrase.end - 1 && phrase.cadence === 'stop' && mode !== 'chant' ? 0.6 : 0),
           stressed: syl.stressed, first: i === firstSound, last: i === lastSound, held: s.held,
         });
         now += s.seconds + s.rest;

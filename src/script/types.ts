@@ -66,6 +66,30 @@ export type SignOrigin =
   | { t: 'tally' }
   | { t: 'invented' };
 
+/** Why a sign is read as it is, so that its pedigree can be told step by step. */
+export type ReadingCause =
+  /** It shows the thing itself, or something that goes with it. */
+  | { t: 'picture' }
+  /** From the sound of the word for what it shows: all of it, its first syllable, or its first sound. */
+  | { t: 'rebus'; concept: ConceptId; word: Form; part: 'whole' | 'syllable' | 'sound' }
+  /** Taken over with the sign: how the lenders said it, or called it. The reading is what the borrowers made of that. */
+  | { t: 'heard'; as: Form }
+  /** Given to a sound that had no sign, by people who had this one to spare or built it out of its neighbour. */
+  | { t: 'near'; to: Form }
+  /** What the older reading had become in people's mouths when the spelling was set right. */
+  | { t: 'shifted'; was: Form }
+  /** Laid down by whoever thought the script out. */
+  | { t: 'set' };
+
+export interface SignReading {
+  reading: Reading;
+  from: number;
+  to: number;
+  /** Share of its uses, 0..1. */
+  weight: number;
+  why?: ReadingCause;
+}
+
 export interface Sign {
   id: SignId;
   script: ScriptId;
@@ -73,7 +97,14 @@ export interface Sign {
   /** -1 while in use when the script ends. */
   died: number;
   origin: SignOrigin;
-  readings: { reading: Reading; from: number; to: number; /** Share of its uses, 0..1. */ weight: number }[];
+  /** In the sounds of the people who keep the script (`Script.keepers`). What others who write with it make of them follows. */
+  readings: SignReading[];
+  /** How much it is written when it comes into the script, 0..1: what is written often is worn down first. */
+  use: number;
+  /** What it is called by those who learn it, as it was said when it came into the script: "ox", "house", "alpha". */
+  name?: Form;
+  /** Cannot stand alone: where it is put on the sign before it. */
+  mark?: 'above' | 'below' | 'after';
 }
 
 export type ScriptKind = 'proto' | 'logosyllabic' | 'syllabary' | 'abjad' | 'abugida' | 'alphabet';
@@ -86,6 +117,30 @@ export interface NumeralSystem {
   units: { n: number; sign: SignId }[];
   /** Larger units first, as in most of the world, or last. */
   order: 'big-first' | 'small-first';
+}
+
+/** What a script leaves unsaid, and how it gets by where it has no sign. The path from sounds to signs is priced by these. */
+export interface SpellingHabits {
+  /**
+   * A consonant without a vowel after it: has signs of its own (at, k), is written with the sign for the same consonant and
+   * some vowel that is not read, or is left out.
+   */
+  coda: 'signs' | 'borrowed-vowel' | 'left-out';
+  /** The vowel that is not read: the one before, the one after, or always the same (a segment). */
+  dummy: 'before' | 'after' | number;
+  /** Which vowels are written at all: every one; only long ones and those at the edges of a word; none. */
+  vowels: 'all' | 'some' | 'none';
+  /** A long vowel, a long consonant: written twice, or not marked. */
+  length: 'twice' | 'unmarked';
+  doubled: 'twice' | 'unmarked';
+  /** Signs for classes of things stand before or after the word; null in scripts that have none. */
+  classes: 'before' | 'after' | null;
+}
+
+export interface SpellingStandard {
+  from: number;
+  lect: LectId;
+  soundsOf: number;
 }
 
 export interface Script {
@@ -103,9 +158,16 @@ export interface Script {
   direction: { from: number; dir: 'ltr' | 'rtl' | 'boustrophedon' | 'ttb-rtl' | 'ttb-ltr' }[];
   divider: { from: number; mark: 'none' | 'dot' | 'stroke' | 'space' }[];
   tool: { from: number; tool: Tool }[];
+  /** Another hand, for another stuff: ink on skin beside clay. Its signs go their own way from this year on. */
+  second?: { from: number; tool: Tool };
   numerals: NumeralSystem;
   /** Spelling standards: from this year on, trained scribes spell words as they sounded in `soundsOf`. */
-  standards: { from: number; lect: LectId; soundsOf: number }[];
+  standards: SpellingStandard[];
+  /** Those of the people who keep the script in good order, in turn: `Sign.readings` are in their sounds. */
+  keepers: SpellingStandard[];
+  habits: SpellingHabits;
+  /** The signs as children learn them, in the order that came down from the mother script; new ones stand at the end. */
+  order: SignId[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -132,12 +194,17 @@ export interface SignToken {
   slip?: 'by-ear' | 'lookalike' | 'left-out' | 'doubled';
 }
 
+export interface WriteOptions {
+  /** How gladly word signs are used where the script has them: 1 in an account, 0.5 in a letter, 0 in a hymn sounded out in full. */
+  terse?: number;
+}
+
 export interface Scripts {
   readonly scripts: Script[];
   readonly sign: (id: SignId) => Sign;
   /** Script and spelling standard used for writing `lect` at `year` within a tradition, or undefined. */
   current(tradition: number, year: number): Script | undefined;
-  write(words: WordToken[], script: ScriptId, lect: LectId, year: number, scribe: Scribe): SignToken[];
+  write(words: readonly WordToken[], script: ScriptId, lect: LectId, year: number, scribe: Scribe, how?: WriteOptions): SignToken[];
   /**
    * The drawing of a sign as made in `year` with `tool`, by a given hand. Without a hand: the ideal form of the period.
    */

@@ -39,6 +39,7 @@ silver        | n stuff    | silver~              | .58 14 | +person+place      
 lead          | n stuff    | lead~                | .52 3  | !copper              | tin .2, weight .05, heavy .05                  | heavy metal .4, black tin .3, soft metal .3, black metal .3, grey metal .2
 iron          | n stuff    | iron~                | .56 7  | !iron +person+place  | metal .1, sword .1, hard .05, weapon .05       | sky metal .5, black metal .4, star metal .3, black copper .3, hard metal .3
 salt          | n stuff    | salt~                | .78 10 | +place               | sea .05, ration .03, wage .02                  | sea sand .15, sea stone .15, white sand .1, bitter sand .1
+flat-stone    | n thing    | flat stone           | .46 4  |                      | hearth .1, grave .05, threshold .1             | flat stone .7, wide stone .4, thin stone .2
 obsidian      | n stuff    | obsidian~            | .44 3  |                      | glass .2, knife .1, mirror .05                 | volcano stone .3, black flint .4, black stone .3, knife stone .2, night stone .1
 flint         | n stuff    | flint~               | .56 5  |                      | knife .15, stone .1, blade .1, fire .05        | fire stone .4, knife stone .4, arrow stone .1
 gem           | n thing    | gem                  | .44 5  | @bead +person        | bead .15, seal .05, stone .05, eye .02         | precious stone .5, bright stone .3, colour stone .2

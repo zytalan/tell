@@ -91,24 +91,56 @@ export function lineLength(p: ArrayLike<number>): number {
 /** Clay pushed aside rises next to the cut: up from the rim, highest a little way out, gone at four units. */
 const lip = (x: number): number => (x >= 4 || x <= 0 ? 0 : 1.6875 * x * (1 - x / 4) * (1 - x / 4));
 
+/** Geometry of one impression of the reed: direction, length, depth, slopes of the two walls, place of the deepest point. */
+export interface Press {
+  ux: number;
+  uy: number;
+  len: number;
+  D: number;
+  kRight: number;
+  kLeft: number;
+  deep: number;
+}
+
+/** Slope of the steep face at the head of a wedge. */
+const HEAD = 3.4;
+
+export function pressOf(x0: number, y0: number, x1: number, y1: number, depth: number): Press | undefined {
+  const l = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+  if (l < 1e-6) return undefined;
+  const ux = (x1 - x0) / l;
+  const uy = (y1 - y0) / l;
+  const D = Math.min(depth, l * 0.42);
+  // Which side lies towards the lower right, where the reed leans.
+  const lean = (-uy + ux) * 0.7071;
+  return { ux, uy, len: Math.max(l, D * 1.9), D, kRight: 1.1 - 0.4 * lean, kLeft: 1.1 + 0.4 * lean, deep: D / HEAD };
+}
+
+/** Depth of a wedge's floor at a distance `u` from its head. */
+export function floorOf(p: Press, u: number): number {
+  const q = clamp01(1 - (u - p.deep) / (p.len - p.deep));
+  return q * (0.5 + 0.5 * q) * p.D;
+}
+
+/** Straight stretches of a stroke, each made with one press of the reed; a curve becomes as many as it has corners. */
+export function presses(stroke: Stroke, pts: number[]): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (let q = 0; q + 3 < pts.length; q += stroke.curve ? 4 : 2) {
+    const e = stroke.curve ? Math.min(q + 4, pts.length - 2) : q + 2;
+    out.push([pts[q]!, pts[q + 1]!, pts[e]!, pts[e + 1]!]);
+  }
+  return out;
+}
+
 /**
  * One impression of the reed's corner from head (x0, y0) to tail. The head face is steep; the floor climbs to the
  * surface along the reed's edge; the wall away from the scribe's hand is steeper than the one under it.
  */
 export function wedge(s: Surface, x0: number, y0: number, x1: number, y1: number, depth: number, turn: number): void {
   const { f, r } = s;
-  let len = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-  if (len < 1e-6) return;
-  const ux = (x1 - x0) / len;
-  const uy = (y1 - y0) / len;
-  const D = Math.min(depth, len * 0.42);
-  len = Math.max(len, D * 1.9);
-  // Which side lies towards the lower right, where the reed leans.
-  const lean = (-uy + ux) * 0.7071;
-  const kRight = 1.1 - 0.4 * lean;
-  const kLeft = 1.1 + 0.4 * lean;
-  const kHead = 3.4;
-  const deep = D / kHead;
+  const press = pressOf(x0, y0, x1, y1, depth);
+  if (!press) return;
+  const { ux, uy, len, D, kRight, kLeft, deep } = press;
   const rise = 0.11 * D;
   const unit = 0.3 * D;
   const reach = 4 * unit;
@@ -137,14 +169,14 @@ export function wedge(s: Surface, x0: number, y0: number, x1: number, y1: number
       const floor = q * (0.5 + 0.5 * q) * D;
       const k = v > 0 ? kRight : kLeft;
       const wall = floor - k * (v < 0 ? -v : v);
-      const head = kHead * (u + v * turn);
+      const head = HEAD * (u + v * turn);
       if (wall > 0 && head > 0) {
         const z = -(wall < head ? wall : head);
         if (z < r[p]!) r[p] = z;
         continue;
       }
       const a = wall < 0 ? -wall / k : 0;
-      const b = head < 0 ? -head / kHead : 0;
+      const b = head < 0 ? -head / HEAD : 0;
       const c = u > len ? u - len : 0;
       const d = Math.sqrt(a * a + b * b + c * c);
       if (d < reach) r[p] = r[p]! + rise * (0.25 + (0.75 * floor) / D) * lip(d / unit);
@@ -384,6 +416,29 @@ function penLine(s: Surface, pts: number[], wide: number, thin: number, nib: num
 // Signs
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Nibs: direction of the wide side in degrees, the narrow side as a share of it, and how much a stroke thins out. */
+export const NIB = { pen: { angle: -40, thin: 0.36, taper: 0 }, brush: { angle: 55, thin: 0.72, taper: 0.55 } } as const;
+
+/** Half the width in mm of the line a tool leaves at its widest; `D` is the depth of the cut. Wedges have no one width. */
+export function halfWidth(m: Mark, weight: number, D: number): number {
+  switch (m.tool) {
+    case 'reed-clay':
+      return D * 0.9;
+    case 'point-clay':
+      return clamp(m.size * 0.055, 0.22, 1.4) * weight;
+    case 'chisel':
+      return clamp(D * 0.85, m.size * 0.035, m.size * 0.09) * weight;
+    case 'knife-wood':
+      return clamp(D * 0.6, m.size * 0.035, m.size * 0.1) * weight;
+    case 'pen':
+      return m.size * 0.0575 * weight;
+    case 'brush':
+      return m.size * 0.075 * weight;
+    case 'leaf-stylus':
+      return clamp(m.size * 0.0175, 0.06, 0.175) * weight;
+  }
+}
+
 /** Cut or write one sign. `order` is its place in the text: hands tire and pens run dry. */
 export function applyMark(s: Surface, m: Mark, order: number): void {
   const place = placer(m);
@@ -415,35 +470,30 @@ export function applyMark(s: Surface, m: Mark, order: number): void {
     const D = m.depth * weight * (1 + 0.12 * jitter(k, 1));
     switch (m.tool) {
       case 'reed-clay':
-        // Every straight stretch is one press of the reed; a curve becomes as many as it has corners.
-        for (let q = 0; q + 3 < pts.length; q += 2) {
-          if (stroke.curve && q % 4 !== 0) continue;
-          const e = stroke.curve ? Math.min(q + 4, pts.length - 2) : q + 2;
-          wedge(s, pts[q]!, pts[q + 1]!, pts[e]!, pts[e + 1]!, D, 0.16 * jitter(k, 2) + 0.1);
-        }
+        for (const [x0, y0, x1, y1] of presses(stroke, pts)) wedge(s, x0, y0, x1, y1, D, 0.16 * jitter(k, 2) + 0.1);
         break;
       case 'point-clay':
-        furrow(s, pts, clamp(m.size * 0.055, 0.22, 1.4) * weight, D, 0.3, id);
+        furrow(s, pts, halfWidth(m, weight, D), D, 0.3, id);
         break;
       case 'chisel':
-        groove(s, pts, !!stroke.closed, clamp(D * 0.85, m.size * 0.035, m.size * 0.09) * weight, D, 0.45, 0.13, id);
+        groove(s, pts, !!stroke.closed, halfWidth(m, weight, D), D, 0.45, 0.13, id);
         break;
       case 'knife-wood':
-        notch(s, pts, clamp(D * 0.6, m.size * 0.035, m.size * 0.1) * weight, D, id);
+        notch(s, pts, halfWidth(m, weight, D), D, id);
         break;
       case 'pen': {
         const dip = 0.72 + 0.28 * (1 - ((order * 3 + k + 11) % 31) / 31);
-        const wide = m.size * 0.115 * weight;
-        penLine(s, pts, wide, wide * 0.36, -40 * DEG, (t) => dip * (1 - 0.1 * t), 0);
+        const wide = 2 * halfWidth(m, weight, D);
+        penLine(s, pts, wide, wide * NIB.pen.thin, NIB.pen.angle * DEG, (t) => dip * (1 - 0.1 * t), 0);
         break;
       }
       case 'brush': {
-        const wide = m.size * 0.15 * weight;
-        penLine(s, pts, wide, wide * 0.72, 55 * DEG, (t) => 1 - 0.22 * t, 0.55);
+        const wide = 2 * halfWidth(m, weight, D);
+        penLine(s, pts, wide, wide * NIB.brush.thin, NIB.brush.angle * DEG, (t) => 1 - 0.22 * t, NIB.brush.taper);
         break;
       }
       case 'leaf-stylus': {
-        const wide = clamp(m.size * 0.035, 0.12, 0.35) * weight;
+        const wide = 2 * halfWidth(m, weight, D);
         furrow(s, pts, wide * 0.8, D, 0.15, id);
         penLine(s, pts, wide, wide, 0, () => 0.92, 0);
         break;

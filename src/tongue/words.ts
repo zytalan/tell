@@ -7,13 +7,13 @@
  */
 import { Rng, clamp, dexp, dlog, ramp } from '../kernel/index.ts';
 import { CONCEPTS, DERIVATIONS } from './concepts/index.ts';
-import { attach } from './grammar/index.ts';
+import { attach, pluralWord, several } from './grammar/index.ts';
 import type { Living } from './living.ts';
 import type { Desk, Mover } from './mover.ts';
 import { coin, learn, syllableCount, type Phonotactics } from './phon/index.ts';
 import { accentsOk, clip, join, settle, worn } from './shape.ts';
 import { ARCHAIC, GRAMMAR, LOST, NONE, sense, type How } from './store.ts';
-import { ADJ, AFFIX, FREQ, FUNC, IS_CORE, KEEP, MAKES, N, NUM, NUMERAL_ROOTS, POS, ROADS_IN, ROADS_OUT, SIZE, V, at, counts, isGrammar, type Make } from './tables.ts';
+import { ADJ, AFFIX, FREQ, FUNC, IS_CORE, KEEP, MAKES, N, NUM, NUMERAL_ROOTS, POS, RELIC_ROADS, ROADS_IN, ROADS_OUT, SIZE, V, at, counts, isGrammar, type Make, type Road } from './tables.ts';
 import type { Form, LexemeId, Origin, StressRule, Typology } from './types.ts';
 
 /** Compounds and derivations are cut down when they are made if they have more syllables than this. */
@@ -59,7 +59,7 @@ export function affixed(living: Living, stem: Form, pattern: string): Form {
 export function buildOf(living: Living): Phonotactics {
   const sample: Form[] = [];
   const { ids, forms } = living;
-  const step = Math.max(1, Math.floor(ids.length / 240));
+  const step = Math.max(1, Math.floor(ids.length / 160));
   for (let i = 0; i < ids.length; i += step) sample.push(forms[i]!);
   return learn(sample, living.stress);
 }
@@ -172,10 +172,12 @@ export class Smith {
 
     if (way.road !== undefined) {
       const x = L.words[way.road]!;
-      const taken = this.stretch(m, year, x, way.road, concept);
-      this.mean(m, year, concept, taken, 'shift', this.retire(m, year, concept, rng));
-      // The meaning it comes from may keep it, or need another word before long.
-      if (taken === x && rng.chance(0.3)) m.gaps.push({ concept: way.road, due: year + rng.between(20, 180) });
+      const taken = PERSONS.includes(concept) ? this.person(m, year, concept, way.road) : this.stretch(m, year, x, way.road, concept);
+      if (taken < 0) return false;
+      const { t } = this.desk.archive.words.origin(taken);
+      this.mean(m, year, concept, taken, taken !== x && (t === 'compound' || (t === 'derived' && POS[way.road] === POS[concept])) ? 'replacement' : 'shift', this.retire(m, year, concept, rng));
+      // The meaning it comes from may keep it, or need another word before long; two persons cannot well share one.
+      if (taken === x && (this.apart(m, way.road, concept) || rng.chance(0.3))) m.gaps.push({ concept: way.road, due: year + rng.between(20, 180) });
       return true;
     }
     const oldNow = this.retire(m, year, concept, rng);
@@ -193,6 +195,53 @@ export class Smith {
     const form = m.living.sound(x);
     if (isGrammar(q)) return this.word(m, year, settle(worn(form), m.living.stress), to, { t: 'grammaticalised', of: x });
     return this.word(m, year, form, to, { t: 'derived', base: x, by: -1, pattern: '' });
+  }
+
+  /**
+   * Whether two concepts are persons that people want to tell apart. "He" and "they" may be one word, and "you" of one and
+   * of many, where nothing else is told apart by number either.
+   */
+  apart(m: Mover, a: number, b: number): boolean {
+    const [i, j] = [PERSONS.indexOf(a), PERSONS.indexOf(b)];
+    return i >= 0 && j >= 0 && i !== j && !(Math.abs(i - j) === 3 && Math.min(i, j) > 0 && m.living.grammar.typ.plural === 'none');
+  }
+
+  /**
+   * A word for a person, from the word for something else. "We", "you" and "they" are mostly made of the word for one of them
+   * and something that says there are several: the ending of many, or "people" or "all" beside it. Returns -1 if the result
+   * would sound like the word for somebody else.
+   */
+  private person(m: Mover, year: number, concept: number, from: number): LexemeId {
+    const L = m.living;
+    const x = L.words[from]!;
+    const who = PERSONS.indexOf(concept);
+    const others = PERSONS.filter((p) => p !== concept && L.words[p]! >= 0).map((p) => L.sound(L.words[p]!));
+    const single = PERSONS[who - 3];
+    let base = -1;
+    let sign = -1;
+    if (single !== undefined && from === single) {
+      const ending = several(L, x);
+      if (ending) {
+        const form = settle(worn(ending.form), L.stress);
+        if (!others.includes(form)) return this.word(m, year, form, concept, { t: 'derived', base: x, by: ending.morph, pattern: 'plural' });
+      } else if (who > 3 && L.grammar.typ.plural === 'none') return x;
+      base = x;
+      sign = at(pluralWord(L));
+      if (sign === concept || L.words[sign] === x) sign = PEOPLE;
+    } else if (single !== undefined && (from === ALL || (from === PEOPLE && who > 3))) {
+      base = L.words[concept]! >= 0 ? L.words[concept]! : L.words[single]!;
+      sign = from;
+    }
+    if (sign < 0) {
+      const form = settle(worn(L.sound(x)), L.stress);
+      // For a while one word may stand for two persons, but not by accident.
+      return POS[from] !== POS[concept] && others.includes(form) ? -1 : this.stretch(m, year, x, from, concept);
+    }
+    if (base < 0 || L.words[sign]! < 0 || L.words[sign] === base) return -1;
+    const { typ } = L.grammar;
+    const parts = typ.gen === 'GN' || typ.num === 'NNum' ? [base, L.words[sign]!] : [L.words[sign]!, base];
+    const form = settle(worn(fuse(L.stress, parts.map((p) => L.sound(p)), 3)), L.stress);
+    return others.includes(form) ? -1 : this.word(m, year, form, concept, { t: 'compound', parts });
   }
 
   /**
@@ -268,16 +317,18 @@ export class Smith {
     return true;
   }
 
-  /** Nobody has a use for the word any more. Now and then it finds another meaning before it is forgotten. */
+  /**
+   * Nobody has a use for the word any more. Now and then it finds another meaning before it is forgotten: a near one, or
+   * what the thing has become in the stories.
+   */
   forget(m: Mover, year: number, concept: number, rng: Rng, forgetCode: number): void {
     const L = m.living;
     const old = L.words[concept]!;
     if (old < 0) return;
-    if (L.usesOf(old) === 1 && rng.chance(0.3)) {
-      const road = rng.pickWeighted(
-        ROADS_OUT[concept]!.filter((r) => L.words[r.other]! >= 0 && L.words[r.other] !== old && POS[r.other] === POS[concept] && !IS_CORE[r.other]),
-        (r) => r.weight,
-      );
+    const relics = RELIC_ROADS.get(concept) ?? [];
+    if (L.usesOf(old) === 1 && rng.chance(relics.length > 0 ? 0.55 : 0.3)) {
+      const open = (r: Road): boolean => L.words[r.other]! >= 0 && L.words[r.other] !== old && POS[r.other] === POS[concept];
+      const road = rng.pickWeighted([...ROADS_OUT[concept]!.filter((r) => open(r) && !IS_CORE[r.other]), ...relics.filter(open)], (r) => r.weight);
       if (road) this.mean(m, year, road.other, old, 'shift', rng.chance(0.5) && L.usesOf(L.words[road.other]!) === 1 ? ARCHAIC : LOST);
     }
     this.desk.record(m, year, forgetCode, concept);
@@ -366,6 +417,11 @@ function rootness(concept: number): number {
   if (POS[concept] === NUM) return 0.45;
   return clamp(0.12 + 1.15 * ((KEEP[concept]! - 0.35) / 0.5) + 0.07 * dlog(FREQ[concept]!), 0.12, 0.96);
 }
+
+/** I, you, he or she; and with the same step of three we, you, they. */
+export const PERSONS: readonly number[] = ['1sg', '2sg', '3sg', '1pl', '2pl', '3pl'].map((p) => at(`f:pro:${p}`));
+const PEOPLE = at('people');
+const ALL = at('f:quant:all');
 
 /** Little endings that make a short word longer without saying much: *auris* became *auricula* and then *oreja*. */
 const ENLARGE: Partial<Record<number, [pattern: string, weight: number][]>> = {

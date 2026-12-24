@@ -16,6 +16,8 @@ export interface Speech {
   /** Older words for it that are still understood, youngest first. */
   older(concept: ConceptId): readonly LexemeId[];
   lexeme(id: LexemeId): Lexeme;
+  /** The year in which a word came up, without looking up the rest of its entry. */
+  born(id: LexemeId): number;
   /** Living words of a class, commonest first. */
   living(pos: Pos): readonly LexemeId[];
   /** How often a word is used, 1 to 100: the frequency of what it means now. */

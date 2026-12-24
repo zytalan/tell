@@ -11,7 +11,7 @@ import { PI, Rng, TAU, clamp, dcos, dexp, dpow, dsin, lerp } from '../kernel/ind
 import type { Form } from '../tongue/types.ts';
 import type { Hiss } from './phones.ts';
 import { TICK, score, type Score } from './prosody.ts';
-import { cylinder, resample, room } from './room.ts';
+import { cylinder, resample, room, wall } from './room.ts';
 import { articulate, type Controls } from './track.ts';
 import type { SayOptions, Speech } from './types.ts';
 
@@ -404,6 +404,8 @@ export function synthesise(words: Form[], sampleRate: number, options: SayOption
   let sound = render(controls, plan.voice.tract, plan.frailty, rng.fork('sound'));
   const echo = options.room ?? (mode === 'chant' ? 0.6 : 0.3);
   sound = room(sound, RATE, echo);
+  const between = clamp(options.wall ?? 0, 0, 1);
+  if (between > 0) sound = wall(sound, RATE, between);
   const wax = clamp(options.wax ?? 0, 0, 1);
   if (wax > 0) sound = cylinder(sound, RATE, wax, rng.fork('wax'));
   const samples = resample(sound, RATE, sampleRate);

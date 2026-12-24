@@ -345,6 +345,7 @@ class ToySpeech implements Speech {
   word = (c: ConceptId): LexemeId | -1 => this.now.get(c) ?? -1;
   older = (c: ConceptId): readonly LexemeId[] => this.old.get(c) ?? [];
   lexeme = (id: LexemeId): Lexeme => this.line.lexemes[id]!;
+  born = (id: LexemeId): number => this.lexeme(id).year;
   freq = (id: LexemeId): number => (hasConcept(this.lexeme(id).concept) ? concept(this.lexeme(id).concept).freq : 1);
   stressAt = (year: number): StressRule => this.line.stressAt(year);
 

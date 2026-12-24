@@ -42,8 +42,12 @@ export function segIfAny(ipa: string): number | undefined {
 
 /** Segment ids of a space-separated list of IPA symbols. */
 export function segs(list: string): number[] {
-  return list.split(/\s+/).filter(Boolean).map(seg);
+  let ids = read.get(list);
+  if (!ids) read.set(list, (ids = list.split(/\s+/).filter(Boolean).map(seg)));
+  return ids.slice();
 }
+/** Lists that have been read: the catalogue of sound laws names the same ones whenever it looks at a language. */
+const read = new Map<string, number[]>();
 
 /** "p b t d" as the pairs p to b, t to d. */
 export function pairMap(list: string): Map<number, number> {

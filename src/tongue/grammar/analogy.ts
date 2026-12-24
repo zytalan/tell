@@ -272,61 +272,74 @@ export interface Example {
   weight: number;
 }
 
+/** How many of the words that sound most like a new one are asked what is done to them. */
+const NEAREST = 10;
+
 /** What a marker does to words, as old words show it. */
 export class Pattern {
-  private readonly changes: { change: Change; weight: number }[];
+  private readonly examples: readonly Example[];
+  /** What happens to each of the examples, found out when somebody asks. Most markers are put on one or two new words. */
+  private readonly changes: Change[] = [];
   private readonly fromEnd: boolean;
-  private readonly plain: [string, string];
   private readonly known = new Map<Form, Form>();
+  private readonly alone: [head: string, tail: string];
 
   /** `usual`: the marker by itself, for the case that no old word is left to show what to do. */
   constructor(examples: readonly Example[], side: 'prefix' | 'suffix', usual: [head: string, tail: string]) {
     this.fromEnd = side === 'suffix';
-    this.changes = examples.map((e) => ({ change: new Change(e.base, e.made, this.fromEnd), weight: e.weight }));
-    const added = new Map<string, number>();
-    for (const { change, weight } of this.changes) {
-      const a = change.addition;
-      if (a !== null) added.set(a, (added.get(a) ?? 0) + weight);
-    }
-    let best = '';
-    let most = 0;
-    for (const [a, w] of added)
-      if (w > most) {
-        best = a;
-        most = w;
-      }
-    this.plain = most > 0 ? (best.split('\0') as [string, string]) : usual;
+    this.examples = examples;
+    this.alone = usual;
   }
 
   apply(form: Form): Form {
     let out = this.known.get(form);
-    if (out === undefined) this.known.set(form, (out = this.work(form)));
+    if (out === undefined) this.known.set(form, (out = this.work(form, 1.25, NEAREST)));
     return out;
   }
 
   /** What a learner would expect, who goes by what most words do and has no ear yet for the few that are like this one. */
   regular(form: Form): Form {
-    return this.work(form, 0.4);
+    return this.work(form, 0.4, Infinity);
   }
 
-  private work(form: Form, closeness = 1.25): Form {
+  private change(i: number): Change {
+    return (this.changes[i] ??= new Change(this.examples[i]!.base, this.examples[i]!.made, this.fromEnd));
+  }
+
+  private work(form: Form, closeness: number, most: number): Form {
+    const near = this.examples.map((e, i) => ({ i, near: alike(form, e.base, this.fromEnd) })).filter((x) => x.near >= 0);
+    if (near.length > most) near.sort((a, b) => b.near - a.near || a.i - b.i).splice(most);
     const where = places(form, this.fromEnd);
     const votes = new Map<Form, number>();
     let best: Form | null = null;
-    let most = 0;
-    for (const { change, weight } of this.changes) {
-      const near = alike(form, change.base, this.fromEnd);
-      if (near < 0) continue;
-      const made = change.apply(form, where);
+    let least = 0;
+    for (const { i, near: n } of near) {
+      const made = this.change(i).apply(form, where);
       if (made === null) continue;
-      const v = (votes.get(made) ?? 0) + weight * dexp(closeness * near);
+      const v = (votes.get(made) ?? 0) + this.examples[i]!.weight * dexp(closeness * n);
       votes.set(made, v);
-      if (v > most) {
-        most = v;
+      if (v > least) {
+        least = v;
         best = made;
       }
     }
     if (best !== null) return best;
-    return meet(this.plain[0], meet(form, this.plain[1]));
+    const [head, tail] = this.plain();
+    return meet(head, meet(form, tail));
+  }
+
+  /** What is simply added to most words. */
+  private plain(): [head: string, tail: string] {
+    const added = new Map<string, number>();
+    let best = '';
+    let most = 0;
+    this.examples.forEach((e, i) => {
+      const a = this.change(i).addition;
+      if (a === null) return;
+      const w = (added.get(a) ?? 0) + e.weight;
+      added.set(a, w);
+      if (w > most) [best, most] = [a, w];
+    });
+    return most > 0 ? (best.split('\0') as [string, string]) : this.alone;
   }
 }

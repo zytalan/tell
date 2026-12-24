@@ -44,7 +44,9 @@ export function personOf(env: Env, x: NP): { p: Person; num: Num } {
   const all = [x, ...(x.and ?? [])];
   let p: Person = 3;
   for (const y of all) if (y.head.t === 'pro' && y.head.p < p) p = y.head.p;
-  const many = all.length > 1 || (typeof x.count === 'number' ? x.count !== 1 && env.typ.counted === 'pl' : x.num === 'pl');
+  // A people is many, whether its name has an ending for that or not.
+  const people = x.head.t === 'name' && x.head.ref.t === 'people' && x.num === undefined;
+  const many = all.length > 1 || people || (typeof x.count === 'number' ? x.count !== 1 && env.typ.counted === 'pl' : x.num === 'pl');
   return { p, num: many ? 'pl' : 'sg' };
 }
 
@@ -131,10 +133,11 @@ function single(env: Env, x: NP, kase?: CaseId): Word[] {
   // The endings of the noun.
   const f: Features = {};
   if (marks(env, 'n', 'num') && !isName) f.num = number;
-  if (kase) f.case = kase;
-  else if (casesMarked(env)) f.case = typ.align === 'erg-abs' ? 'abs' : 'nom';
+  const bare = kase ?? plainCase(env);
+  if (bare) f.case = bare;
   // "House-my"; and where the thing owned is marked, "the king house-his".
-  const owned = x.of && marks(env, 'n', 'poss') && (recalls(x.of) || typ.poss === 'head') ? personOf(env, x.of) : undefined;
+  let owned = x.of && marks(env, 'n', 'poss') && (recalls(x.of) || typ.poss === 'head') ? personOf(env, x.of) : undefined;
+  if (owned && !(marks(env, 'n', 'poss', `${owned.p}${owned.num}`) && x.head.t === 'c' && heardOwner(env, x.head.id, f, `${owned.p}${owned.num}`))) owned = undefined;
   if (owned) f.poss = `${owned.p}${owned.num}`;
   const possessed = x.of !== undefined;
   // "My house" or "the my house": what is owned is known, and only some languages say so once more.
@@ -168,7 +171,7 @@ function single(env: Env, x: NP, kase?: CaseId): Word[] {
   if (x.unit) {
     // "Thirty measures grain", and "of grain" where the owner has an ending and measures are treated as owners.
     const unit = single(env, { t: 'np', head: { t: 'c', id: x.unit }, count: x.count, def: false }, kase);
-    core = kase && core[0] ? core.map((w) => ({ ...w, features: { ...w.features, case: env.g.roleCase.of && bent(speech, 'measures') > 0 ? env.g.roleCase.of : casesMarked(env) ? 'nom' : undefined } })) : core;
+    core = kase && core[0] ? core.map((w) => ({ ...w, features: { ...w.features, case: env.g.roleCase.of && bent(speech, 'measures') > 0 ? env.g.roleCase.of : plainCase(env) } })) : core;
     put(typ.num === 'NumN' ? 'before' : 'after', unit);
   } else if (x.ord !== undefined) {
     const { word, plain } = ordinal(env, x.ord);
@@ -209,11 +212,28 @@ function single(env: Env, x: NP, kase?: CaseId): Word[] {
 /** What sort of thing bears a name, for languages with classes. */
 const NAMED: Readonly<Partial<Record<string, ConceptId>>> = { person: 'person', deity: 'god', people: 'people', settlement: 'town' };
 
-const casesMarked = (env: Env): boolean => marks(env, 'n', 'case');
+/**
+ * The case of a noun that has no ending for what it does, in a language that has cases. Where that case has an ending of its
+ * own it is not said by default: a marked nominative belongs to the subject and to nobody else.
+ */
+function plainCase(env: Env): CaseId | undefined {
+  if (!marks(env, 'n', 'case')) return undefined;
+  const plain = env.typ.align === 'erg-abs' ? 'abs' : 'nom';
+  return marks(env, 'n', 'case', plain) ? undefined : plain;
+}
+
+/** Whether the ending for an owner makes a difference on this noun. "Her" may be no ending at all, and an ending may have worn away. */
+function heardOwner(env: Env, id: ConceptId, features: Features, poss: NonNullable<Features['poss']>): boolean {
+  const said = say(env, id);
+  const w = 'word' in said ? said.word : said.parts[said.parts.length - 1]!;
+  if (w.as === 'x') return false;
+  const shape = (f: Features): string => (w.stem === undefined ? inflectAs(env.speech, w.lexeme, 'n', f) : inflectForm(env.speech, w.stem, 'n', f, w.gloss)).form;
+  return shape({ ...features, poss }) !== shape(features);
+}
 
 export function pronoun(env: Env, p: Person, num: Num, kase?: CaseId): Word[] {
-  const f: Features = kase ? { case: kase } : casesMarked(env) ? { case: env.typ.align === 'erg-abs' ? 'abs' : 'nom' } : {};
-  return small(env, `pro:${p}${num}`, 'n', f);
+  const its = kase ?? plainCase(env);
+  return small(env, `pro:${p}${num}`, 'n', its ? { case: its } : {});
 }
 
 function plural(env: Env): Word[] {
@@ -253,7 +273,13 @@ export function oblique(env: Env, { role, np }: Oblique): Word[] {
 export function inRole(env: Env, np: NP, role: Role): Word[] {
   const { g, typ } = env;
   const kase = g.roleCase[role];
-  if (kase) return phrase(env, np, kase);
+  if (kase) {
+    const known = new Set(env.known);
+    const words = phrase(env, np, kase);
+    if (audible(env, words, kase)) return words;
+    // On this noun nothing is left of the ending, or it never had it: then a small word has to say it.
+    env.known = known;
+  }
   const adp = small(env, `adp:${role}`);
   // Time needs no word where none is at hand: "that day he came".
   const words = phrase(env, np, adp.length > 0 && typ.govern !== 'bare' ? typ.govern : undefined);

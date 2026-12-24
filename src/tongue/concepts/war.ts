@@ -5,8 +5,8 @@ export const WAR = rows('war', `
 war           | n abstract | war                  | .48 11 | @fight +god          | battle .3, quarrel .1, enemy .05, evil .03     | abstract(fight) .5, big quarrel .3, spear work .2, spear time .1
 battle        | n abstract | battle               | .46 8  | @fight               | war .25, quarrel .05                           | abstract(fight) .6, abstract(strike) .3, abstract(meet) .3, war day .2, spear storm .1
 fight         | v intr     | fight/fought/fought  | .52 8  | @                    | to-quarrel .2, strike .15, kill .05            | reciprocal(strike) .6, war make .4, make(war) .4
-army          | n group    | army                 | .48 11 | @crowd               | troop .2, people .15, camp .1, crowd .1        | war people .5, collective(soldier) .5, spear people .4, collective(spear) .2
-soldier       | n man      | soldier              | .44 10 | @warrior             | guard .1, hero .1, servant .1, young-man .03   | war man .5, spear man .4, agent(fight) .4, shield man .2, wage man .15, king man .15
+army          | n group    | army                 | .48 11 | @crowd !army               | troop .2, people .15, camp .1, crowd .1        | war people .5, collective(soldier) .5, spear people .4, collective(spear) .2
+soldier       | n man      | soldier              | .44 10 | @warrior !army             | guard .1, hero .1, servant .1, young-man .03   | war man .5, spear man .4, agent(fight) .4, shield man .2, wage man .15, king man .15
 commander     | n man      | commander            | .42 6  | @standard !army      | chief .2, governor .1, lord .1, king .05       | army head .5, war chief .4, soldier chief .3, agent(to-lead) .2
 troop         | n group    | troop                | .42 5  | !army                | army .2, crowd .1, herd .05                    | hundred man .3, spear bundle .2, soldier herd .2, soldier share .2, soldier hand .15
 guard         | n man      | guard                | .48 7  | @spear +person+god   | soldier .1, servant .05, shepherd .05, official .05 | agent(to-guard) .6, door man .3, gate man .2, night man .15
@@ -23,7 +23,7 @@ plunder       | v trans    | plunder              | .44 7  |                    
 booty         | n stuff    | booty~               | .44 6  | @sack                | prey .2, property .1, captive .1, goods .05    | patient(plunder) .5, war goods .4, spear goods .3, patient(seize) .3
 raid          | n abstract | raid                 | .42 5  |                      | war .1, hunt .05                               | abstract(plunder) .4, war journey .2, night war .2, cattle war .2, cattle hunt .15
 captive       | n person   | captive              | .42 7  | @                    | slave .45, enemy .1, hostage .1, stranger .03  | patient(seize) .5, patient(tie) .3, patient(catch) .3, rope man .2, spear slave .15
-hostage       | n person   | hostage              | .40 3  | @prisoner            | pledge .3, guest .15, captive .1               | pledge person .5, pledge child .3, oath guest .2
+hostage       | n person   | hostage              | .40 3  | @prisoner !state            | pledge .3, guest .15, captive .1               | pledge person .5, pledge child .3, oath guest .2
 fort          | n place    | fort                 | .46 9  | @tower +place        | town .35, tower .15, wall .1, palace .05       | strong house .4, strong place .3, guard house .3, wall house .2, war house .2
 camp          | n place    | camp                 | .44 6  | @tent +place         | fort .15, army .1, tent .1, village .1         | collective(tent) .5, tent place .4, army place .3, army bed .1
 weapon        | n thing    | weapon               | .48 8  | @mace                | tool .15, sword .1, power .05                  | instrument(fight) .5, war tool .4, instrument(kill) .3, war bronze .1

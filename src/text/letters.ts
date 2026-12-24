@@ -2,13 +2,13 @@
  * Private letters: the phrases everybody uses, the ones only this man uses, and what he does when nobody answers. A `Pen`
  * belongs to one writer and one letter; what stays the same between his letters comes from his `Tone`.
  */
-import type { EventId, HEvent, HEventType } from '../history/types.ts';
+import type { EventId, HEvent, HEventType, NameRef } from '../history/types.ts';
 import type { Scene } from './desk.ts';
-import { called, son, type Small } from './folk.ts';
+import { called, son, type Small, type Tone } from './folk.ts';
 import type { Rank } from './formulary.ts';
 import type { God } from './gods.ts';
 import type { Page } from './page.ts';
-import type { Clause, ConceptId, NP, Utterance } from './say.ts';
+import type { Clause, ConceptId, Named, NP, Utterance } from './say.ts';
 import {
   a, about, against, along, and, as, asIf, asks, at, before, both, but, c, can, cannot, did, do_, does, doing, dont, during, ere, for_, from, gap, has, he, I, if_, is, isit, it, like, may, mayBe,
   mayNot, more, my, named, not, of, on, our, pl, price, r, s, since, some, someone, soThat, that, the, the_, then, thepl, they, this1, this_, through, to, under, until, wants, was, we, when,
@@ -80,15 +80,21 @@ const REMARKS: Partial<Record<HEventType, Pool>> = {
   newstar: [[has('see', I, it, 'also')], [does('to-count', thepl('priest'), thepl('star'), 'again')]],
 };
 
-export class Pen {
+/** Whoever has a manner of his own: people of the street, and kings. */
+export interface Writer extends Named {
+  ref: Extract<NameRef, { t: 'small' | 'person' }>;
+  tone: Tone;
+}
+
+export class Pen<W extends Writer = Small> {
   readonly p: Page;
   readonly s: Scene;
-  readonly w: Small;
+  readonly w: W;
   readonly god: God;
   /** Which letter of this writer to this reader it is, from 0. */
   readonly nth: number;
 
-  constructor(p: Page, s: Scene, w: Small, god: God, nth = 0) {
+  constructor(p: Page, s: Scene, w: W, god: God, nth = 0) {
     this.p = p;
     this.s = s;
     this.w = w;

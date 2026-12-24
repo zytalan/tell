@@ -179,7 +179,7 @@ export class Contact {
       const w = l.intensity * ease * (1 + 0.6 * l.respect) * (l.kind === 'neighbour' ? 1 : 0.8);
       for (const r of o.recent) {
         const age = year - r.year;
-        if (age < 15 || age > 120 || m.undergone.has(r.law)) continue;
+        if (age < 15 || age > 160 || m.undergone.has(r.law)) continue;
         const seen = heard.find((h) => h.law === r.law);
         if (seen) seen.w += w;
         else heard.push({ law: r.law, from: o.info.id, w });
@@ -355,9 +355,14 @@ export class Contact {
 }
 
 /** How strongly laws of close neighbours are taken over. */
-const SPREAD = 2.2;
+const SPREAD = 3.2;
 
 /** The change that brings about each kind of accent. */
 const ACCENTS: Partial<Record<string, string>> = { initial: 'accent-initial', penult: 'accent-penult', final: 'accent-final', weight: 'accent-weight' };
 
-const allBut = (schema: string): string[] => LAWS.map((l) => l.id).filter((id) => id !== schema);
+const BUT = new Map<string, string[]>();
+const allBut = (schema: string): string[] => {
+  let ids = BUT.get(schema);
+  if (!ids) BUT.set(schema, (ids = LAWS.map((l) => l.id).filter((id) => id !== schema)));
+  return ids;
+};

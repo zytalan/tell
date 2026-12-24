@@ -45,6 +45,8 @@ interface Desk {
   words: Map<string, Form>;
   cut: Map<string, Inflected>;
   elders: Map<string, readonly LexemeId[]>;
+  /** The years in which the living words of a class came up, commonest word first. */
+  births: Map<Kind, Int32Array>;
   since: Map<string, number>;
 }
 
@@ -59,6 +61,7 @@ function desk(speech: Speech): Desk {
       words: new Map(),
       cut: new Map(),
       elders: new Map(),
+      births: new Map(),
       since: new Map(),
     };
     speech.memo.set('desk', d);
@@ -228,22 +231,24 @@ function thinned(without: readonly Form[], made: readonly Form[], affix: Form, s
   });
 }
 
-/** How many old words are asked what a marker does. */
+/** How many old words are asked what a marker does, and how many when it is only wanted for making a new word. */
 const VOTERS = 36;
+const FEW = 10;
 
 /** Common words that were there before a year: of the right class, and if they are too few, of others. */
-function elders(speech: Speech, kind: Kind, before: number): readonly LexemeId[] {
+function elders(speech: Speech, kind: Kind, before: number, many = VOTERS): readonly LexemeId[] {
   const d = desk(speech);
-  const key = `${kind}${before}`;
+  const key = `${kind}${before}/${many}`;
   let out = d.elders.get(key);
   if (out) return out;
   const found: LexemeId[] = [];
   for (const pos of [kind, ...(['n', 'v', 'adj'] as const).filter((k) => k !== kind)] as const) {
-    if (pos !== kind && found.length >= VOTERS / 3) break;
-    for (const id of speech.living(pos)) {
-      if (found.length >= VOTERS) break;
-      if (speech.lexeme(id).year <= before) found.push(id);
-    }
+    if (pos !== kind && found.length >= many / 3) break;
+    const ids = speech.living(pos);
+    let births = d.births.get(pos);
+    // Worth its while only when several markers are looked into.
+    if (!births && d.elders.size > 1) d.births.set(pos, (births = Int32Array.from(ids, (id) => speech.born(id))));
+    for (let i = 0; i < ids.length && found.length < many; i++) if ((births ? births[i]! : speech.born(ids[i]!)) <= before) found.push(ids[i]!);
   }
   out = found;
   d.elders.set(key, out);
@@ -259,13 +264,13 @@ interface Witness {
 }
 
 /** What markers that have been bound for some time do to words in the year `t`. */
-function pattern(speech: Speech, kind: Kind, links: readonly Link[], t: number): Pattern {
+function pattern(speech: Speech, kind: Kind, links: readonly Link[], t: number, voters = VOTERS): Pattern {
   const d = desk(speech);
   const key = `${kind}${linkKey(links)}@${t}`;
   let out = d.patterns.get(key);
   if (out) return out;
   const start = links.reduce((y, l) => Math.min(y, l.fused), Infinity);
-  const ids = elders(speech, kind, start);
+  const ids = elders(speech, kind, start, voters);
   const w = t === speech.year ? carried(speech, kind, links, ids, start) : witness(speech, kind, links, ids, start, t);
   const side = links[0]!.side;
   let alone = '';
@@ -317,7 +322,7 @@ function settled(speech: Speech, id: LexemeId, kind: Kind): number {
   const key = `${kind}${id}`;
   let y = d.since.get(key);
   if (y !== undefined) return y;
-  y = Math.ceil(speech.lexeme(id).year / 100) * 100;
+  y = Math.ceil(speech.born(id) / 100) * 100;
   const freq = speech.freq(id);
   for (const l of speech.grammar.levellings) if (l.pos === kind && l.year > y && freq <= l.keep) y = l.year;
   y = Math.min(y, speech.year);
@@ -465,7 +470,15 @@ export function expected(speech: Speech, lexeme: LexemeId, kind: Kind, features:
 /** A new word made now with an affix that became bound in the year `affix.fused`. */
 export function attach(speech: Speech, stem: Form, affix: WordAffix): Form {
   if (affix.fused >= speech.year) return join(stem, speech.lexeme(affix.morph).form, affix.side, speech.stress);
-  return pattern(speech, 'n', [{ ...affix, gloss: '' }], speech.year).apply(stem);
+  return pattern(speech, 'n', [{ ...affix, gloss: '' }], speech.year, FEW).apply(stem);
+}
+
+/** A word with the ending of many, and that ending; null if the language has none, or none that can be heard on this word. */
+export function several(speech: Speech, id: LexemeId): { form: Form; morph: LexemeId } | null {
+  const last = chain(speech, 'n', { num: 'pl' }).at(-1);
+  if (!last) return null;
+  const { form } = inflectAs(speech, id, 'n', { num: 'pl' });
+  return form === speech.form(id) ? null : { form, morph: last.morph };
 }
 
 /** Common words that were there before a year, the ones by which it can be heard what has become of a marker. */

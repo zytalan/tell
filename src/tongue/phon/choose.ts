@@ -118,13 +118,21 @@ export function advance(state: PhonState, law: SoundLaw, year: number): PhonStat
   return {
     ...state,
     forms,
-    stress: stressNow(forms, state.stress),
+    stress: movesNoVowel(law) ? state.stress : stressNow(forms, state.stress),
     inventory: inventory(h),
     year,
     past: [pastOf(law, year), ...state.past],
     drift,
     ease: { ...state.ease, length: state.ease.length + 0.1 * (h.length - state.ease.length) },
   };
+}
+
+/** Whether a law only makes consonants of consonants. Then the syllables stay as they are, and the accent with them. */
+function movesNoVowel(law: SoundLaw): boolean {
+  return law.rules.every((text) => {
+    const { pairs } = compile(text);
+    return pairs.length > 0 && pairs.every(([a, b]) => a > 0 && a < 0x80 && b > 0 && b < 0x80);
+  });
 }
 
 function stressNow(forms: readonly Form[], old: StressRule): StressRule {
@@ -238,26 +246,31 @@ function countChanged(a: Packed, b: Packed): number {
 /** Years a kind of change rests before it is likely again. */
 const REST = 1300;
 
-/** Weight of a schema for this language now, apart from what the change would do to the words. */
-function appeal(s: Schema, state: PhonState, drift: Record<Current, number>, year: number): number {
+/** The directions of drift that each schema of the catalogue goes along with or against. */
+const WAYS: ReadonlyMap<Schema, readonly (readonly [Current, 1 | -1])[]> = new Map(
+  LAWS.map((s) => [s, CURRENTS.flatMap((c) => (s.drift[c] === undefined ? [] : [[c, s.drift[c]] as const]))]),
+);
+
+/**
+ * Weight of a schema for this language now, apart from what the change would do to the words. `kin` are the laws of the
+ * same family that the language has been through.
+ */
+function appeal(s: Schema, state: PhonState, kin: readonly PastLaw[], drift: Record<Current, number>, year: number): number {
   let w = s.weight(profile);
   if (!(w > 0)) return 0;
   w *= state.taste[s.id] ?? 1;
   let going = 0;
-  let n = 0;
-  for (const c of CURRENTS) {
-    const d = s.drift[c];
-    if (d === undefined) continue;
+  const ways = WAYS.get(s)!;
+  for (const [c, d] of ways) {
     const along = d * drift[c];
     going += along >= 0 ? 0.55 * along : 3 * along;
-    n++;
   }
-  if (n > 0) w *= dexp(going / Math.max(1, 0.7 * n));
+  if (ways.length > 0) w *= dexp(going / Math.max(1, 0.7 * ways.length));
   const rest = s.rest ?? REST;
-  for (const p of state.past) {
+  for (const p of kin) {
     // Each time makes the next one a little less likely, even after a long rest.
     if (p.schema === s.id) w *= 0.65 * ramp(year - p.year, 0.2 * rest, rest);
-    else if (p.family === s.family) w *= ramp(year - p.year, -150, s.family === 'accent' ? rest : 250);
+    else w *= ramp(year - p.year, -150, s.family === 'accent' ? rest : 250);
   }
   // Whatever shortens words becomes unlikely where they are short, whatever lengthens them where they are long.
   const long = profile.length;
@@ -314,7 +327,10 @@ export function proposeLaw(rng: Rng, state: PhonState, options: LawOptions = {})
   before.read(packed);
   const strain = before.strain(state.ease);
   const drift = driftAt(state, year);
-  const weights = LAWS.map((s) => (options.avoid?.includes(s.id) ? 0 : appeal(s, state, drift, year)));
+  const kin = new Map<Family, PastLaw[]>(FAMILIES.map((f) => [f, []]));
+  for (const p of state.past) kin.get(p.family)!.push(p);
+  const avoid = new Set(options.avoid);
+  const weights = LAWS.map((s) => (avoid.has(s.id) ? 0 : appeal(s, state, kin.get(s.family)!, drift, year)));
   const found: { law: SoundLaw; score: number }[] = [];
   for (let k = 0; k < TRIES && found.length < CANDIDATES; k++) {
     const i = rng.weighted(weights);

@@ -4,7 +4,11 @@
  */
 import { clamp, clamp01 } from '../../kernel/index.ts';
 import { node } from './field.ts';
-import { BEHIND, BOUNCE, film, hang, LAMP, LAMP_RADIUS, METAL_ROOM, OPTICS, pyramid, ROOM, ROOM_LEVEL, slopes, SRGB, STEPS, stride, type Level, type Mode } from './shade.ts';
+import {
+  BOUNCE, COAT, datum, film, hang, HEIGHT_GAIN, HEIGHT_GREY, infrared, LAMP, LAMP_RADIUS, looksAt, METAL_ROOM, OPTICS, pyramid, ROOM, ROOM_LEVEL, slopes, SRGB, STEPS,
+  type Level, type Mode,
+} from './shade.ts';
+import type { Solid } from './solid.ts';
 import type { Relief } from './types.ts';
 
 export interface Shot {
@@ -28,19 +32,22 @@ export interface Picture {
   data: Uint8ClampedArray;
 }
 
-/** Everything derived from a relief that does not depend on the light. */
+/** Everything derived from a relief that does not depend on the light. Plain data, so a worker can make it. */
 export interface Plate {
   relief: Relief;
   height: Level[];
   slope: Level[];
+  /** Nothing on the object is higher than this, in mm. */
+  top: number;
+  /** For the graphics card only; made when it is first needed. */
+  solid?: Solid;
 }
 
 export function plateOf(relief: Relief): Plate {
-  return {
-    relief,
-    height: pyramid(relief.height, relief.w, relief.h, 1),
-    slope: pyramid(slopes(relief), relief.w, relief.h, 2),
-  };
+  const height = pyramid(relief.height, relief.w, relief.h, 1);
+  let top = 0;
+  for (const v of height[Math.min(2, height.length - 1)]!.data) if (v > top) top = v;
+  return { relief, height, slope: pyramid(slopes(relief), relief.w, relief.h, 2), top: top + 0.05 };
 }
 
 function bilinear(l: Level, n: number, k: number, x: number, y: number): number {
@@ -60,10 +67,12 @@ function bilinear(l: Level, n: number, k: number, x: number, y: number): number 
   return (a + (b - a) * u) * (1 - v) + (c + (e - c) * u) * v;
 }
 
-export function render(plate: Plate, shot: Shot): Picture {
-  const { relief: r } = plate;
+/** The whole picture, or only its rows `from` to `to`, for whoever has to do other things in between. */
+export function render(plate: Plate, shot: Shot, from = 0, to = shot.height): Picture {
+  const { relief: r, top } = plate;
   const { width, height } = shot;
-  const out = new Uint8ClampedArray(width * height * 4);
+  const mode = shot.mode ?? 'photo';
+  const out = new Uint8ClampedArray(width * (to - from) * 4);
   const mm = r.mmPerPixel;
   const spanX = r.w * mm;
   const spanY = r.h * mm;
@@ -75,22 +84,23 @@ export function render(plate: Plate, shot: Shot): Picture {
 
   const lamp = hang(r, shot.azimuth, shot.elevation);
   const { x: lx, y: ly, z: lz, power: E, reach: D } = lamp;
-  const lod = Math.max(0, Math.log2(scale / mm));
-  const base = Math.min(plate.height.length - 1, Math.round(lod));
-  const start = Math.max(0.8, scale / mm);
-  const walk = stride(start, Math.max(start * 40, lamp.half / mm));
-  const ahead = walk.map((t, k) => sampler(plate.height, clamp(Math.round(Math.log2(Math.max(1, t * (k > 0 ? 1 - walk[k - 1]! / t : 0.2)))), base, plate.height.length - 1)));
-  const behind = BEHIND.map((t) => t * start);
-  const back = behind.map((t) => sampler(plate.height, clamp(Math.round(Math.log2(Math.max(1, t * 0.4))), base, plate.height.length - 1)));
-  let top = 0;
-  for (const v of plate.height[Math.min(2, plate.height.length - 1)]!.data) if (v > top) top = v;
-  top += 0.05;
+  const looks = looksAt(plate.height.length, scale, mm, lamp.half);
+  const { base } = looks;
+  const walk = looks.ahead.map((l) => l.at);
+  const ahead = looks.ahead.map((l) => sampler(plate.height, l.level));
+  const behind = looks.behind.map((l) => l.at);
+  const back = looks.behind.map((l) => sampler(plate.height, l.level));
   const field0 = sampler(plate.height, base);
   const sl = plate.slope[base]!;
   const k0 = 1 / (1 << base);
-  const box = Math.max(1, Math.round(scale / mm));
+  // Enlarged, colours are blended from the four nearest texels; reduced, averaged over all under the picture pixel.
+  const enlarged = scale < mm * 0.75;
+  const box = enlarged ? 2 : Math.max(1, Math.round(scale / mm));
+  const share = enlarged ? 1 : 1 / (box * box);
+  const heights = mode === 'height' ? surroundings(plate) : undefined;
+  const gloss = mode === 'gloss';
 
-  for (let j = 0, q = 0; j < height; j++) {
+  for (let j = from, q = 0; j < to; j++) {
     const y = oy + (j + 0.5 - height / 2) * scale;
     for (let i = 0; i < width; i++, q += 4) {
       const x = ox + (i + 0.5 - width / 2) * scale;
@@ -109,13 +119,16 @@ export function render(plate: Plate, shot: Shot): Picture {
         let rough = 0;
         let sky = 0;
         let metal = 0;
+        let ink = 0;
         const i0 = Math.floor(u - (box - 1) / 2);
         const j0 = Math.floor(v - (box - 1) / 2);
+        const fu = u - 0.5 - i0;
+        const fv = v - 0.5 - j0;
         for (let b = 0; b < box; b++) {
           const row = clamp(j0 + b, 0, r.h - 1) * r.w;
           for (let a = 0; a < box; a++) {
             const p = row + clamp(i0 + a, 0, r.w - 1);
-            const m = r.mask[p]! / 255;
+            const m = enlarged ? (r.mask[p]! / 255) * (a === 0 ? 1 - fu : fu) * (b === 0 ? 1 - fv : fv) : r.mask[p]! / 255;
             if (m === 0) continue;
             cover += m;
             cr += m * SRGB[r.albedo[p * 3]!]!;
@@ -124,7 +137,13 @@ export function render(plate: Plate, shot: Shot): Picture {
             rough += m * r.roughness[p]!;
             sky += m * r.sky[p]!;
             if (metallic) metal += m * r.metal[p]!;
+            if (mode === 'infrared') ink += m * r.ink[p]!;
           }
+        }
+        if (heights && cover > 0) {
+          const grey = 255 * cover * share * clamp01(heights(u, v)) + 1.1 * node(77, i, j) + 5;
+          out[q] = out[q + 1] = out[q + 2] = grey;
+          continue;
         }
         if (cover > 0) {
           const inv = 1 / cover;
@@ -134,7 +153,12 @@ export function render(plate: Plate, shot: Shot): Picture {
           rough *= inv / 255;
           sky *= inv / 255;
           metal *= inv / 255;
-          cover /= box * box;
+          cover *= share;
+          if (gloss) {
+            cr = cg = cb = COAT.scatter;
+            rough = COAT.rough;
+            metal = 0;
+          } else if (mode === 'infrared') cr = cg = cb = infrared(0.21 * cr + 0.72 * cg + 0.07 * cb, (ink * inv) / 255);
           const sx = bilinear(sl, 2, 0, u * k0, v * k0);
           const sy = bilinear(sl, 2, 1, u * k0, v * k0);
           const z = field0(u, v);
@@ -214,7 +238,7 @@ export function render(plate: Plate, shot: Shot): Picture {
           const amb = ROOM_LEVEL * sky * (0.6 + 0.4 * nz) * Math.sqrt(E) * (1 + METAL_ROOM * metal);
           const lit = (glow > 0 ? E * fall : E1) * diff * (1 - metal);
           const shine = E1 * spec;
-          const f0 = optics.f0 * (1 - metal);
+          const f0 = gloss ? COAT.shine : mode === 'infrared' ? 0 : optics.f0 * (1 - metal);
           red = cover * (cr * (LAMP[0] * (lit + bounce * cr) + ROOM[0] * amb) + LAMP[0] * shine * fresnel(f0 + cr * metal, rim));
           green = cover * (cg * (LAMP[1] * (lit + bounce * cg) + ROOM[1] * amb) + LAMP[1] * shine * fresnel(f0 + cg * metal, rim));
           blue = cover * (cb * (LAMP[2] * (lit + bounce * cb) + ROOM[2] * amb) + LAMP[2] * shine * fresnel(f0 + cb * metal, rim));
@@ -226,7 +250,27 @@ export function render(plate: Plate, shot: Shot): Picture {
       out[q + 2] = 255 * film(blue) + grain;
     }
   }
-  return { width, height, data: out };
+  return { width, height: to - from, data: out };
+}
+
+const covers = new WeakMap<Plate, Level[]>();
+
+/** Height above the surroundings at a raster position, as a grey. The surroundings are the size of half a sign and end at the outline. */
+function surroundings(plate: Plate): (u: number, v: number) => number {
+  const { relief: r } = plate;
+  const { unit, level } = datum(r);
+  const n = Math.min(level, plate.height.length - 1);
+  let cover = covers.get(plate);
+  if (!cover) covers.set(plate, (cover = pyramid(Float32Array.from(r.mask, (m) => m / 255), r.w, r.h, 1)));
+  const at = sampler(plate.height, 0);
+  const wide = sampler(plate.height, n);
+  const inside = sampler(cover, n);
+  const d = 0.5 * (1 << n);
+  return (u, v) => {
+    const s = wide(u - d, v - d) + wide(u + d, v - d) + wide(u - d, v + d) + wide(u + d, v + d);
+    const m = inside(u - d, v - d) + inside(u + d, v - d) + inside(u - d, v + d) + inside(u + d, v + d);
+    return HEIGHT_GREY + (HEIGHT_GAIN * (at(u, v) - s / Math.max(1e-3, m))) / unit;
+  };
 }
 
 /** Microfacet highlight (GGX with Schlick's shadowing), scaled like the diffuse term and without Fresnel. */

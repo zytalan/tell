@@ -3,10 +3,13 @@
  * world: nothing here ever reaches a player.
  */
 import { clamp, dcos, dsin, Rng, TAU } from '../../kernel/index.ts';
+import { PICT_NAMES, pictogram } from '../../script/pictograms.ts';
+import { styleFor } from '../../script/style.ts';
 import type { Glyph, Stroke, Tool } from '../../script/types.ts';
+import { SignList } from '../../script/wear.ts';
 import type { Support } from '../../text/types.ts';
 import { USUAL } from './body.ts';
-import type { Mark, ObjectSpec, Rule, Scar } from './types.ts';
+import type { Fabric, Mark, ObjectSpec, Rule, Scar } from './types.ts';
 
 const line = (...pts: number[]): Stroke => ({ pts, curve: false });
 const bow = (...pts: number[]): Stroke => ({ pts, curve: true });
@@ -100,6 +103,18 @@ export const LINE_SIGNS: Glyph[] = [
   { width: 0.8, strokes: [line(0.08, 0.02, 0.4, 0.45, 0.72, 0.02), line(0.4, 0.45, 0.4, 1)] },
 ];
 
+/**
+ * A small script of its own: pictures taken up at random and written with one tool for `age` years. Takes about a third of
+ * a second for a thousand years.
+ */
+export function signsOf(seed: string, tool: Tool, age: number, count = 32): Glyph[] {
+  const rng = Rng.of('sample signs', seed, tool);
+  const list = new SignList({ tool, style: styleFor(tool, rng.fork('style')), year: 0 }, rng.fork('signs'));
+  const names = rng.fork('names').shuffle([...PICT_NAMES]).slice(0, count);
+  names.forEach((name, id) => list.add(id, pictogram(name)!.glyph, 0, 1 / (1 + id)));
+  return names.map((_, id) => list.glyph(id, age));
+}
+
 /** An outline like that of a broken piece: `sides` corners around the middle, kept inside the box. */
 export function shard(rng: Rng, sides: number, spreadOut = 0.16): number[] {
   const out: number[] = [];
@@ -155,6 +170,9 @@ export interface SampleOptions {
   broken?: boolean;
   scars?: Scar[];
   tool?: Tool;
+  /** Signs to write with, the common ones first. By default a few made by hand. */
+  signs?: Glyph[];
+  fabric?: Fabric;
 }
 
 export function sampleSpec(seed: string, options: SampleOptions = {}): ObjectSpec {
@@ -167,7 +185,8 @@ export function sampleSpec(seed: string, options: SampleOptions = {}): ObjectSpe
   const height = usual.height * k * size.range(0.95, 1.05);
   const tool = options.tool ?? usual.tool;
   const text = rng.fork('text');
-  const signs = tool === 'reed-clay' ? WEDGE_SIGNS : LINE_SIGNS;
+  const own = options.signs;
+  const signs = own ?? (tool === 'reed-clay' ? WEDGE_SIGNS : LINE_SIGNS);
   const marks: Mark[] = [];
   const rules: Rule[] = [];
 
@@ -209,7 +228,7 @@ export function sampleSpec(seed: string, options: SampleOptions = {}): ObjectSpe
       let x = x0 + text.range(0, S * 0.2);
       const stop = l === lines - 1 ? x0 + (x1 - x0) * text.range(0.35, 0.8) : x1 - text.range(0, (x1 - x0) * 0.12);
       for (;;) {
-        const glyph = tool === 'reed-clay' && text.chance(0.12) ? text.pick(WEDGE_NUMBERS) : text.pick(signs);
+        const glyph = !own && tool === 'reed-clay' && text.chance(0.12) ? text.pick(WEDGE_NUMBERS) : text.pick(signs);
         const size = S * text.range(0.92, 1.04);
         if (x + glyph.width * size > stop) break;
         marks.push({ glyph, x, y: y + text.range(-0.03, 0.03) * S, size, angle: text.gauss(0, 1.1), tool, depth: usual.depth * k * text.range(0.85, 1.12) });
@@ -220,7 +239,7 @@ export function sampleSpec(seed: string, options: SampleOptions = {}): ObjectSpe
   const cut = rng.fork('outline');
   const broken = options.broken ?? (support === 'potsherd' || support === 'rock');
   const outline = !broken ? WHOLE : support === 'potsherd' || support === 'rock' ? shard(cut, 9) : corner(cut);
-  return { support, seed: `${seed}/${support}`, width, height, outline, marks, wear: options.wear ?? 0.15, scars: options.scars ?? [], rules };
+  return { support, seed: `${seed}/${support}`, width, height, outline, marks, wear: options.wear ?? 0.15, scars: options.scars ?? [], rules, ...(options.fabric ? { fabric: options.fabric } : {}) };
 }
 
 /** A whole object that has lost one corner and part of a side. */

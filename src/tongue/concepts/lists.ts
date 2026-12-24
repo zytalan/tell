@@ -106,3 +106,94 @@ export const TOPICS: readonly Topic[] = [
   topic('heart', 'the heart', 'love fear anger joy grief shame weep laugh hope envy heart brave'),
   topic('colours', 'colours and looks', 'white black red green blue yellow big small long round beautiful old'),
 ];
+
+/**
+ * What becomes of the words for the things of the towns among people who know them only from stories, or from what lies in
+ * the ground: the kings who built those walls were giants, and what they wrote on are flat stones. These are steps that
+ * nobody takes as long as there are kings, so they do not stand with the ordinary drift of meanings. Read `king: giant 4`
+ * as four times as likely as a step marked 1.
+ */
+export const RELICS: Readonly<Record<ConceptId, readonly (readonly [to: ConceptId, weight: number])[]>> = relics(`
+  king: giant 4, ghost 1, god 1, hero 1
+  queen: goddess 2, old-woman 1
+  prince: hero 2, young-man 1
+  official: thief 1, wolf 1
+  throne: rock 2, seat 1
+  crown: halo 2, horn 1
+  palace: ruin 2, mound 2, cave 2
+  kingdom: underworld 2, wilderness 1, world 1
+  province: valley 1, plain 1
+  reign: sleep 1, rest 1
+  dynasty: moment 1, age 2
+  tribute: loss 2, sacrifice 1
+  tax: plague 2, famine 1, loss 1
+  forced-labour: pain 2, work 1
+  treaty: knot 2
+  vassal: orphan 1, servant 1
+  rebel: robber 2, fugitive 1
+  rebellion: quarrel 2, disaster 1
+  town: ruin 3, mound 3
+  tower: pillar 2, peak 1, cliff 1
+  gate: pass 2, crossroads 1
+  street: valley 2, pass 1
+  stairs: cliff 2
+  storehouse: cave 2, mound 1
+  slave: orphan 1, stranger 1, captive 1
+  overseer: demon 1, giant 1
+  seal: bead 2, scar 1, footprint 1
+  table: flat-stone 2, altar 1
+  temple: cave 2, ruin 2, shrine 1
+  priestess: old-woman 1, sorcerer 1
+  army: locust 3, crowd 1
+  soldier: ghost 2, robber 1
+  commander: demon 1, giant 1
+  troop: herd 2
+  siege: famine 2, winter 1
+  standard: stick 1, omen 1
+  battering-ram: boar 1
+  march: wander 1
+  market: assembly 2, crossroads 1
+  merchant: stranger 2, ghost 1, thief 1
+  interpreter: messenger 1
+  scales: fate 2
+  wage: gift 1
+  pound: stone 2
+  coin: bead 2, shell 2
+  incense: smoke 2
+  profit: booty 1, fruit 2
+  law: custom 2, story 1
+  judge: ghost 1, old-man 1
+  lawsuit: quarrel 2
+  prison: pit 2, cave 1
+  fine: loss 1
+  tablet: flat-stone 5, brick 1
+  writing: footprint 2, line 1, scar 1
+  write: carve 1, to-wound 1, paint 1
+  read: prophesy 2, to-dream 1, look 1
+  letter: leaf 2, omen 1
+  scroll: bark 2, snake 1
+  pen: thorn 2, reed 1
+  ink: blood 1, charcoal 2, mud 1
+  scribe: sorcerer 3, diviner 2, spider 1
+  archive: cave 1, mound 1
+  school: pain 1
+  pupil: boy 1
+  list: line 1, story 1
+  inscription: line 1, scar 1, flat-stone 2
+  stela: rock 1, giant 1, pillar 1
+  glass: ice 3, dew 1, obsidian 1
+  aqueduct: rainbow 3, ruin 2, bridge 1
+  canal: valley 2, pit 1
+  dam: mound 1, cliff 1
+  chariot: thunder 2, cart 1
+  brick: flat-stone 2
+`);
+
+function relics(text: string): Record<ConceptId, [ConceptId, number][]> {
+  const out: Record<ConceptId, [ConceptId, number][]> = {};
+  for (const line of text.trim().split('\n')) {
+    const [from, to] = line.trim().split(': ');
+    out[from!] = to!.split(', ').map((x) => [x.split(' ')[0]!, Number(x.split(' ')[1])]);
+  }
+  return out;
+}

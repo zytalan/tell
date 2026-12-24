@@ -247,9 +247,11 @@ export class Health {
 
   /** Vowels by quality alone. */
   get qualities(): number {
-    const seen = new Set<number>();
-    for (let id = 128; id < 256; id++) if (this.count[id]! > 0) seen.add(id & ~(LONG_BIT | NASAL_BIT));
-    return seen.size;
+    const { count } = this;
+    let n = 0;
+    // Length and nasality are the lowest two bits.
+    for (let id = 128; id < 256; id += 4) if (count[id]! + count[id + 1]! + count[id + 2]! + count[id + 3]! > 0) n++;
+    return n;
   }
 
   get consonants(): number {
@@ -260,10 +262,19 @@ export class Health {
 
   /** What about the inventory is unlike the languages of Earth, and how much. Nothing for an ordinary one. */
   oddities(): [what: string, much: number][] {
-    const { count } = this;
     const out: [string, number][] = [];
+    this.faults(out);
+    return out;
+  }
+
+  /** The sum of the oddities. Each of them is put on the list only if there is one: this is asked for every law tried out. */
+  private faults(list: [what: string, much: number][] | null): number {
+    const { count } = this;
+    let sum = 0;
     const add = (what: string, much: number): void => {
-      if (much > 0) out.push([what, much]);
+      if (much <= 0) return;
+      sum += much;
+      if (list) list.push([what, much]);
     };
     const places = PLACE_STOPS.filter((x) => this.any(x)).length;
     add('few places for stops', places === 3 ? 0 : places === 2 ? 1 : 4);
@@ -282,7 +293,7 @@ export class Health {
     add('few vowels', 5 * (3 - q));
     if (q > 6) add('many vowels', 0.07 * square(q - 6));
     for (const [round, plain, name] of ROUNDED_FRONT) if (this.any(round) && !this.any(plain)) add(name, 1.5);
-    for (const [a, b, w] of UNEASY) if (count[a]! > 0 && count[b]! > 0) add(`${ipaOf(a)} beside ${ipaOf(b)}`, 0.8 * w);
+    for (const [a, b, w] of UNEASY) if (count[a]! > 0 && count[b]! > 0) add(list ? `${ipaOf(a)} beside ${ipaOf(b)}` : '', 0.8 * w);
     // One sound must not take over: half of all vowels, or a quarter of the consonants.
     let vowels = 0;
     let consonants = 0;
@@ -304,7 +315,7 @@ export class Health {
     add('pale vowels', square(over(this.total(SCHWA) / vowels, 0.25) / 0.12));
     add('soft consonants', square(over(this.total(SOFTEST) / consonants, 0.16) / 0.07));
     add('few stops in words', square(over(0.33, this.total(STOPS) / consonants) / 0.055));
-    return out;
+    return sum;
   }
 
   private total(ids: readonly number[]): number {
@@ -314,7 +325,7 @@ export class Health {
   }
 
   get oddity(): number {
-    return this.oddities().reduce((n, x) => n + x[1], 0);
+    return this.faults(null);
   }
 
   private dearness(): number {

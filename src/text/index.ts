@@ -2,11 +2,17 @@
 import type { History, SettlementId } from '../history/types.ts';
 import type { Planet } from '../planet/types.ts';
 import { accounts } from './accounts.ts';
+import { courts } from './courts.ts';
+import { orders } from './orders.ts';
+import { treaties } from './treaties.ts';
+import { laws } from './laws.ts';
+import { chronicles } from './chronicles.ts';
 import { Desk, type Note } from './desk.ts';
 import { translate, type Names } from './english.ts';
 import { Folk } from './folk.ts';
 import { Usage } from './formulary.ts';
 import { households } from './households.ts';
+import { kings } from './kings.ts';
 import { Lore } from './lore.ts';
 import { merchants } from './merchants.ts';
 import { plainNames } from './names.ts';
@@ -18,7 +24,7 @@ export { plainNames } from './names.ts';
 export * from './types.ts';
 
 const TOWN = 65536;
-const CHAPTERS = [accounts, households, merchants];
+const CHAPTERS = [accounts, households, merchants, kings, chronicles, courts, orders, treaties, laws];
 
 interface Shelf {
   desk: Desk;

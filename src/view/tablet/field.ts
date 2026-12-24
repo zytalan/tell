@@ -349,6 +349,9 @@ export function nearLine(f: Frame, pts: ArrayLike<number>, reach: number, square
   }
   const { dist, along, side } = scratch;
   dist.fill(reach, 0, w * h);
+  // Out of reach there is nothing to say, but it must not be what the last line left there.
+  along.fill(0, 0, w * h);
+  side.fill(1, 0, w * h);
   let s0 = 0;
   for (let k = 0; k + 1 < Math.max(n, 2); k++) {
     const x0 = pts[k * 2]!;

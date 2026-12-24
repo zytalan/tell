@@ -37,6 +37,7 @@ ghost         | n person   | ghost                | .50 5  | @ taboo.35         
 demon         | n person   | demon                | .44 6  | @mask taboo.25       | ghost .2, evil .15, sickness .1, god .1, enemy .05 | bad god .3, evil wind .3, bad ghost .2, night god .2, sickness god .2
 soul          | n abstract | soul                 | .52 8  | +person              | life .3, breath .2, ghost .2, mind .15, person .1, heart .1 | life breath .3, heart breath .15, breath bird .1, inside person .1
 underworld    | n place    | underworld           | .50 5  | the taboo.1          | pit .15, grave .2, darkness .1, death .1       | dead land .4, below land .3, dark land .3, low world .3, dead town .2
+giant         | n person   | giant                | .46 4  | +place               | hero .1, demon .15, big .05, old-man .03       | big man .5, high man .4, big person .4, augmentative(man) .4, rock man .1
 dragon        | n animal   | dragon               | .46 4  | @snake taboo.2 +god  | snake .2, demon .1, river .02                  | big snake .5, augmentative(snake) .4, sky snake .3, sea snake .3, snake king .2
 magic         | n abstract | magic~               | .44 5  |                      | spell .2, medicine .15, power .1, poison .1, craft .1 | sorcerer craft .5, secret craft .4, night craft .3, word power .2
 sorcerer      | n person   | sorcerer             | .44 5  | taboo.1              | physician .2, priest .15, old-woman .05        | magic person .4, medicine man .3, spell singer .2, herb woman .2, night man .15
@@ -71,9 +72,9 @@ teacher       | n person   | teacher              | .42 5  | @old-person        
 teach         | v ditrans  | teach/taught/taught [r:-] | .46 6 |                  | show .25, learn .2, to-lead .1, tell .05       | causative(know) .5, causative(learn) .4, road show .2, sign show .15
 learn         | v trans    | learn/learnt/learnt  | .46 6  |                      | know .25, teach .15, hear .05                  | word take .3, wisdom take .2, heart put .2, wisdom eat .05
 line          | n thing    | line                 | .46 4  | @stroke              | furrow .1, boundary .1, thread .1, list .05, edge .05 | patient(pull) .3, linen thread .2, straight sign .2, long sign .1
-stela         | n thing    | stela/stelae         | .42 4  | @ +place             | pillar .15, stone .15, boundary-stone .1, image .05, grave .05 | stand stone .5, writing stone .3, name stone .3, long stone .3, patient(set-up) .3
+stela         | n thing    | stela/stelae         | .42 4  | @ !state +place             | pillar .15, stone .15, boundary-stone .1, image .05, grave .05 | stand stone .5, writing stone .3, name stone .3, long stone .3, patient(set-up) .3
 engrave       | v trans    | engrave              | .40 4  | @chisel              | carve .3, write .3, dig .05                    | stone write .5, stone carve .3, deep cut .2, sign cut .2
-erase         | v trans    | erase                | .40 3  |                      | rub .25, destroy .2, forget .15                | sign rub .4, name destroy .2, name break .15, name kill .15
+erase         | v trans    | erase                | .40 3  | !writing                      | rub .25, destroy .2, forget .15                | sign rub .4, name destroy .2, name break .15, name kill .15
 `);
 
 export const WRITING = [...SCRIPT, ...LEARNING];

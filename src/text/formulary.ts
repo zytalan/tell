@@ -4,7 +4,7 @@
  * greeting. A people that takes over a way of writing takes the phrases along, and then goes its own way.
  */
 import type { CalendarDate } from '../history/query.ts';
-import type { CommId, PolityId } from '../history/types.ts';
+import type { CommId, PersonId, PolityId } from '../history/types.ts';
 import type { Folk, Small } from './folk.ts';
 import { called } from './folk.ts';
 import { curses, type God } from './gods.ts';
@@ -16,6 +16,9 @@ import {
   I, and, at, before, both, by, c, cry, did, do_, does, dont, for_, from, gap, got, has, he, if_, is, isit, item, line, may, mayBe, my, named, nm, of, on, pl, r, s, some, someone, the, thepl, this1, this_, to, under, voc, we, will, with_, you, your,
 } from './say.ts';
 import { tale, yearWhen } from './tidings.ts';
+
+/** "beloved of Hadad" */
+const the_beloved = (g: NP): NP => ({ t: 'np', head: { t: 'adj', id: 'beloved' }, num: 'sg', def: true, of: g });
 
 interface Turn {
   from: number;
@@ -87,6 +90,34 @@ export class Formulary {
   /** The variant of a phrase that is usual here and now. */
   one<T>(slot: string, xs: readonly T[]): T {
     return xs[this.usage.variant(slot, this.tradition, this.comm, this.year, xs.length)]!;
+  }
+
+  // -- Kings ----------------------------------------------------------------------------------------------------------
+
+  /** The king as his chancery introduces him: the same titles in the same order for a century or two; `n` is the room there is. */
+  titled(who: PersonId, gods: readonly God[], n = 4, father?: NP): NP {
+    const { lore, polity, year } = this;
+    const x = lore.h.persons[who]!;
+    const king = x.sex === 'f' ? 'queen' : 'king';
+    const g = named(gods[0]!);
+    const born = father ?? (x.father < 0 ? undefined : c(x.sex === 'f' ? 'daughter' : 'son', { of: named(lore.great(x.father)) }));
+    const land = c(king, { of: nm({ t: 'polity', id: polity }) });
+    const wide = lore.ch.kindOf(polity, year) === 'empire';
+    const sides = wide ? the(king, { of: c('side', { count: 4, def: true, of: the('world') }) }) : undefined;
+    const holy = lore.comm(lore.ch.rulingPeopleOf(polity, year)).customs.kingship === 'divine' ? c(x.sex === 'f' ? 'daughter' : 'son', { of: g }) : undefined;
+    const sets: (NP | undefined)[][] = [
+      [c(king, { adj: ['great'] }), land, sides, born, the_beloved(g)],
+      [land, born, sides],
+      [c(king, { adj: ['strong'] }), sides, land, of('shepherd', the('people')), born],
+      [c('servant', { of: g }), land, born, sides],
+      [land, of('lord', c('land', { num: 'pl', def: true, count: 'many' })), the_beloved(g), born],
+      [the_beloved(g), c(king, { adj: ['just'] }), land, born, sides],
+      [land, c(king, { def: true, rel: did('call', g, gap(), by(of('name', { t: 'np', head: { t: 'pro', p: 3, sex: x.sex } }))) }), born],
+    ];
+    // The son of a god is not his servant as well.
+    const ofGod = (y: NP): boolean => y.of !== undefined && y.of.head.t === 'name' && y.of.head.ref.t === 'deity';
+    const list = this.one('royal-titles', sets).filter((y): y is NP => y !== undefined && !(holy && ofGod(y)));
+    return named(lore.great(who), { appos: [...(holy ? [holy] : []), ...list].slice(0, n) });
   }
 
   // -- Dates ----------------------------------------------------------------------------------------------------------

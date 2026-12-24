@@ -5,7 +5,7 @@
  */
 import { clamp, clamp01, Rng } from '../../kernel/index.ts';
 import { wobble, type Body, type Shape } from './body.ts';
-import { addNoise, field, fillPolygon, pixelBox, seedOf } from './field.ts';
+import { addNoise, blurred, field, fillPolygon, pixelBox, seedOf } from './field.ts';
 import type { Ground } from './ground.ts';
 import type { Fabric, ObjectSpec } from './types.ts';
 
@@ -234,6 +234,27 @@ export function fracture(g: Ground, piece: Piece, height: Float32Array, mask: Ui
   addNoise(rough, f, s + 1, cell * 0.12, cell * 0.12, a * 0.55);
   addNoise(rough, f, s + 2, cell * 0.05, cell * 0.05, a * 0.3);
   addNoise(rough, f, s + 3, cell * 0.022, cell * 0.022, a * 0.13);
+  // Each segment has a face of its own width. Far out only a few jutting corners are ever nearest, and the rim of the face would
+  // climb in steps from one to the next: let the width change gradually, and the rim be as ragged as the rest.
+  const lean = field(f);
+  const known = field(f);
+  for (let p = 0; p < n; p++) {
+    if (which[p]! < 0) continue;
+    lean[p] = piece.face[which[p]!]!;
+    known[p] = 1;
+  }
+  const even = Math.max(widest * 0.16, 2 * f.mm) / f.mm;
+  const sum = blurred(lean, f.w, f.h, even);
+  const share = blurred(known, f.w, f.h, even);
+  // Crumbs fall from the rim itself: how much is missing is a matter of the place along the break, not of the point behind it.
+  const bite = new Float32Array(count);
+  const wide = Math.max(crumble * 2.6, 4 * f.mm);
+  const small = Math.max(crumble * 0.9, 2 * f.mm);
+  for (let k = 0; k < count; k++) {
+    const x = piece.poly[k * 2]!;
+    const y = piece.poly[k * 2 + 1]!;
+    bite[k] = 0.5 + 0.8 * wobble(s + 21, x / wide, y / wide) + 0.35 * wobble(s + 22, x / small, y / small);
+  }
   const thin = body.thickness < 1.5;
   for (let p = 0; p < n; p++) {
     const k = which[p]!;
@@ -242,15 +263,17 @@ export function fracture(g: Ground, piece: Piece, height: Float32Array, mask: Ui
       continue;
     }
     const d = Math.sqrt(near[p]!);
-    const width = piece.face[k]!;
+    const usual = share[p]! > 1e-3 ? sum[p]! / share[p]! : piece.face[k]!;
+    const width = Math.max(usual * 0.3, usual + rough[p]! * 1.3 * Math.min(1, usual / (a * 4)));
+    // The rim has lost crumbs, more where wear has worked at it.
+    const crumbs = crumble * Math.max(0.12, bite[k]! + (0.12 * rough[p]!) / a) * (0.6 + 0.8 * wear[p]!);
     if (inside[p]) {
       if (thin) {
         mask[p] = mask[p]! * clamp01(d / f.mm + 0.5);
         continue;
       }
-      if (width < f.mm) mask[p] = mask[p]! * clamp01(d / f.mm + 0.5);
-      // The rim has lost crumbs, more where wear has worked at it.
-      const lost = crumble * Math.max(0.12, 0.5 + rough[p]! / (a * 1.5)) * (0.6 + 0.8 * wear[p]!) - d;
+      if (usual < f.mm) mask[p] = mask[p]! * clamp01(d / f.mm + 0.5);
+      const lost = crumbs - d;
       if (lost > 0) {
         const z = Math.min(lost * 1.2, unit * 1.6);
         if (g.r[p]! > -z) {
@@ -266,7 +289,8 @@ export function fracture(g: Ground, piece: Piece, height: Float32Array, mask: Ui
     const t = width > 0 ? Math.min(1, d / width) : 1;
     const drop = Math.min(body.thickness * 0.7, width * 1.25);
     // The cuts are printed only on the skin: the face below it starts from the bare body.
-    height[p] = height[p]! - g.r[p]! - tex[p]! - crumble * 0.3 - drop * t * (0.6 + 0.4 * t) + rough[p]! * (0.5 + 0.8 * t);
+    // It begins where the crumbled rim ends, or there would be a ridge between them that catches the light.
+    height[p] = height[p]! - g.r[p]! - tex[p]! - Math.min(crumbs * 1.2, unit * 1.6) - drop * t * (0.6 + 0.4 * t) + rough[p]! * Math.min(1.3, t * 3);
     tex[p] = rough[p]! * 0.3;
     g.r[p] = 0;
     bare[p] = 1;

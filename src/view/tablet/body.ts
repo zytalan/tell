@@ -5,7 +5,7 @@
 import { clamp01, dcos, dpow, dsin, lerp, Rng, smoothstep, TAU } from '../../kernel/index.ts';
 import type { Tool } from '../../script/types.ts';
 import type { Support } from '../../text/types.ts';
-import { node, seedOf } from './field.ts';
+import { node, seedOf, spreadMany, type Frame } from './field.ts';
 import type { Fabric, ObjectSpec } from './types.ts';
 
 export interface Shape {
@@ -489,3 +489,22 @@ export function edgeProfile(power: number): Float32Array {
   return lut;
 }
 
+/** The whole object before anything was written on it: height of its skin in mm, and how far inside the silhouette each pixel lies. */
+export function skinOf(body: Body, f: Frame): { skin: Float32Array; edge: Float32Array } {
+  const shape: Shape = { edge: 0, round: 0, crown: 0, rise: 0 };
+  const [edge, round, crown, rise] = spreadMany(f, Math.max(body.cell, f.mm * 2), 4, (x, y, v) => {
+    body.at(x, y, shape);
+    v[0] = shape.edge;
+    v[1] = shape.round;
+    v[2] = shape.crown;
+    v[3] = shape.rise;
+  }) as [Float32Array, Float32Array, Float32Array, Float32Array];
+  const lut = edgeProfile(body.power);
+  const skin = new Float32Array(edge.length);
+  for (let p = 0; p < skin.length; p++) {
+    const t = Math.sqrt(clamp01(round[p]!)) * 1024;
+    const k = t | 0;
+    skin[p] = body.base + crown[p]! + rise[p]! * (lut[k]! + (lut[k + 1]! - lut[k]!) * (t - k));
+  }
+  return { skin, edge };
+}

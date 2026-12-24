@@ -3,7 +3,7 @@
  * and with what, which gods its people have, on which day a thing happened that the chronicle only dates by the year.
  */
 import { Rng, clamp, clamp01 } from '../kernel/index.ts';
-import { BIOMES, type CellId, type Planet } from '../planet/types.ts';
+import { BIOMES, type CellId, type Landmark, type LandmarkKind, type Planet } from '../planet/types.ts';
 import { Chronicle } from '../history/query.ts';
 import type { CommId, Community, DeityId, Good, HEvent, History, PersonId, PolityId, SettlementId, Tech, WritingTradition } from '../history/types.ts';
 import type { God } from './gods.ts';
@@ -45,6 +45,24 @@ export class Lore {
 
   cell(town: SettlementId): CellId {
     return this.h.settlements[town]!.cell;
+  }
+
+  // -- The land -------------------------------------------------------------------------------------------------------
+
+  /** The river a town drinks from, as a landmark. */
+  river(town: SettlementId): Landmark | undefined {
+    const r = this.planet.riverAt[this.cell(town)]!;
+    return r < 0 ? undefined : this.planet.landmarks.find((x) => x.river === r);
+  }
+
+  /** Features with a name around a place, nearest first. */
+  features(cell: CellId, km: number, kinds: readonly LandmarkKind[]): Landmark[] {
+    return this.planet.landmarks
+      .filter((x) => kinds.includes(x.kind))
+      .map((x) => ({ x, d: this.ch.km(cell, x.centre) }))
+      .filter((y) => y.d <= km)
+      .sort((p, q) => p.d - q.d || p.x.id - q.x.id)
+      .map((y) => y.x);
   }
 
   // -- Persons and peoples --------------------------------------------------------------------------------------------
@@ -174,6 +192,17 @@ export class Lore {
     day = Math.min(day, this.yearDays - 1);
     this.dayCache.set(e.id, day);
     return day;
+  }
+
+  // -- The sky --------------------------------------------------------------------------------------------------------
+
+  /** Eclipses of a year as they were seen from a place: exact to the day, for whoever wants to reckon from them. */
+  eclipses(town: SettlementId, year: number): { kind: 'solar' | 'lunar'; day: number; seen: number }[] {
+    const cell = this.cell(town);
+    return this.planet.sky
+      .eclipses(year, year)
+      .map((e) => ({ kind: e.kind, day: e.day, seen: e.seenFrom(cell) }))
+      .filter((e) => e.seen > 0.05);
   }
 
   // -- Writing --------------------------------------------------------------------------------------------------------

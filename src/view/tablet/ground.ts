@@ -6,7 +6,7 @@ import { dcos, dpow, dsin, type Rng, TAU } from '../../kernel/index.ts';
 import type { Body } from './body.ts';
 import type { Piece } from './breaks.ts';
 import { nearLine, node, pixelBox, seedOf, type Frame } from './field.ts';
-import type { ObjectSpec } from './types.ts';
+import type { ObjectSpec, Relief } from './types.ts';
 
 export interface Ground {
   spec: ObjectSpec;
@@ -39,6 +39,8 @@ export interface Ground {
   /** 0..1 clean metal. */
   metal: Float32Array;
   ink: Float32Array;
+  /** Where cracks run. */
+  cracks: Relief['cracks'];
 }
 
 /** Visit cells of a grid in object coordinates that touch the raster; each cell has its own stream. */
@@ -127,7 +129,9 @@ export function wander(rng: Rng, x: number, y: number, heading: number, length: 
 
 /** A crack: narrow, deep, tapering to nothing, its lips slightly rounded. */
 export function crack(g: Ground, pts: number[], width: number, depth: number, id: number): void {
-  const n = nearLine(g.f, pts, width * 2.2 + g.f.mm, false);
+  g.cracks.push({ pts, width });
+  // Its width varies by a quarter, and its lips reach a little over twice as far as that.
+  const n = nearLine(g.f, pts, Math.max(width * 1.25, g.f.mm * 0.75) * 2.2, false);
   if (!n) return;
   let len = 0;
   for (let k = 2; k < pts.length; k += 2) len += Math.sqrt((pts[k]! - pts[k - 2]!) * (pts[k]! - pts[k - 2]!) + (pts[k + 1]! - pts[k - 1]!) * (pts[k + 1]! - pts[k - 1]!));

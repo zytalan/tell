@@ -18,7 +18,7 @@ import { advance, branch, foundPhonology, startState, withForms, type PhonState 
 import { Archive, FORGET, GRAMMAR, SOUND, STRESS, type LectInfo } from './store.ts';
 import { AFFIX, BY_NEED, CORE_INDEX, FREQ, HAZARD, IS_CORE, LOCAL, NEED, NEEDS, POS, SIZE, WHERE, counts, isGrammar, known, near } from './tables.ts';
 import type { Form, GrammarChange, StressRule, Typology } from './types.ts';
-import { Smith } from './words.ts';
+import { PERSONS, Smith } from './words.ts';
 
 /** Years in a step, and first year of all. */
 const STEP = 25;
@@ -26,7 +26,7 @@ const STEP = 25;
 /** Sound laws in a thousand years, on average. */
 const LAWS_PER_YEAR = 15 / 1000;
 /** Words by which a law is judged: enough that every sound is among them, few enough to be quick. */
-const SAMPLE = 420;
+const SAMPLE = 300;
 /** The words of the sample: the basic ones, then the commonest. */
 const SAMPLE_ORDER = Int32Array.from(
   Array.from({ length: SIZE }, (_, i) => i).sort((a, b) => IS_CORE[b]! - IS_CORE[a]! || FREQ[b]! - FREQ[a]! || a - b),
@@ -429,11 +429,29 @@ class Drive implements Desk {
       const d = meanings[twin]!;
       if (rng.chance(near(c, d) ? 0.25 : POS[c] === POS[d] ? 0.08 : 0.03)) ill.push({ concept: FREQ[c]! < FREQ[d]! ? c : d, what: 'homophony' });
     }
+    this.persons(m, year, rng.fork('persons'));
     for (const { concept, what } of ill) {
       if (L.words[concept]! < 0) continue;
       if (what === 'long') {
         if (!this.smith.shorten(m, year, concept)) this.smith.renew(m, year, concept, rng);
       } else this.smith.strengthen(m, year, concept, rng, what);
+    }
+  }
+
+  /**
+   * Persons that have come to sound the same, by a sound law or because one took over the word of the other. One word for
+   * "you" of one and of many can stay for centuries; "I" and "we", or "you" and "he", are soon told apart again.
+   */
+  private persons(m: Mover, year: number, rng: Rng): void {
+    const L = m.living;
+    for (let j = 1; j < PERSONS.length; j++) {
+      for (let i = 0; i < j; i++) {
+        const [a, b] = [L.words[PERSONS[i]!]!, L.words[PERSONS[j]!]!];
+        if (a < 0 || b < 0 || L.sound(a) !== L.sound(b) || !this.smith.apart(m, PERSONS[i]!, PERSONS[j]!)) continue;
+        if (!rng.chance(i > 0 && j === i + 3 ? 0.12 : 0.5)) continue;
+        this.smith.renew(m, year, PERSONS[j]!, rng);
+        break;
+      }
     }
   }
 

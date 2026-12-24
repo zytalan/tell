@@ -4,8 +4,13 @@
  * the same formulas and takes the same numbers as uniforms.
  */
 import { clamp, dcos, DEG, dpow, dsin } from '../../kernel/index.ts';
+import { USUAL } from './body.ts';
 import type { Fabric, Relief } from './types.ts';
 
+/**
+ * What the picture shows: the object as it looks; its shape alone under a glossy grey coat; heights as shades of grey,
+ * lamp or no lamp; or what a camera for near infrared sees, where stains fade and carbon ink stays black.
+ */
 export type Mode = 'photo' | 'gloss' | 'height' | 'infrared';
 
 /** Height samples per pixel on the way to the lamp. */
@@ -25,6 +30,22 @@ export const METAL_ROOM = 2.5;
 /** Where to look for a lit wall behind a shadow, in steps of the first shadow sample, and how much light it returns. */
 export const BEHIND: readonly number[] = [2.5, 6, 14, 32];
 export const BOUNCE = 0.2;
+
+/** The grey coat of `gloss`: how much light it scatters, how smooth it is and how strongly it shines. */
+export const COAT = { scatter: 0.028, rough: 0.36, shine: 0.3 } as const;
+
+/** Heights as greys: the grey of the untouched face, and how much of the scale the usual depth of a cut takes. */
+export const HEIGHT_GREY = 0.6;
+export const HEIGHT_GAIN = 0.6;
+
+/** What `height` measures against: the depth in mm that counts as one cut, and the pyramid level that is the size of half a sign. */
+export function datum(r: Relief): { unit: number; level: number } {
+  const usual = USUAL[r.support];
+  return { unit: Math.max(0.12, Math.abs(usual.depth)), level: Math.max(2, Math.round(Math.log2((usual.sign * 0.5) / r.mmPerPixel))) };
+}
+
+/** Near infrared: colours even out, carbon ink stays black. Linear in and out. */
+export const infrared = (luminance: number, ink: number): number => (0.2 + 0.5 * Math.sqrt(luminance)) * (1 - 0.95 * ink);
 
 /** The photographer opens the aperture as the light gets lower, but not all the way. */
 export const exposure = (sinElevation: number): number => 1.42 / (sinElevation + 0.34);
@@ -60,7 +81,7 @@ export function hang(r: Relief, azimuth: number, elevation: number): Lamp {
 }
 
 /** Typical height of the face: what the lamp's elevation is measured from. */
-function faceLevel(r: Relief): number {
+export function faceLevel(r: Relief): number {
   let s = 0;
   let n = 0;
   for (let p = 0; p < r.height.length; p += 97)
@@ -71,12 +92,34 @@ function faceLevel(r: Relief): number {
   return n > 0 ? s / n : 0;
 }
 
-/** Distances at which the way to the lamp is sampled, growing geometrically: fine near by, coarse far off. */
-export function stride(start: number, far: number): number[] {
-  const ratio = dpow(far / start, 1 / (STEPS - 1));
-  const out: number[] = [];
-  for (let k = 0, t = start; k < STEPS; k++, t *= ratio) out.push(t);
-  return out;
+/** One look at the height field: how far away, in raster pixels, and in which level of the pyramid. */
+export interface Look {
+  at: number;
+  level: number;
+}
+
+/** Where a picture of `scale` mm per pixel reads the height field: under the pixel, towards the lamp and away from it. */
+export interface Looks {
+  /** Level under the pixel, exact and rounded. */
+  detail: number;
+  base: number;
+  ahead: Look[];
+  behind: Look[];
+}
+
+/**
+ * Distances towards the lamp grow geometrically, fine near by and coarse far off, and each is read from the level whose
+ * cells are as wide as the gap to the look before it.
+ */
+export function looksAt(levels: number, scale: number, mm: number, half: number, steps = STEPS): Looks {
+  const detail = Math.max(0, Math.log2(scale / mm));
+  const base = Math.min(levels - 1, Math.round(detail));
+  const level = (cells: number): number => clamp(Math.round(Math.log2(Math.max(1, cells))), base, levels - 1);
+  const start = Math.max(0.8, scale / mm);
+  const ratio = dpow(Math.max(start * 40, half / mm) / start, 1 / (steps - 1));
+  const ahead: Look[] = [];
+  for (let k = 0, at = start; k < steps; k++, at *= ratio) ahead.push({ at, level: level(at * (k > 0 ? 1 - 1 / ratio : 0.2)) });
+  return { detail, base, ahead, behind: BEHIND.map((t) => ({ at: t * start, level: level(t * start * 0.4) })) };
 }
 
 /** Reflection of each substance straight down, and how much light it lets in and out again sideways. */

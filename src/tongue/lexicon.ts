@@ -152,7 +152,8 @@ export class Lexicon {
   private affix(by: LexemeId, pattern: string, lect: LectId, year: number): string {
     const { words } = this.t.archive;
     const form = scholar(this.t.evolve(words.form[by]!, lect, words.year[by]!, year));
-    const side = this.t.annals.grammarAt(lect, year).affixes[pattern]?.side ?? 'suffix';
+    const { affixes, slots } = this.t.annals.grammarAt(lect, year);
+    const side = affixes[pattern]?.side ?? slots.find((s) => s.exponents.some((e) => e.morph === by))?.side ?? 'suffix';
     return `${side === 'suffix' ? '-' : ''}${form}${side === 'prefix' ? '-' : ''}, "${PATTERN_GLOSS.get(pattern) ?? pattern}"`;
   }
 

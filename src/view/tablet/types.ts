@@ -101,4 +101,6 @@ export interface Relief {
   metal: Uint8Array;
   /** Share of an overcast sky that each point can see. */
   sky: Uint8Array;
+  /** Cracks as lines in object coordinates, with their width in mm where they begin; they taper to nothing. */
+  cracks: { pts: number[]; width: number }[];
 }

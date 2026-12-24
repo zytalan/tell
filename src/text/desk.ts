@@ -45,6 +45,8 @@ export interface Note {
   from?: SettlementId;
   /** The same text as one in this or another town. */
   copy?: { at: SettlementId; key: string };
+  /** Where and when the text was first set down, if this is a later copy that keeps to its words. */
+  model?: { at: SettlementId; year: number; day: number };
 }
 
 /** What the writer of a document has around him. */
@@ -146,11 +148,11 @@ export class Desk {
   }
 
   /** Whose language the palace writes in: the rulers', where they sit or where the state is large; elsewhere the town's. */
-  chancery(year: number): CommId {
+  chancery(year: number, town = this.town): CommId {
     const { ch } = this.lore;
-    const p = ch.stateOf(this.town, year);
-    if (p < 0) return ch.peopleOf(this.town, year);
-    return ch.capitalOf(p, year) === this.town || ch.kindOf(p, year) === 'empire' ? ch.rulingPeopleOf(p, year) : ch.peopleOf(this.town, year);
+    const p = ch.stateOf(town, year);
+    if (p < 0) return ch.peopleOf(town, year);
+    return ch.capitalOf(p, year) === town || ch.kindOf(p, year) === 'empire' ? ch.rulingPeopleOf(p, year) : ch.peopleOf(town, year);
   }
 
   add(n: Note | undefined): void {
@@ -194,23 +196,24 @@ export class Desk {
   scene(n: Note): Scene {
     const { lore } = this;
     const { ch } = lore;
-    const town = n.from ?? this.town;
-    const comm = n.comm ?? this.chancery(n.year);
-    const polity = ch.stateOf(town, n.year);
+    const town = n.model?.at ?? n.from ?? this.town;
+    const { year, day } = n.model ?? n;
+    const comm = n.comm ?? this.chancery(year, town);
+    const polity = ch.stateOf(town, year);
     const patron = lore.patron(town);
-    const king = lore.ruler(polity, n.year);
+    const king = lore.ruler(polity, year);
     return {
       lore,
       folk: this.folk,
       eco: town === this.town ? this.eco : new Economy(lore, town),
       rng: lore.rng.fork('doc', n.copy ? n.copy.key : n.key),
       town,
-      year: n.year,
-      day: n.day,
+      year,
+      day,
       comm,
       polity,
-      f: this.formulary(comm, n.year, town),
-      gods: [patron, ...lore.gods(comm, n.year).filter((g) => g.deity.id !== patron.deity.id)],
+      f: this.formulary(comm, year, town),
+      gods: [patron, ...lore.gods(comm, year).filter((g) => g.deity.id !== patron.deity.id)],
       ...(king ? { king } : {}),
       call: (x) => phrase(x, this.names),
       tell: (e) => translate((tale(lore, e, { rng: lore.rng.fork('tell', e.id) }) ?? []).map((x) => s(x)), this.names).join(' '),
@@ -222,7 +225,7 @@ export class Desk {
     const { lore } = this;
     const tradition = this.tradition(n.year, n.from);
     const rng = lore.rng.fork('sheet', n.key);
-    const comm = n.comm ?? this.chancery(n.year);
+    const comm = n.comm ?? this.chancery((n.model ?? n).year, n.model?.at ?? n.from ?? this.town);
     const clerk = n.scribe ?? this.clerk(n.year, n.place);
     return {
       id,

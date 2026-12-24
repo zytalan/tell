@@ -9,7 +9,7 @@ import { concept, hasConcept } from '../concepts/index.ts';
 import type { Clause, ConceptId, NP, Oblique, Role } from '../meaning.ts';
 import type { CaseId, Features, FuncId } from '../types.ts';
 import { verbLast } from './found.ts';
-import { marks, say, small, type Env, type How, type Said, type Word } from './lookup.ts';
+import { marks, say, small, tells, type Env, type How, type Said, type Word } from './lookup.ts';
 import { adjective, audible, inRole, isPronoun, oblique, personOf, phrase, pronoun, recalls, spread } from './phrase.ts';
 import { bent } from './traits.ts';
 
@@ -220,7 +220,7 @@ function said(env: Env, given: Clause, how: How): Word[] {
       (command && (!pro || subject.head.t !== 'pro' || subject.head.p === 2)) ||
       (!finite && how.same === true) ||
       isGap(subject) ||
-      (pro && finite && typ.drop === 'yes' && env.habits.clear.has(`${person.p}${person.num}`) && env.register < 0.8 && (person.p !== 3 || !transitive || objectHeard || byOrder)) ||
+      (pro && finite && typ.drop === 'yes' && tells(env, `${person.p}${person.num}`, f) && env.register < 0.8 && (person.p !== 3 || !transitive || objectHeard || byOrder)) ||
       (how.same === true && how.kind !== 'rel' && (pro || !transitive || objectHeard || byOrder));
     if (!left) {
       const kase = participle && g.roleCase.of && how.kind === 'rel' ? g.roleCase.of : cases.subject;
@@ -388,7 +388,10 @@ function said(env: Env, given: Clause, how: How): Word[] {
 /** The one who receives or is spoken to. */
 function receiver(env: Env, np: NP | undefined, question: (kase?: CaseId) => Word[]): Word[] {
   const { R } = env.g.roleCase;
-  if (R) return np ? phrase(env, np, R) : question(R);
+  if (R) {
+    const words = np ? phrase(env, np, R) : question(R);
+    if (audible(env, words, R)) return words;
+  }
   if (np) return inRole(env, np, 'to');
   const to = small(env, 'adp:to');
   return env.typ.adp === 'post' ? [...question(), ...to] : [...to, ...question()];
@@ -396,7 +399,12 @@ function receiver(env: Env, np: NP | undefined, question: (kase?: CaseId) => Wor
 
 /** The one at whom something is: "to me", or "at me". */
 function inOwner(env: Env, np: NP): Word[] {
-  return env.g.roleCase.R ? phrase(env, np, env.g.roleCase.R) : inRole(env, np, 'at');
+  const { R } = env.g.roleCase;
+  if (R) {
+    const words = phrase(env, np, R);
+    if (audible(env, words, R)) return words;
+  }
+  return inRole(env, np, 'at');
 }
 
 /** "Have", or what comes nearest to it. */
@@ -437,7 +445,8 @@ function complement(env: Env, c: Clause, subject: NP | undefined, ov: boolean): 
     const who = subjectOf(inner);
     const same = who === undefined || sameOne(subject, who) || sameOne(c.p, who);
     const short = marks(env, 'v', 'nf', 'inf') || typ.want === 'bare';
-    const words = clause(env, short || who ? inner : { ...inner, s: subject }, { kind: short ? 'bare' : 'sub', same: same && short });
+    // Whoever wants is named once: "I want see her", or, where the verb shows the person, "I-want I-see her".
+    const words = clause(env, short || who ? inner : { ...inner, s: subject }, { kind: short ? 'bare' : 'sub', same });
     return ov ? { inside: words, after: [] } : { inside: [], after: words };
   }
   const words = clause(env, inner, { kind: 'sub' });

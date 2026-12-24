@@ -209,7 +209,7 @@ const list = (args: Args, key: string): number[] | undefined => (typeof args[key
 
 const command: Command = {
   name: 'say',
-  summary: 'speak IPA into a WAV: --ipa "ˈpata kiˈnuː" --out out/x.wav [--spectrogram] [--voice old-woman] [--mode chant] [--report]',
+  summary: 'speak IPA into a WAV: --ipa "ˈpata kiˈnuː" --out out/x.wav [--spectrogram] [--voice old-woman] [--mode chant] [--room 0.3] [--wall 0.5] [--wax] [--report]',
   run(args) {
     const words = readIpa(str(args, 'ipa', 'ˈpata kiˈnuː'));
     const rate = num(args, 'sr', 44100);
@@ -220,6 +220,7 @@ const command: Command = {
     if (pauses) options.pauses = pauses;
     if (beats) options.beats = beats;
     if (args['room'] !== undefined) options.room = num(args, 'room', 0.3);
+    if (args['wall'] !== undefined) options.wall = num(args, 'wall', 0.5);
     if (args['wax'] !== undefined) options.wax = str(args, 'wax', '') === 'true' ? 0.7 : num(args, 'wax', 0.7);
     const start = process.hrtime.bigint();
     const { samples } = synthesise(words, rate, options);
