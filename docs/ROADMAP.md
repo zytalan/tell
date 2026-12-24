@@ -4,15 +4,16 @@ Kept current so that work can resume from here at any point. Newest state first.
 
 ## Now
 
-Wave 1: the independent foundations, built in parallel (planet, history, phonology, concepts, glyphs, voice, tablet renderer).
+Wave 2. State on 2026-12-24, 17:00 UTC: the languages run over whole worlds (363 lects, 168 000 words, 7 800 laws on seed a), grammar works on toy lines, texts exist for accounts, households and merchants, sign drawing is
+finished. Being worked on: tests and tuning of languages and grammar; the other 21 genres and legends; scripts and spelling (`docs/spec/scripts.md`); the WebGL side of the object renderer; voice playback.
 
 ## Milestones
 
 | | Milestone | Done when | State |
 |---|---|---|---|
 | 0 | Ground rules | Kernel, contracts, specs, CLI, purity test | done |
-| 1 | Foundations | The seven wave 1 modules pass their tests and somebody has read or looked at their output critically | in progress |
-| 2 | Living languages | Lexicon, grammar, contact, names evolve over a full history; any language at any year can be printed with etymologies; a clause can be said in it | |
+| 1 | Foundations | The seven wave 1 modules pass their tests and somebody has read or looked at their output critically | done except voice playback and the WebGL renderer |
+| 2 | Living languages | Lexicon, grammar, contact, names evolve over a full history; any language at any year can be printed with etymologies; a clause can be said in it | nearly done |
 | 3 | Observatory | A browser app that makes a world in a worker and lets you explore the truth: globe, time, peoples, languages, words | |
 | 4 | Writing | Scripts are born, borrowed and worn; spelling; documents of all genres from real events, in the original and in English | |
 | 5 | Ruin | Decay, strata, fragments; concession choice; questions with verified evidence | |
