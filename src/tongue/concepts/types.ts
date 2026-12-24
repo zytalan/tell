@@ -304,13 +304,3 @@ export interface GramPath {
   /** A language of our own world where it happened, or a gloss of the reasoning. */
   note: string;
 }
-
-export interface Topic {
-  id: string;
-  /** As written in the notebook: "the river". */
-  title: string;
-  /** What the visitor says to open the subject. */
-  prompt: string;
-  /** In the order an old villager would name them. */
-  concepts: string[];
-}

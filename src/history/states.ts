@@ -130,7 +130,8 @@ export class States {
     }
     t.realm = to?.id ?? -1;
     t.since = w.year;
-    note(t.rec.rule, { from: w.year, polity: t.realm });
+    // The books of a deserted town are closed: whoever claims the ruin later does not rule anyone there.
+    if (t.alive) note(t.rec.rule, { from: w.year, polity: t.realm });
     if (to) {
       to.towns.push(t.id);
       to.far.push(5);

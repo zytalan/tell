@@ -104,6 +104,10 @@ describe('the catalogue', () => {
     // Sounds so rare that twenty lineages need not meet them where these changes look for them.
     const rare = ['ˈkoɽa', 'ˈmoɽi', 'ˈçima', 'ˈreçto', 'ˈlaxsa', 'ˈofsi', 'ˈtasfe', 'ˈnisxo', 'ˈruka', 'ˈpema', 'ˈtiʝo', 'ˈmara'].map(parse);
     look({ forms: rare, stress: { t: 'initial' } }, Rng.of('rare'), waiting);
+    const rarer = ['ˈk͡pana', 'ˈɡ͡bosi', 'ˈm̥ali', 'ˈl̥ano', 'ˈpekʷe', 'ˈpenkʷe', 'ˈtakʷa', 'ˈmena'].map(parse);
+    look({ forms: rarer, stress: { t: 'initial' } }, Rng.of('rarer'), waiting);
+    const level = ['mana', 'tariko', 'senuma', 'kalipa', 'oritame', 'nasu', 'pelaku', 'umaneri'].map(parse);
+    look({ forms: level, stress: { t: 'none' } }, Rng.of('level'), waiting);
     expect([...waiting].map((s) => s.id)).toEqual([]);
   });
 
