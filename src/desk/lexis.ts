@@ -98,10 +98,12 @@ export function layOut(e: Evidence, entries: readonly Entry[], o: PuzzleOptions)
   const place = new Map(lists.map((s, i) => [s, i]));
   const known: PuzzleKnown[] = [];
   const back: Laid['known'] = [];
+  const meanings = new Map<string, number>();
   for (const w of e.words) {
     const source = place.get(w.source);
     if (source === undefined || w.form.length === 0 || w.form.length > 14) continue;
-    known.push({ source, form: w.form, share: commonness(w.means) });
+    if (!meanings.has(w.means)) meanings.set(w.means, meanings.size);
+    known.push({ source, form: w.form, share: commonness(w.means), means: meanings.get(w.means)! });
     back.push({ known: w.id });
   }
   // The names of the mounds come from the mouth of the speaker and share the fate of their words.

@@ -3,11 +3,14 @@
  * place in that century, or, for what was gone by then or not yet there, in the nearest century in which it was.
  */
 import type { CommId, ConceptId, DeityId, NameRef, PersonId, PolityId, SettlementId } from '../../history/types.ts';
-import { glossOf } from '../../tongue/index.ts';
-import { ipa, nameCase } from '../../tongue/phon/index.ts';
+import { readingsIn } from '../../script/draft.ts';
+import type { ScriptId, SignId } from '../../script/types.ts';
+import { glossOf, type LectId, type LexemeId } from '../../tongue/index.ts';
+import { ipa, nameCase, scholar } from '../../tongue/phon/index.ts';
 import { indexOf } from '../../tongue/tables.ts';
 import type { NameForm } from '../../tongue/types.ts';
 import type { World } from '../../world.ts';
+import { grouped } from './prose.ts';
 import type { Ref } from './rich.ts';
 
 const CENTURY = 100;
@@ -20,6 +23,11 @@ export function gloss(concept: ConceptId): string {
 
 /** "long well"; undefined for names nobody could take apart when they were made. */
 export const meaningOf = (n: NameForm): string | undefined => (n.meaning && n.meaning.concepts.length > 0 ? n.meaning.concepts.map(gloss).join(' ') : undefined);
+
+/** A word is asked about as part of a language: the same one leads another life in the sister tongue. Both numbers go into one. */
+const LECTS = 4096;
+export const wordId = (lexeme: LexemeId, lect: LectId): number => lexeme * LECTS + lect;
+export const wordOf = (id: number): { lexeme: LexemeId; lect: LectId } => ({ lexeme: Math.floor(id / LECTS), lect: id % LECTS });
 
 /** The numbers of rulers, by history: the states already counted, and who got which. */
 const counted = new WeakMap<object, { states: Set<PolityId>; of: Map<PersonId, string> }>();
@@ -42,6 +50,11 @@ export class Teller {
   constructor(world: World, year: number) {
     this.world = world;
     this.year = year;
+  }
+
+  /** The same teller, telling of another year. */
+  in(year: number): Teller {
+    return year === this.year ? this : new Teller(this.world, year);
   }
 
   /** The beginning of the century asked about, moved into the lifetime of a thing. */
@@ -130,6 +143,58 @@ export class Teller {
   landmark(id: number, comm: CommId): Ref {
     const c = this.world.history.communities[comm]!;
     return this.ref('landmark', id, this.form({ t: 'landmark', id }, comm, this.within(c.born, c.died)));
+  }
+
+  /** A year moved into the time in which a language had speakers. */
+  spoken(lect: LectId, year = this.year): number {
+    const { born, died } = this.world.tongues.lects[lect]!;
+    return Math.max(born, Math.min(year, died < 0 ? this.world.tongues.presentYear : died));
+  }
+
+  /** A language is called after the people that speaks it. The one a people took up after giving up its own is its later one. */
+  language(lect: LectId): Ref {
+    const { lects } = this.world.tongues;
+    const { comm } = lects[lect]!;
+    const { endYear } = this.world.history.options;
+    const r = this.ref('language', lect, this.form({ t: 'people', id: comm }, comm, Math.min(endYear - 1, this.spoken(lect))));
+    const before = lects.reduce((n, l) => n + (l.comm === comm && l.id < lect ? 1 : 0), 0);
+    return before === 0 ? r : { ...r, text: `${before === 1 ? 'Later' : 'Latest'} ${r.text}` };
+  }
+
+  /** A word as it was said in a language in a year, with what it meant there. `aloud`: it stands by itself and can be listened to. */
+  word(lexeme: LexemeId, lect: LectId, year = this.spoken(lect), aloud = false, concept?: number): Ref {
+    const { lexicon, archive } = this.world.tongues;
+    const { words } = archive;
+    const form = this.world.tongues.evolve(words.form[lexeme]!, lect, words.year[lexeme]!, year);
+    return { to: 'word', id: wordId(lexeme, lect), text: scholar(form), means: glossOf(concept ?? lexicon.meaning(lexeme, lect, year)), ...(aloud ? { say: form } : {}) };
+  }
+
+  /** A way of writing is called after the town in which it was first used. */
+  script(id: ScriptId): Ref {
+    return { to: 'script', id, text: `the writing of ${this.town(this.world.history.traditions[id]!.at).text}` };
+  }
+
+  /** A sign is called by what it is read as: *ku*, WATER, 100. */
+  sign(id: SignId, year = this.year): Ref {
+    const { scripts } = this.world;
+    const x = scripts.sign(id);
+    const last = (x.died < 0 ? scripts.scripts[x.script]!.died : x.died) - 1;
+    const now = readingsIn(x, Math.max(x.born, Math.min(year, last))).slice().sort((a, b) => b.weight - a.weight);
+    const word = now.find((r) => r.reading.t === 'word')?.reading;
+    const means = word?.t === 'word' ? gloss(word.concept) : undefined;
+    const best = (now.find((r) => r.reading.t === 'sound' && r.reading.form !== '') ?? now[0])?.reading;
+    switch (best?.t) {
+      case 'sound':
+        return { to: 'sign', id, text: best.form === '' ? 'no vowel' : scholar(best.form), ...(means ? { means } : {}) };
+      case 'word':
+        return { to: 'sign', id, text: gloss(best.concept), caps: true };
+      case 'class':
+        return { to: 'sign', id, text: gloss(best.field), caps: true };
+      case 'num':
+        return { to: 'sign', id, text: grouped(best.n) };
+      default:
+        return { to: 'sign', id, text: 'the mark between words' };
+    }
   }
 
   /** Something that happened, in words of the caller's choice. */

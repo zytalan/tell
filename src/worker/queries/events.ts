@@ -21,7 +21,9 @@ export const LEFT: Record<string, string> = {
   war: 'after a war', famine: 'in a famine', plague: 'after a sickness', silt: 'when the harbour had silted up', flood: 'after a flood', quake: 'after an earthquake', eruption: 'after the mountain had burst', decline: 'after a long decline',
 };
 
-export const goodName = (g: Good): string => gloss(g);
+/** Goods as merchants speak of them: most by the load, some by the head. */
+const HEADS: Partial<Record<Good, string>> = { slave: 'slaves', horse: 'horses', pot: 'pots' };
+export const goodName = (g: Good): string => HEADS[g] ?? gloss(g);
 
 function terms(t: Teller, list: readonly TreatyTerm[]): Rich[] {
   return list.map((x) => {
@@ -208,10 +210,10 @@ function tell(t: Teller, e: HEvent): Rich {
       const x = h.traditions[e.tradition]!;
       const what = { accounts: 'to keep accounts', display: 'to be seen on stone', ritual: 'for the service of the gods', letters: 'to send word' }[x.purpose];
       const who = x.inventor !== undefined && x.inventor >= 0 ? rich`${t.person(x.inventor)} of ${t.town(e.settlement)}` : rich`the people of ${t.town(e.settlement)}`;
-      if (x.parent < 0) return rich`${who} began to write, ${what}`;
-      const model = t.town(h.traditions[x.parent]!.at);
-      if (x.how === 'stimulated') return rich`${who} had seen the letters of ${model} and made up signs of their own, ${what}`;
-      return x.how === 'reformed' ? rich`${who} made the letters of ${model} anew, ${what}` : rich`${who} took over the letters of ${model}, ${what}`;
+      if (x.parent < 0) return rich`${who} began to write, ${what}: ${t.script(x.id)}`;
+      const model = t.script(x.parent);
+      if (x.how === 'stimulated') return rich`${who} had seen ${model} and made up other signs, ${what}`;
+      return x.how === 'reformed' ? rich`${who} made ${model} anew, ${what}` : rich`${who} took over ${model}, ${what}`;
     }
     case 'cult': {
       const here = w.chronicle.peopleOf(e.settlement, e.year);

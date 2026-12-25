@@ -1,0 +1,74 @@
+/** The evenings. The player says what to ask for; what is read aloud and what is taught comes out of the notebook as it stands. */
+import { read, textsOf } from '../desk/index.ts';
+import type { Asked, Aloud, Scene, TaughtSign } from '../speaker/types.ts';
+import { TOPICS } from '../tongue/concepts/index.ts';
+import type { Desk } from './autumn.ts';
+import { notebookOf } from './autumn.ts';
+import type { State } from './state.ts';
+import type { Table } from './table.ts';
+import type { AskedFor } from './types.ts';
+
+/** Signs that an old person can take in on one evening. */
+const LESSON = 15;
+
+/** A text as it sounds with the values of the notebook, line by line. */
+export function aloud(s: State, d: Desk, piece: number, block: number): Aloud[][] | undefined {
+  const script = d.signs.scripts.find((x) => x.blocks.some((b) => b.piece === piece && b.block === block));
+  if (!script) return undefined;
+  const at = d.signs.scripts.indexOf(script);
+  const text = textsOf(d.evidence, d.signs, at).find((x) => x.piece === piece && x.block === block);
+  if (!text) return undefined;
+  return read(text, notebookOf(s, d.joins), d.evidence).map((l) => l.words.filter((w) => w.number === undefined).map((w) => ({ form: w.sound, gaps: !w.complete })));
+}
+
+export function askFor(t: Table, s: State, desk: () => Desk, a: AskedFor): Asked | string {
+  switch (a.t) {
+    case 'words':
+      return TOPICS.some((x) => x.id === a.topic) ? { t: 'words', topic: a.topic } : 'One cannot ask about that.';
+    case 'sentence':
+      return { t: 'sentence', sentence: a.sentence, changes: a.changes };
+    case 'names':
+      return { t: 'names', of: a.of };
+    case 'reading': {
+      const lines = aloud(s, desk(), a.piece, a.block);
+      if (!lines) return 'That text is not on the desk.';
+      return { t: 'reading', lines };
+    }
+    case 'story':
+      return { t: 'story', part: s.evenings.filter((e) => e.asked.t === 'story').length };
+    case 'write': {
+      const signs = lesson(s, desk(), a.script);
+      return signs.length < 5 ? 'There are not enough signs with a sound yet to teach anybody.' : { t: 'write', signs };
+    }
+    case 'sit':
+      return { t: 'sit' };
+  }
+}
+
+/** The signs that are used most among those with a sound, first those that were not taught yet. */
+function lesson(s: State, d: Desk, script: number): TaughtSign[] {
+  const taught = new Set(s.evenings.flatMap((e) => (e.evening.asked.t === 'write' ? e.evening.asked.signs.map((x) => x.name) : [])));
+  return [...s.values]
+    .flatMap(([type, { value }]) => {
+      const x = d.signs.types[type];
+      return value.t === 'sound' && value.form !== '' && x && x.script === script && x.members.length > 0 ? [{ x, form: value.form }] : [];
+    })
+    .sort((a, b) => Number(taught.has(a.x.name)) - Number(taught.has(b.x.name)) || b.x.members.length - a.x.members.length || a.x.id - b.x.id)
+    .slice(0, LESSON)
+    .map(({ x, form }) => ({ name: x.name, glyph: d.evidence.specimens[x.best]!.glyph, sound: form }));
+}
+
+/** What was said goes onto cards, each word once: the first time they said it. */
+export function writeDown(t: Table, s: State, scene: Scene, topic?: string): void {
+  let source = s.sources.findIndex((x) => x.kind === 'speaker');
+  if (source < 0) {
+    source = s.sources.length;
+    s.sources.push({ kind: 'speaker', title: 'The speaker', about: t.speaker.who.about, notebook: -1 });
+  }
+  const have = new Set(s.words.filter((w) => w.source === source).map((w) => `${w.means}/${w.form}`));
+  for (const { concept, form, note } of scene.told.words) {
+    if (form === '' || have.has(`${concept}/${form}`)) continue;
+    have.add(`${concept}/${form}`);
+    s.words.push({ source, form, means: concept, ...(topic ? { topic } : {}), ...(note ? { note } : {}) });
+  }
+}

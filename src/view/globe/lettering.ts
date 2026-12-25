@@ -42,6 +42,8 @@ export interface Sheetful {
   hovered?: { kind: string; id: number };
   /** Where something happened that has no mark of its own. */
   spots: readonly (readonly [number, number, number])[];
+  /** Ways on which something went from one place to another, as points along them. */
+  journeys: readonly Float32Array[];
   /** The part of the page that nothing else covers: no name runs out of it. */
   frame: Patch;
   /** Patches of the page inside it that are covered. */
@@ -72,7 +74,7 @@ interface Box extends Patch {
   hit?: Hit;
 }
 
-const FACE = '"National Park", "Gentium Plus", sans-serif';
+const FACE = '"National Park", "Sounds", sans-serif';
 const css = (c: Rgb, a = 1): string => `rgb(${c[0]} ${c[1]} ${c[2]} / ${a})`;
 
 /** How far a name may move from the middle of its country to find room, nearest first. */
@@ -193,6 +195,34 @@ export class Lettering {
       const around = r + (t.seat ? 2.5 : 0.8);
       boxes.push({ x0: x - around, y0: y - around, x1: x + around, y1: y + around });
       this.marks.push({ x, y, r: around, hit: { kind: 'town', id: t.id } });
+    }
+
+    // -- Journeys: a thin line in colour with a point at its end --------------------------------------------------------
+    for (const path of s.journeys) {
+      const line: [number, number][] = [];
+      let whole = true;
+      for (let k = 0; k < path.length; k += 3) {
+        const [x, y, z] = project(path, k);
+        if (z > 0.02) line.push([x, y]);
+        else if (k >= path.length - 3) whole = false;
+      }
+      if (line.length < 2) continue;
+      for (const [width, colour] of [[4, css(tones.land, 0.8)], [1.3, css(tones.accent)]] as const) {
+        c.beginPath();
+        line.forEach(([x, y], k) => (k > 0 ? c.lineTo(x, y) : c.moveTo(x, y)));
+        c.lineWidth = width;
+        c.strokeStyle = colour;
+        c.stroke();
+      }
+      if (!whole) continue;
+      const [x, y] = line[line.length - 1]!;
+      const [u, v] = line[Math.max(0, line.length - 4)]!;
+      const a = Math.atan2(y - v, x - u);
+      c.beginPath();
+      c.moveTo(x, y);
+      for (const d of [2.75, -2.75]) c.lineTo(x + Math.cos(a + d) * 8, y + Math.sin(a + d) * 8);
+      c.fillStyle = css(tones.accent);
+      c.fill();
     }
 
     // A ring with four strokes, as surveyors mark a point; smaller ones when there are many.

@@ -1,4 +1,5 @@
 import { EPOCH_YEARS, type HEvent, type SettlementId, type Work } from '../../../history/types.ts';
+import type { World } from '../../../world.ts';
 import { annals, goodName, LEFT } from '../events.ts';
 import { about, an, count, heads, inWords, times, upper, WORKS } from '../prose.ts';
 import { glue, listed, rich, type Part, type Rich, type SheetModel } from '../rich.ts';
@@ -44,6 +45,8 @@ export function townSheet(t: Teller, id: SettlementId): SheetModel {
   const rule = spans(s.rule);
   if (rule.some((r) => r.polity >= 0)) parts.push({ t: 'spans', head: 'Who ruled it', from: s.founded, to: last, rows: rule.map((r) => ({ from: r.from, to: r.to, ...(r.polity >= 0 ? { ref: t.state(r.polity) } : {}), text: r.polity < 0 ? 'nobody' : '' })) });
 
+  if (wrote(w, id, last)) parts.push({ t: 'later', head: 'What was written here', ask: { query: 'papers', args: { town: id, year: Math.max(s.founded, Math.min(t.year, last - 1)) } } });
+
   const story = named(t, id);
   if (story.length > 0) parts.push({ t: 'prose', head: 'Its name', text: story });
 
@@ -62,6 +65,12 @@ export function townSheet(t: Teller, id: SettlementId): SheetModel {
   parts.push(annals(t, 'What happened there', events, 9));
   const place = placeOf(w, [s.cell], 1100);
   return { kind: 'town', id, title: t.town(id).text, said: t.ipa(form), ...(meaningOf(form) ? { means: meaningOf(form)! } : {}), opening, parts, ...(place ? { place } : {}), life: [s.founded, last] };
+}
+
+/** Whether anybody ever kept clerks there. */
+function wrote(w: World, id: SettlementId, last: number): boolean {
+  const { rule } = w.chronicle.town(id);
+  return rule.some((r, i) => r.polity >= 0 && w.history.polities[r.polity]!.writing.some((x) => x.from < (rule[i + 1]?.from ?? last) && Math.max(x.to < 0 ? last : x.to, x.from + 1) > r.from));
 }
 
 const why = (events: readonly HEvent[]): string => {

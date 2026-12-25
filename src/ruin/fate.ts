@@ -5,9 +5,9 @@
  *
  * Nothing here looks at the text except to see whose name was struck out.
  */
-import { clamp, clamp01, type Rng } from '../kernel/index.ts';
+import { clamp, clamp01, dexp, type Rng } from '../kernel/index.ts';
 import type { Chronicle } from '../history/query.ts';
-import type { EventId, PersonId, SettlementId } from '../history/types.ts';
+import type { EventId, HEvent, PersonId, SettlementId } from '../history/types.ts';
 import type { DocId, DocPlan, Support, Writers } from '../text/types.ts';
 import type { Mound } from './mound.ts';
 import { bodyOutline, breakUp, partsOf, written, type Outline } from './pieces.ts';
@@ -32,6 +32,9 @@ interface Here {
   day: number;
 }
 
+/** Share of the small things just under the topsoil that something has brought up into it since. */
+const CHURN = 0.22;
+
 export class Papers {
   private readonly towns = new Map<SettlementId, Map<DocId, End>>();
   private readonly taken = new Map<SettlementId, End[]>();
@@ -40,6 +43,8 @@ export class Papers {
     private readonly ch: Chronicle,
     private readonly writers: Writers,
     private readonly mound: (id: SettlementId) => Mound,
+    /** The day of the year on which something happened, as the texts have it. */
+    private readonly dayOf: (e: HEvent) => number,
     private readonly rng: Rng,
   ) {}
 
@@ -92,7 +97,7 @@ export class Papers {
     return m.site.strata.some((x) => {
       if (x.from !== p.year || (x.kind !== 'destruction' && x.kind !== 'flood' && x.kind !== 'ashfall')) return false;
       const e = x.event === undefined ? undefined : this.ch.event(x.event);
-      return !e || e.day < 0 || e.day >= p.day;
+      return !e || this.dayOf(e) >= p.day;
     });
   }
 
@@ -110,7 +115,7 @@ export class Papers {
       if (x.kind !== 'destruction' && x.kind !== 'flood' && x.kind !== 'ashfall') continue;
       if (x.from >= site.left && x.kind === 'flood') continue;
       const e = x.event === undefined ? undefined : ch.event(x.event);
-      if (x.from < at.year || (x.from === at.year && (booty !== undefined || (e && e.day >= 0 && e.day < at.day)))) continue;
+      if (x.from < at.year || (x.from === at.year && (booty !== undefined || (e && this.dayOf(e) < at.day)))) continue;
       if (x.from > until || x.from > site.left) break;
       const c = r.fork('blow', x.from, x.cause);
       const k = s * n + square;
@@ -302,14 +307,17 @@ export class Papers {
       const f = r.fork('piece', part);
       const stays = how === 'reused' ? 0.4 : how === 'dump' || how === 'fallen' ? 0.4 : at.hard ? 0.62 : 0.74;
       if (parts > 1 && !f.chance(stays * (p.support === 'papyrus' || p.support === 'leaf' ? 0.7 : 1))) return;
-      const wear = clamp(0.06 + 0.42 * weather + 0.3 * shallow + soft + (how === 'fallen' ? 0.22 : how === 'dump' || how === 'pit' ? 0.09 : 0) + 0.12 * country.sour * (STONE.has(p.support) ? 1 : 0) + f.gauss(0, 0.05), 0.03, 0.92);
+      // Whatever digs, grows or ploughs brings small things up, the more the less deep they lie: raw clay does not outlive it.
+      const small = !STONE.has(p.support) || SMALL.has(p.support);
+      const up = small && !washed && s > 0 && site.thickness[q]! >= 0.05 && (hardy || SMALL.has(p.support)) && f.fork('up').chance(CHURN * dexp(-depth / 0.9));
+      const wear = clamp(0.06 + 0.42 * weather + 0.3 * (up ? 1 : shallow) + soft + (how === 'fallen' || up ? 0.22 : how === 'dump' || how === 'pit' ? 0.09 : 0) + 0.12 * country.sour * (STONE.has(p.support) ? 1 : 0) + f.gauss(0, 0.05), 0.03, 0.92);
       const far = parts > 1 ? 1.4 : 0;
       finds.push({
         id: p.id * 32 + part,
         doc: p.id,
         site: m.town.id,
-        stratum: s,
-        displaced: how,
+        stratum: up ? 0 : s,
+        displaced: up ? 'burrow' : how,
         square: q,
         x: clamp(x0 + f.gauss(0, far), 0.1, 19.9),
         y: clamp(y0 + f.gauss(0, far), 0.1, 19.9),
@@ -319,7 +327,7 @@ export class Papers {
         outline,
         burnt: at.burnt,
         wear,
-        scars: this.scars(m, p.support, outline, at.burnt, wear, depth, f.fork('scars')),
+        scars: this.scars(m, p.support, outline, at.burnt, wear, up ? 0.1 : depth, f.fork('scars')),
         erased,
       });
     });

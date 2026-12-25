@@ -26,12 +26,13 @@ export function Title() {
   const others = seeds.value.filter((s) => s !== seed);
   return (
     <main class="title">
-      <Plate spec={p?.spec} label="An inscribed object under a lamp. The arrow keys move the lamp.">
+      <Plate spec={p?.spec} fine={1700} light={[326, 24]} label="An inscribed object under a lamp. The arrow keys move the lamp.">
         {p && (
           <>
-            {p.what}
-            <br />
-            {p.where}
+            <p>
+              {p.what}. {p.where}.
+            </p>
+            <p>“{p.english.join(' ')}”</p>
           </>
         )}
       </Plate>

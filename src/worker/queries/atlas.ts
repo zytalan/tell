@@ -206,7 +206,7 @@ export const names = query('tongues', (w: World, { year }: { year: number }): Na
       return comm < 0 ? [] : [[l.id, t.landmark(l.id, comm).text] as [number, string]];
     }),
     families: [...founders].map((id) => [id, t.people(id).text]),
-    scripts: h.traditions.filter((x) => x.year <= when && (x.ended < 0 || when <= x.ended)).map((x) => [x.id, `letters of ${t.town(x.at).text}`]),
+    scripts: h.traditions.filter((x) => x.year <= when && (x.ended < 0 || when <= x.ended)).map((x) => [x.id, t.script(x.id).text.replace(/^the /, '')]),
     gods: [...chief].map(([god, comm]) => [god, t.god(god, comm).text]),
   };
 });

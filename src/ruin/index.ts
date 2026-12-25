@@ -3,11 +3,12 @@ import { Lru, Rng } from '../kernel/index.ts';
 import { Chronicle } from '../history/query.ts';
 import type { History, SettlementId } from '../history/types.ts';
 import type { Planet } from '../planet/types.ts';
+import { Lore } from '../text/lore.ts';
 import type { Corpus, DocId } from '../text/types.ts';
 import { Papers } from './fate.ts';
 import { soilOf, thingsOn } from './floors.ts';
 import { ObjectMaker } from './object.ts';
-import { makeMound, type Mound } from './mound.ts';
+import { makeMound, VIRGIN, type Mound } from './mound.ts';
 import type { Scripts } from '../script/types.ts';
 import type { ObjectSpec } from '../view/tablet/types.ts';
 import type { Fate, Find, FindId, Layer, Ruins, SeenSign, Site, SiteId, Square, Trench, Ware, WareId } from './types.ts';
@@ -40,7 +41,7 @@ export class Country {
     const layers: Layer[] = [];
     let depth = 0;
     site.strata.forEach((x, s) => {
-      const d = x.kind === 'natural' ? 0.4 : site.thickness[s * n + q]!;
+      const d = x.kind === 'natural' ? VIRGIN : site.thickness[s * n + q]!;
       if (d < 0.01) return;
       const quarter = site.plan.squares[s * n + q]!;
       const kind = quarter < 0 ? undefined : site.plan.quarters[quarter]!.kind;
@@ -70,7 +71,9 @@ export class Country {
     const n = site.plan.w * site.plan.h;
     const quarter = site.plan.quarters[site.plan.squares[s * n + q]!];
     const much = quarter === undefined ? 0.4 : ({ dump: 3, houses: 1, merchants: 1.2, palace: 1.3, temple: 0.7, cemetery: 0.3, street: 0.6, open: 0.3 } as Partial<Record<string, number>>)[quarter.kind] ?? 0.6;
-    const total = Math.min(420, 130 * site.thickness[s * n + q]! * much);
+    // Pots break by the year, however thin the earth is that a year leaves; what fell or was washed in is counted by its volume.
+    const lived = x.kind === 'occupation' ? 1.4 * (x.to - x.from) : 0;
+    const total = Math.min(420, (lived + (x.kind === 'destruction' ? 450 : 130) * site.thickness[s * n + q]!) * much);
     const share = new Map(x.wares.map((w) => [w.ware, w.share]));
     if (quarter?.kind === 'merchants' && quarter.people !== undefined && x.kind === 'occupation') {
       const year = Math.floor((x.from + x.to) / 2);
@@ -100,7 +103,9 @@ export class Tells implements Ruins {
     this.country = new Country(planet, history);
     this.corpus = corpus;
     this.objects = new ObjectMaker(corpus, scripts);
-    this.papers = new Papers(this.country.ch, corpus.writers, (id) => this.country.mound(id), Rng.of(planet.seed, 'ruin', 'papers'));
+    // The chronicle knows the year of a sack; on which day of it the texts believe it came is for the texts to say.
+    const lore = new Lore(planet, history);
+    this.papers = new Papers(this.country.ch, corpus.writers, (id) => this.country.mound(id), (e) => lore.dayOf(e), Rng.of(planet.seed, 'ruin', 'papers'));
   }
 
   site(id: SiteId): Site {

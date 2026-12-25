@@ -1,0 +1,255 @@
+/* Signs and scripts: drawn signs are ink on this paper, whatever they were cut into. */
+
+.caps {
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.025em;
+}
+
+.glyph {
+  overflow: visible;
+  fill: currentColor;
+}
+
+.glyph .line {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The plate with the same signs through the years. */
+.shapes .hair {
+  stroke: var(--rule);
+  stroke-width: 0.8;
+}
+
+.shapes .border {
+  stroke: var(--ink-2);
+  stroke-width: 0.8;
+}
+
+.shapes a {
+  text-decoration: none;
+}
+
+.shapes .glyph {
+  color: var(--ink);
+}
+
+.shapes a:hover .glyph,
+.shapes a:focus-visible .glyph {
+  color: var(--accent);
+}
+
+.shapes .touch {
+  fill: transparent;
+}
+
+.shapes text.name {
+  font: 400 14px var(--read);
+  fill: var(--ink);
+}
+
+.shapes text.thing {
+  font: 400 15px var(--read);
+  fill: var(--ink);
+}
+
+.shapes text.word {
+  font: italic 400 20px var(--sound);
+  fill: var(--ink);
+}
+
+.shapes text.caps {
+  font: 400 15px var(--read);
+  font-variant-caps: all-small-caps;
+  fill: var(--ink);
+}
+
+.shapes a:hover text.word,
+.shapes a:hover text.caps,
+.shapes a:hover text.name {
+  fill: var(--accent);
+}
+
+/* All signs, as in the list at the end of a grammar. */
+.signs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  gap: 14px 2px;
+  margin: 12px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.signs.noted {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+
+.signs .cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 18px;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.signs .stand {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  margin-bottom: 3px;
+}
+
+.signs .caps {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 15px;
+}
+
+.signs a.cell:hover,
+.signs a.cell:hover .caps {
+  color: var(--accent);
+}
+
+.samples {
+  margin: 4px 0 14px;
+}
+
+.samples th {
+  min-width: 46px;
+  padding: 7px 16px 7px 0;
+  text-align: right;
+  vertical-align: middle;
+  font: 400 12px var(--letter);
+  font-variant-numeric: lining-nums;
+}
+
+.samples td {
+  padding: 7px 0;
+}
+
+.samples tr + tr > * {
+  border-top: 1px solid var(--rule);
+}
+
+.samples .glyph {
+  margin: 3px 8px 3px 0;
+  vertical-align: middle;
+}
+
+/* One sign and what became of it. */
+.strokes .ends {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 0 26px;
+}
+
+.strokes .ends figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  flex: 0 0 40%;
+}
+
+.strokes .ends figure:only-child {
+  flex: 1;
+}
+
+.strokes figcaption,
+.strokes .left {
+  font: 400 12px/18px var(--letter);
+  font-variant-numeric: lining-nums;
+  color: var(--ink-2);
+}
+
+.strokes .way {
+  flex: 1;
+  height: 1px;
+  margin-bottom: 32px;
+  background: var(--hair);
+  position: relative;
+}
+
+.strokes .way::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--hair);
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+
+.strokes ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.strokes li {
+  display: grid;
+  grid-template-columns: 40px 96px 1fr;
+  align-items: center;
+  min-height: 92px;
+}
+
+.strokes li.border {
+  border-top: 1px solid var(--rule);
+}
+
+.strokes li .stand {
+  display: flex;
+  justify-content: center;
+  align-self: stretch;
+  align-items: center;
+  position: relative;
+}
+
+/* A thread from drawing to drawing: it is the same sign. */
+.strokes li + li:not(.border) .stand::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  height: 14px;
+  left: 50%;
+  border-left: 1px solid var(--hair);
+}
+
+.strokes .told {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 0 12px 14px;
+}
+
+.strokes .told small {
+  display: block;
+}
+
+.strokes .told small:first-child {
+  margin-bottom: 1px;
+}
+
+.strokes .told .tool {
+  color: var(--ink-3);
+}
+
+.strokes.wide li {
+  grid-template-columns: 56px 150px minmax(0, 46ch);
+  min-height: 132px;
+}
+
+/* What is said about a drawing keeps clear of the lettering at its foot. */
+.sheet div:has(> .drawing) + p,
+.sheet .more + p {
+  margin-top: 12px;
+}

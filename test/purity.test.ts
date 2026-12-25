@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /** Folders whose code decides what world a seed makes. */
-const PURE = ['kernel', 'planet', 'history', 'tongue', 'script', 'text', 'ruin', 'dig', 'desk', 'speaker'];
+const PURE = ['kernel', 'planet', 'history', 'tongue', 'script', 'text', 'ruin', 'dig', 'desk', 'speaker', 'game'];
 
 const FORBIDDEN: [RegExp, string][] = [
   [/\bMath\.(random|sin|cos|tan|asin|acos|atan|atan2|exp|expm1|log|log2|log10|log1p|pow|cbrt|hypot|sinh|cosh|tanh|asinh|acosh|atanh)\b/, 'engine-dependent Math function'],

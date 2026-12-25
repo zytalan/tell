@@ -1,0 +1,136 @@
+/** The one who still speaks it: portrait, single evenings, whole games. */
+import { Rng } from '../../src/kernel/index.ts';
+import { makeSpeaker, type Aloud, type Asked, type Evening, type Leavings, type Line, type Person, type Scene, type TaughtSign, type When } from '../../src/speaker/index.ts';
+import { bare, scholar } from '../../src/tongue/phon/index.ts';
+import { World } from '../../src/world.ts';
+import { num, str, type Command } from '../args.ts';
+import { loadScripts } from '../scripts.ts';
+
+const WIDTH = 118;
+
+function wrap(text: string, first: string, rest: string): string {
+  const out: string[] = [];
+  let line = first;
+  for (const w of text.split(' ')) {
+    if (line.length + w.length + 1 > WIDTH && line.trim() !== '') {
+      out.push(line);
+      line = rest;
+    }
+    line += (line === first || line === rest ? '' : ' ') + w;
+  }
+  out.push(line);
+  return out.join('\n');
+}
+
+export function show(l: Line): string {
+  const text = l.text.replace(/\{(\d+)\}/g, (_, i: string) => l.said![Number(i)]!.map((f) => scholar(f)).join(' '));
+  return l.who === 'room' ? wrap(text, '      ', '      ') : l.who === 'you' ? wrap(text, '    > ', '      ') : wrap(text, '  ', '    ');
+}
+
+const page = (s: Scene, truth: boolean): string => s.lines.map((l, i) => [show(l), ...(truth ? (s.truth ?? []).filter((t) => t.line === i).map((t) => `        [${t.text}]`) : [])].join('\n')).join('\n');
+
+export default {
+  name: 'speaker',
+  summary: 'the last speaker: --seed a [--person 1]; --game 1: every evening; --evening words:house | sit | story:0 | sentence:4:not | names:mounds | reading:5900 | write:0 [--year 2]; --persons 10',
+  run(args) {
+    const seed = str(args, 'seed', 'a');
+    const world = World.of(loadScripts(seed));
+    const key = str(args, 'person', '1');
+    if ('persons' in args) {
+      for (let i = 1; i <= num(args, 'persons', 10); i++) console.log(wrap(makeSpeaker(world, String(i)).who.about, '', '') + '\n');
+      return;
+    }
+    const p: Person = makeSpeaker(world, 'game' in args ? str(args, 'game', '1') : key);
+    console.log(`${p.who.called}  ${scholar(p.who.name)}, of ${scholar(p.who.home)}\n${wrap(p.who.about, '', '')}\n`);
+    const truth = 'truth' in args;
+    if ('evening' in args) {
+      console.log(page(p.evening([], parse(world, p, str(args, 'evening', 'sit')), { year: num(args, 'year', 1), evening: 0 }), truth));
+      return;
+    }
+    if ('game' in args) {
+      const past: Evening[] = [];
+      for (let year = 1; year <= 7; year++)
+        for (let evening = 0; evening < 6; evening++) {
+          const when: When = { year, evening };
+          if (!p.alive(when)) {
+            console.log(`\n--- winter ${year}, evening ${evening + 1}\n`);
+            console.log(page(p.passing(past), truth));
+            console.log(`\n${contents(p.leavings(past))}`);
+            return;
+          }
+          const asked = parse(world, p, PLAN[(year - 1) * 6 + evening]!);
+          console.log(`\n--- winter ${year}, evening ${evening + 1}: ${PLAN[(year - 1) * 6 + evening]}\n`);
+          console.log(page(p.evening(past, asked, when), truth));
+          past.push({ when, asked });
+        }
+    }
+  },
+} satisfies Command;
+
+function contents(box: Leavings): string {
+  const out = ['In the box:', ...box.things.map((t) => wrap(t, '- ', '  '))];
+  out.push('', wrap(`${box.words.length} words in their hand: ${box.words.map((w) => `${scholar(w.form)} ${w.concept}`).join(', ')}`, '', '  '));
+  if (box.letter) {
+    out.push('', 'And a sheet:');
+    box.letter.lines.forEach((l, i) => {
+      out.push('', wrap(l.map((s) => `${s.sign ?? '(own)'}${s.gap ? ' |' : ''}`).join(' '), '  ', '  '));
+      out.push(`  ${box.letter!.words[i]!.map((w) => scholar(w.form)).join(' ')}`, `  ${box.letter!.en[i]}`);
+    });
+  }
+  return out.join('\n');
+}
+
+/** What a sensible visitor asks for. */
+const PLAN = `words:house names:mounds words:kitchen sit story:0 words:kin
+  words:river story:1 sentence:4 words:flock sit reading:5700
+  story:2 words:beasts sit write:0 words:gods words:death
+  story:3 reading:5900 names:gods sit story:0 sentence:32
+  story:4 words:counting write:1 words:market sit words:year
+  story:5 words:field words:war sit names:people names:months
+  story:6 reading:6000 sit words:craft sentence:36:not words:heart`.trim().split(/\s+/);
+
+function parse(world: World, p: Person, s: string): Asked {
+  const [t, a, ...more] = s.split(':');
+  switch (t) {
+    case 'words':
+      return { t, topic: a ?? 'house' };
+    case 'names':
+      return { t, of: (a ?? 'mounds') as 'mounds' };
+    case 'story':
+      return { t, part: Number(a ?? 0) };
+    case 'sentence':
+      return { t, sentence: Number(a ?? 0), changes: more as [] };
+    case 'reading':
+      return { t, lines: aloud(world, p, Number(a ?? 5900)) };
+    case 'write':
+      return { t, signs: signs(world, Number(a ?? 0)) };
+    default:
+      return { t: 'sit' };
+  }
+}
+
+/** Something the forefathers of the last people wrote in a year, as somebody reads it who has found most of the values. */
+function aloud(world: World, p: Person, year: number): Aloud[][] {
+  const { tongues, history: h } = world;
+  const rng = Rng.of('cli', 'aloud', year);
+  if (p.story.sayings.length === 0) return [];
+  return p.story.stock.slice(0, 40).filter((_, i) => rng.fork('take', i).chance(0.14)).slice(0, 4).map((us, i) => {
+    const words = tongues.realise(us, tongues.lectOf(h.last, year), year);
+    return words.map((w, k): Aloud => {
+      const r = rng.fork(i, k);
+      const form = bare(w.form);
+      const cut = r.chance(0.18) ? 1 + r.int(Math.max(1, form.length - 1)) : 0;
+      return cut > 0 ? { form: form.slice(0, cut), gaps: true } : { form, gaps: false };
+    });
+  });
+}
+
+/** Fifteen signs of the script they wrote it in, with the sounds they had: the most common ones first. */
+function signs(world: World, lesson: number): TaughtSign[] {
+  const { scripts, history: h } = world;
+  const year = 5900;
+  const script = scripts.scripts.filter((s) => s.born <= year && s.died > year).sort((a, b) => Number(b.comm === h.last) - Number(a.comm === h.last) || a.id - b.id)[0] ?? scripts.scripts[0]!;
+  const values = [...scripts.sounds(script.id, script.lect, year, 'learnt')].filter((v) => v.form !== '' && v.form.length <= 2).sort((a, b) => b.weight - a.weight || a.sign - b.sign);
+  const once = values.filter((v, i) => values.findIndex((w) => w.sign === v.sign) === i);
+  return once.slice(lesson * 15, lesson * 15 + 15).map((v, i) => ({ name: `${String.fromCharCode(65 + (v.sign % 20))} ${lesson * 15 + i + 1}`, glyph: scripts.glyph(v.sign, year), sound: v.form }));
+}

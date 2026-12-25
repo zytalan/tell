@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { GlobeView, type Spot } from '../../view/globe/view.ts';
-import type { Place } from '../../worker/queries/rich.ts';
+import type { SheetModel } from '../../worker/queries/rich.ts';
 import { ask, knows, opening, openWorld, ready } from '../client.ts';
 import { address, amend, format, go, LAYERS, type Layer } from '../router.ts';
 import { accentOf } from '../accent.ts';
@@ -86,8 +86,11 @@ export function Observatory({ seed }: { seed: string }) {
     globe.current?.setNight(dark, accent.rgb);
   }, [dark, f]);
   useEffect(() => {
-    if (!open) globe.current?.setSpots([]);
-    globe.current?.setChosen(open && open.kind !== 'world' && open.kind !== 'event' && open.kind !== 'person' ? { kind: open.kind, id: open.id } : undefined);
+    if (!open) {
+      globe.current?.setSpots([]);
+      globe.current?.setJourneys([]);
+    }
+    globe.current?.setChosen(open && (open.kind === 'people' || open.kind === 'town' || open.kind === 'state' || open.kind === 'landmark') ? { kind: open.kind, id: open.id } : undefined);
   }, [open?.kind, open?.id, f]);
 
   // Names come from the worker, by the century.
@@ -144,8 +147,10 @@ export function Observatory({ seed }: { seed: string }) {
   }
 
   /** The globe turns to what a sheet is about, unless it is in sight already. */
-  function turn(place: Place | undefined): void {
+  function turn({ place, outline }: SheetModel): void {
     globe.current?.setSpots(place?.marks ?? []);
+    globe.current?.setJourneys(place?.ways ?? []);
+    if (outline !== undefined) globe.current?.setChosen({ kind: 'people', id: outline });
     if (place && !globe.current?.sees(place.at)) globe.current?.look(place.at);
   }
 

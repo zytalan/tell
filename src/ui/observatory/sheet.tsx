@@ -1,16 +1,25 @@
 /** One sheet of paper at a time about whatever was asked for: a person, a town, a war. The worker writes it, this lays it out. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Kind, Part, Place } from '../../worker/queries/rich.ts';
+import type { Kind, Part, SheetModel } from '../../worker/queries/rich.ts';
+import type { Args } from '../../worker/queries/index.ts';
 import { useAsk } from '../client.ts';
 import { Chain, eventHref, Kin, Spans, TimeCurve } from '../parts/drawings.tsx';
+import { Compare, Endings, Family, Glossary, Laws, Sentences, SoundChart } from '../parts/language.tsx';
+import { ObjectPlate, Papers, Says, WordByWord } from '../parts/document.tsx';
+import { Hear } from '../parts/hear.tsx';
+import { Path, Reflexes } from '../parts/path.tsx';
+import { Figures, Shapes, SignTable, Strokes } from '../parts/signs.tsx';
 import { subject, Words } from '../parts/thing.tsx';
 import { address, format, type SheetKind } from '../router.ts';
 import { heading, lit, year as shown } from './state.ts';
 
+/** Sheets with drawings that gain from a larger piece of paper. */
+const WIDE: ReadonlySet<SheetKind> = new Set(['word', 'script', 'sign', 'document']);
+
 /** Sheets that lie under the one on top, for the way back: what they were about, and their address. */
 let under: { key: string; title: string; hash: string }[] = [];
 
-export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; onplace: (p: Place | undefined) => void }) {
+export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; onplace: (m: SheetModel) => void }) {
   const a = address.value;
   // The year of the address, not of the ruler: while the ruler moves, a sheet does not change.
   const year = (a.page === 'observe' ? a.year : undefined) ?? shown.peek();
@@ -30,7 +39,7 @@ export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; 
     const now = { key, title: here.title, hash: location.hash };
     const before = under.findIndex((u) => u.key === key);
     under = [...(before >= 0 ? under.slice(0, before) : under), now].slice(-40);
-    onplace(here.place);
+    onplace(here);
     heading.value = here.title;
     lit.value = here.life && { life: here.life, years: here.parts.flatMap((p) => (p.t === 'annals' ? greatest(p).map((x) => x.year) : [])) };
   }, [here !== undefined, key]);
@@ -54,7 +63,7 @@ export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; 
   const below = here && under.at(-1)?.key !== key ? under.at(-1) : under.at(-2);
   const model = here ?? (late ? value : undefined);
   return (
-    <aside class={`sheet${full ? ' full' : ''}`} aria-label={model?.title ?? 'A sheet'}>
+    <aside class={`sheet${full ? ' full' : ''}${WIDE.has(kind) ? ' drawn' : ''}`} aria-label={model?.title ?? 'A sheet'}>
       <div class="slip">
         {below ? <a href={below.hash}>Back to {below.title.replace(/^(The|A|An) /, (x) => x.toLowerCase())}</a> : <span />}
         <span class="ends">
@@ -72,10 +81,20 @@ export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; 
         ) : value === null && !late ? (
           <p class="waiting">There is no such thing in this world.</p>
         ) : model ? (
-          <article class={here ? undefined : 'late'}>
-            <h1>{model.title}</h1>
+          <article class={`${model.kind}${here ? '' : ' late'}`}>
+            <h1 class={model.kind === 'word' ? 'word' : undefined}>
+              {model.cite ? (
+                <>
+                  {model.title.slice(0, -model.cite.length)}
+                  <i class="word">{model.cite}</i>
+                </>
+              ) : (
+                model.title
+              )}
+            </h1>
             {(model.said || model.means) && (
               <p class="said">
+                {model.say && <Hear say={[model.say]} what={model.title} />}
                 {model.said && <span class="ipa">{model.said}</span>}
                 {model.said && model.means && ', '}
                 {model.means && <>“{model.means}”</>}
@@ -88,13 +107,33 @@ export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; 
                 </p>
               ))}
             </div>
-            {model.parts.map((p, i) => (
-              <Section key={`${model.kind}${model.id} ${i}`} of={p} year={year} />
-            ))}
+            {model.parts.map((p, i) => {
+              const key = `${model.kind}${model.id} ${i}`;
+              return p.t === 'later' ? <Later key={key} of={p} year={year} /> : <Section key={key} of={p} year={year} />;
+            })}
           </article>
         ) : null}
       </div>
     </aside>
+  );
+}
+
+/** Parts that take longer to find out come when they are ready; until then only their heading stands there. */
+function Later({ of, year }: { of: Extract<Part, { t: 'later' }>; year: number }) {
+  // Every one of these questions has a list of parts for an answer.
+  const { value } = useAsk(of.ask.query as 'grammar', of.ask.args as Args<'grammar'>);
+  if (!value)
+    return (
+      <section class="coming">
+        <h2>{of.head}</h2>
+      </section>
+    );
+  return (
+    <>
+      {value.map((p, i) => (
+        <Section key={i} of={p} year={year} />
+      ))}
+    </>
   );
 }
 
@@ -131,6 +170,42 @@ function Inside({ of, year }: { of: Part; year: number }) {
       return <Kin of={of} />;
     case 'chain':
       return <Chain links={of.links} />;
+    case 'lines':
+      return <Family of={of} year={year} />;
+    case 'sounds':
+      return <SoundChart of={of} />;
+    case 'laws':
+      return <Laws of={of} />;
+    case 'compare':
+      return <Compare of={of} />;
+    case 'gloss':
+      return <Sentences of={of} />;
+    case 'endings':
+      return <Endings of={of} />;
+    case 'glossary':
+      return <Glossary of={of} />;
+    case 'path':
+      return <Path of={of} year={year} />;
+    case 'reflexes':
+      return <Reflexes of={of} />;
+    case 'shapes':
+      return <Shapes of={of} />;
+    case 'signs':
+      return <SignTable of={of} />;
+    case 'figures':
+      return <Figures of={of} />;
+    case 'strokes':
+      return <Strokes of={of} />;
+    case 'object':
+      return <ObjectPlate key={of.doc} of={of} />;
+    case 'says':
+      return <Says of={of} />;
+    case 'words':
+      return <WordByWord of={of} />;
+    case 'papers':
+      return <Papers of={of} />;
+    case 'later':
+      return null;
   }
 }
 
@@ -178,6 +253,11 @@ function List({ of }: { of: Extract<Part, { t: 'list' }> }) {
   const wide = of.rows.some((r) => r.left.length > 6);
   return (
     <>
+      {of.note && (
+        <p class="note">
+          <Words text={of.note} />
+        </p>
+      )}
       <ol class={`rows${wide ? ' wide' : ''}`}>
         {rows.map((r, i) => (
           <li key={i}>

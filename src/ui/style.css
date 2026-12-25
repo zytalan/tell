@@ -16,9 +16,9 @@
   --accent: #9a5b25;
   --lift: 0 0 1px rgb(28 34 32 / 0.35), -10px 0 34px -14px rgb(28 34 32 / 0.34);
 
-  --read: 'Gentium Book Plus', 'Gentium Plus', Georgia, serif;
-  --sound: 'Gentium Plus', 'Gentium Book Plus', serif;
-  --letter: 'National Park', 'Gentium Plus', sans-serif;
+  --read: 'Gentium Book Plus', 'Sounds', Georgia, serif;
+  --sound: 'Sounds', 'Gentium Book Plus', serif;
+  --letter: 'National Park', 'Sounds', sans-serif;
 
   --quick: 160ms;
   --calm: 240ms;
@@ -161,9 +161,13 @@ button:hover:not([disabled]) {
   height: 100dvh;
 }
 
+/* The picture, at its lower left the scale, and under both the caption: they cannot run into each other. */
 .plate {
   position: relative;
-  background: var(--plate);
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  /* The black of the picture itself (`grain` in src/view/tablet/shader.ts), so that no seam shows under it. */
+  background: #050505;
   color: var(--ivory);
 }
 
@@ -180,15 +184,15 @@ button:hover:not([disabled]) {
 }
 
 .plate figcaption {
-  position: absolute;
-  right: 28px;
-  bottom: 20px;
-  max-width: 24rem;
-  text-align: right;
+  max-width: 35rem;
+  padding: 6px 18px 22px;
   color: var(--ivory-2);
-  font-size: 14px;
-  line-height: 20px;
-  pointer-events: none;
+  font-size: 15px;
+  line-height: 21px;
+}
+
+.plate figcaption p:first-child {
+  color: var(--ivory);
 }
 
 .title .page {
@@ -479,6 +483,7 @@ button:hover:not([disabled]) {
 
 .sheet .slip {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 20px;
   padding: 26px 44px 0 48px;
@@ -490,6 +495,12 @@ button:hover:not([disabled]) {
 .sheet .slip a,
 .sheet .slip button {
   text-decoration: none;
+}
+
+.sheet .slip > a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sheet .slip a:hover,
@@ -504,6 +515,8 @@ button:hover:not([disabled]) {
   padding: 14px 44px 64px 48px;
   scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;
+  /* What is scrolled away goes under the head of the sheet, it is not cut. */
+  mask-image: linear-gradient(transparent, #000 14px);
 }
 
 .sheet h1 {
@@ -742,6 +755,8 @@ button:hover:not([disabled]) {
 
 .sheet .ends {
   display: flex;
+  flex: none;
+  align-items: baseline;
   gap: 20px;
 }
 
@@ -807,8 +822,8 @@ button:hover:not([disabled]) {
   }
   .title .plate {
     position: relative;
-    height: 52vh;
-    height: 52svh;
+    height: 60vh;
+    height: 60svh;
   }
   .title .page {
     padding: 30px 22px 44px;
@@ -819,10 +834,8 @@ button:hover:not([disabled]) {
     line-height: 58px;
   }
   .plate figcaption {
-    right: 18px;
-    bottom: 12px;
-    max-width: 62%;
-    font-size: 13px;
+    padding: 2px 18px 14px;
+    font-size: 13.5px;
     line-height: 18px;
   }
   .observatory {

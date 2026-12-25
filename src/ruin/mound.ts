@@ -19,6 +19,8 @@ const DEBRIS: Record<Fabric, number> = { brick: 0.95, daub: 0.4, stone: 0.6, tim
 const LEVEL: Record<Fabric, number> = { brick: 105, daub: 120, stone: 140, timber: 150 };
 /** The steepest step from one square to the next that stands for two thousand years, in metres on 20. */
 const STEEP: Record<Fabric, number> = { brick: 7.5, daub: 7, stone: 9, timber: 5 };
+/** How far one digs into the untouched ground before one believes it, in metres. It lies under every square. */
+export const VIRGIN = 0.4;
 /** How gladly a house burns when nobody helps. */
 const TINDER: Record<Fabric, number> = { brick: 0.35, daub: 0.9, stone: 0.3, timber: 1 };
 
@@ -442,6 +444,7 @@ export function makeMound(ch: Chronicle, potters: Potters, id: number, rng: Rng)
                   ? 'mound'
                   : 'ruins';
     const list: Stratum[] = strata.map((s, k) => {
+      if (s.kind === 'natural') return { ...s, index: k, thickness: VIRGIN, squares: n, ash: 0 };
       let sum = 0;
       let count = 0;
       let burnt = 0;

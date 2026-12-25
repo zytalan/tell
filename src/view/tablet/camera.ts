@@ -157,13 +157,3 @@ export function placeUnder(px: number, py: number, width: number, height: number
   const r = Math.sqrt(x * x + y * y);
   return r > 1 ? [x / r, y / r] : [x, y];
 }
-
-/** Where a line from the middle of the picture towards the lamp meets the frame, `inset` pixels inside it. */
-export function rimSpot(azimuth: number, width: number, height: number, inset: number): [number, number] {
-  const x = Math.sin(azimuth * DEG);
-  const y = -Math.cos(azimuth * DEG);
-  const w = Math.max(1, width / 2 - inset);
-  const h = Math.max(1, height / 2 - inset);
-  const t = Math.min(w / Math.max(1e-6, Math.abs(x)), h / Math.max(1e-6, Math.abs(y)));
-  return [width / 2 + x * t, height / 2 + y * t];
-}

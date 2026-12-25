@@ -1,0 +1,31 @@
+# The last speaker: how it works
+
+Working notes of the authors of `src/speaker`. Keep current. The order is in `docs/spec/speaker.md`, the contract in `src/speaker/types.ts`.
+
+`makeSpeaker(world, seed, around?)` in `index.ts` makes a person. `around` is what only the table of the expedition knows: `sites` (the
+mounds of the concession) and `visits` (years of the notebooks); without it the twelve nearest towns are taken.
+
+| File | What it does |
+| --- | --- |
+| `numbers.ts` | how many spoke the language in which year: head counts of the history up to its end, then a curve down to one |
+| `land.ts` | what is around the house: climate, river, sea, mounds, beasts and crops (only what the people has a word for) |
+| `life.ts` | the person: family, village, trade, temper, health, end. Everybody who spoke the language when they were born has a death here, one for each step of the curve |
+| `own.ts` | the language as they have it: forms, sentences, and per word what one can notice (`Facts`: loan, older word, parts, former meaning, minimal pair), folk etymologies with the truth beside them |
+| `story.ts` | `lastStory` in the language and in translation |
+| `sentence.ts` | the example sentences about people they know, and what a change does to them |
+| `talk.ts` | the machinery: `X` (everything a line may depend on), `Shelf`, `Telling` (a scene in the making), `Memory` (what has been said) |
+| `scenes.ts`, `telling.ts`, `reading.ts`, `writing.ts`, `after.ts` | the evenings, and what comes after |
+| `lines/` | everything written by hand |
+
+**Lines.** A line is a string; `~ ` in front makes it `room`, `> ` makes it `you`, otherwise the speaker says it. `x.w('goat')` puts the word in. A shelf holds lines, lists
+of lines that belong together, or functions of `X` that return one of these or nothing when the line would not be true. `dry(...)`, `sly(...)` and so on mark what only one temper
+would say. `Telling.draw(name, shelf)` takes the first that fits in this person's own order; nothing is used twice in a game, and no line is said twice.
+
+**Past.** The contract hands over the evenings that were, not what was said. `Person.after` plays them again (and keeps the result), so a scene depends on `past` and `now` alone.
+
+**Commands**
+
+    npm run cli -- speaker --seed a                      the portrait
+    npm run cli -- speaker --seed a --persons 10         ten of them
+    npm run cli -- speaker --seed a --game 1             a whole game of person 1
+    npm run cli -- speaker --seed a --evening words:house --person 3 [--year 2] [--truth]

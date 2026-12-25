@@ -14,7 +14,7 @@ export const LAYERS = ['languages', 'families', 'states', 'writing', 'faiths', '
 export type Layer = (typeof LAYERS)[number];
 
 /** Things that have a sheet. Names of others are text, not links. */
-export const SHEETS = ['world', 'people', 'town', 'state', 'person', 'event', 'landmark'] as const satisfies readonly Kind[];
+export const SHEETS = ['world', 'people', 'town', 'state', 'person', 'event', 'landmark', 'language', 'word', 'script', 'sign', 'document'] as const satisfies readonly Kind[];
 export type SheetKind = (typeof SHEETS)[number];
 
 export const hasSheet = (kind: string): kind is SheetKind => (SHEETS as readonly string[]).includes(kind);

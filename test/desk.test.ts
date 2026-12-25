@@ -24,7 +24,7 @@ describe('the wall between evidence and truth', () => {
       for (const m of src.matchAll(/import (type )?[^;]*? from '([^']+)'/g)) {
         const [, type, from] = m;
         expect(from, `${f} imports ${from}`).not.toMatch(/truth|score/);
-        if (!type) expect(from, `${f} imports ${from}`).toMatch(/^(\.\/|\.\.\/kernel\/|\.\.\/tongue\/phon\/|\.\.\/tongue\/concepts\/|\.\.\/script\/compare)/);
+        if (!type) expect(from, `${f} imports ${from}`).toMatch(/^(\.\/|\.\.\/kernel\/|\.\.\/tongue\/phon\/|\.\.\/tongue\/concepts\/|\.\.\/script\/(compare|draw))/);
       }
     }
   });

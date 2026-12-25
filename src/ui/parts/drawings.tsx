@@ -8,7 +8,7 @@ import { Thing, Words } from './thing.tsx';
 type Of<T extends Part['t']> = Extract<Part, { t: T }>;
 
 /** Width of a drawing in pixels, so that its lettering is the same size on every screen. */
-function useWidth(first: number) {
+export function useWidth(first: number) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, set] = useState(first);
   useLayoutEffect(() => {
@@ -29,7 +29,7 @@ export function eventHref(id: number, year: number): string {
 }
 
 /** Round years for the foot of a drawing, no closer together than their lettering allows. */
-function ticks(from: number, to: number, width: number): number[] {
+export function ticks(from: number, to: number, width: number): number[] {
   const step = [5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000].find((s) => ((to - from) / s) * 46 < width) ?? 2000;
   const out: number[] = [];
   for (let y = Math.ceil(from / step) * step; y <= to; y += step) out.push(y);

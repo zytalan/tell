@@ -13,7 +13,8 @@ kernel, `tongue/phon`, `tongue/concepts` (the dictionary of meanings) and `scrip
 | --- | --- |
 | `types.ts` | evidence, sign list, texts, notebook, suggestions |
 | `truth.ts` | `excavate(world, dig)`: evidence straight from the corpus with damage in patches, and the truth beside it |
-| `sort.ts` | `sortSigns`: signs of one hand in one text first, then across texts; which texts are in one script |
+| `shape.ts` | two drawings stroke by stroke: `lay`, the `Manner` of a hand (`Bearing`), `undo`, `blend` |
+| `sort.ts` | `sortSigns(e, { before, report })`: signs of one hand first, then whole texts against a growing standard |
 | `texts.ts` | direction from the margins, words from the gaps, dividers, figures |
 | `lexis.ts` | the table of words; what archives talk about; the puzzle for the solver |
 | `notebook.ts` | beliefs, `read`, `literal`, `carry` (sound laws) |
@@ -23,6 +24,22 @@ kernel, `tongue/phon`, `tongue/concepts` (the dictionary of meanings) and `scrip
 | `score.ts` | measures against the truth |
 
 `npm run cli -- student --seed a --lect 275 --script 3 --n 60 [--notebooks 38:8100] [--true]` shows the student at work; `--experiment --plan "name/seed/lect/script/notebooks/texts;..."` prints the table.
+
+## Sorting (measured, 2026-12-25)
+
+Drawings of one sign differ for three reasons, and each needs its own remedy:
+
+- *The hand* leans, is broad, climbs, in all signs alike. `Bearing` measures this on the signs that match surely (six numbers per text,
+  least squares) and `undo` takes it off. In nats per stroke (a point strays 0.055 of a line): one hand in one text 0.24 (99 % below 1.4),
+  the nearest *other* sign in the same text 4 (99 % above 1.8). Between hands, after `undo`: 0.8 to 1.1, nearest other sign 2 to 4.
+- *Time*: up to 250 years 85 to 100 % of the signs keep their number of strokes; a chain of texts bridges the rest (variants of a kind).
+- *The stuff written on*: wedges in clay and ink on leaves are two ductus of one script and have nothing to do with each other to the
+  eye (0.6 on the scale of `compare.ts`, as far apart as unrelated signs). No shape can bridge that. The sorting makes two scripts
+  of them, as it should; that they are one only words can show.
+
+A text is compared as a whole, no two of its signs with one sign of the standard: this one-to-one rule is worth more than any threshold.
+Old sorting on `a`, language 275, 46 pieces: 378 types, 47 % of the drawings in the main type of their sign. New: 99 % pure and, within one
+ductus, 95 to 97 % together. 7000 signs take 2 to 6 s.
 
 ## How the solver thinks
 

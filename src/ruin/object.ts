@@ -63,7 +63,8 @@ export class ObjectMaker {
     const whole = this.whole(find.doc);
     const spec: ObjectSpec = {
       support: find.support,
-      seed: `doc ${find.doc}`,
+      // The same for all pieces of one object, so that the grain of the clay runs on from one to the other, and nothing else.
+      seed: Rng.of('piece of', find.doc).u32().toString(36),
       width: whole.width,
       height: whole.height,
       outline: find.outline,

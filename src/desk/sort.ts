@@ -1,242 +1,432 @@
 /**
- * The student's first pass over the drawings: which of these shapes are the same sign?
+ * The student's sign list: which of these drawings are the same sign?
  *
- * A hand makes the same sign in nearly the same way every time, so the signs of one text are put together first. The
- * groups that come out of that are then compared across texts, text by text as they come out of the ground. Two shapes that
- * stand side by side in one text as different groups are different signs, however alike they look: that is the best
- * argument an eye has, and it is used when types are put together. Mistakes of the kind a person makes remain: lookalikes
- * thrown together, one sign kept apart in two centuries.
+ * Done as it is done at a desk.
+ *  1. A hand makes the same sign in nearly the same way every time, so the signs of one text are put together first.
+ *  2. The longest text is laid down as the first standard. Another text is compared with it as a whole: its hand leans or is
+ *     broad in all its signs alike, which is measured on the signs that are sure and taken off the rest, and no two signs of
+ *     one text can be the same sign of the standard. Texts that agree well are added first, and with them the standard learns
+ *     how else a sign may look, so that shapes which drifted over centuries are followed from one text to the next.
+ *  3. Texts that agree with no standard found the next one: another script, or the same script in another ductus, as ink on
+ *     leaves looks beside wedges in clay. Whether two of these are one script shapes cannot tell; words can (`concord.ts`).
+ *  4. What is worn is sorted last, among the signs one expects there.
  */
-import { describe, distance, type Look } from '../script/compare.ts';
-import type { Evidence, SignList, SignType, SpecimenId } from './types.ts';
+import { lay, likely, PLAIN, shapeOf, undo, Bearing, blend, type Manner, type Shape } from './shape.ts';
+import type { Evidence, SignList, SignType, SpecimenId, TypeId } from './types.ts';
 
-/** Two shapes of one hand in one text closer than this are the same sign. */
-const SAME_HAND = 0.17;
-/** Two mean shapes from different texts closer than this may be one sign. */
-const SAME_SIGN = 0.26;
-/** Types whose mean shapes are closer than this are put together. */
-const ONE = 0.15;
-/** Below this a specimen is not sorted. */
-const LEGIBLE = 0.55;
-
-/** The average of what several shapes look like. */
-class Mean {
-  readonly field: Float64Array;
-  ink = 0;
-  n = 0;
-  constructor() {
-    this.field = new Float64Array(484);
-  }
-  add(look: Look, w = 1): void {
-    for (let i = 0; i < 484; i++) this.field[i]! += w * look.field[i]!;
-    this.ink += w * look.ink;
-    this.n += w;
-  }
-  look(): Look {
-    let s = 0;
-    for (let i = 0; i < 484; i++) s += this.field[i]! * this.field[i]!;
-    const k = s > 0 ? 1 / Math.sqrt(s) : 0;
-    const field = new Float32Array(484);
-    for (let i = 0; i < 484; i++) field[i] = this.field[i]! * k;
-    return { field, ink: this.n > 0 ? this.ink / this.n : 0, rough: NO_ROUGH };
-  }
-}
-/** The quick test of `distance` needs `rough`, which means do not have; with a limit of 1 it is not asked for. */
-const NO_ROUGH = new Float32Array(36);
+/** Nats per stroke: up to here two drawings of one hand in one text are one sign. */
+const SAME_HAND = 1.5;
+/** Up to here two hands may mean the same sign, when it is the best match on both sides. */
+const SAME_SIGN = 1.9;
+/** So well do signs agree that need no second look. */
+const SURE = 1.25;
+/** From here on a drawing is a variant of its own. */
+const VARIANT = 1.15;
+/** Share of the signs of a text that must be found in a standard for the text to be written in it. */
+const AT_HOME = 0.5;
+/** A specimen that has lost nothing, and one that can still be sorted. */
+const WHOLE = 0.95;
+const LEGIBLE = 0.45;
 
 interface Group {
-  block: number;
+  text: number;
   members: SpecimenId[];
-  mean: Mean;
-  look: Look;
+  shape: Shape;
+}
+
+interface Sheet {
+  id: number;
+  piece: number;
+  block: number;
+  groups: number[];
+  manner: Manner;
+  /** The groups without the manner of the hand. */
+  plain: Shape[];
+}
+
+interface Variant {
+  shape: Shape;
+  n: number;
+  /** The only text it is known from, or -1. */
+  only: number;
+}
+
+interface Kind {
+  variants: Variant[];
+  groups: number[];
+}
+
+/** A ductus: the signs of texts that look alike. */
+interface Standard {
+  kinds: Kind[];
+  sheets: number[];
 }
 
 export interface SortOptions {
   sameHand?: number;
   sameSign?: number;
-  one?: number;
+  /** The list as it was before the last pieces came: its types keep their numbers. */
+  before?: SignList;
+  /** Called now and then with the share of the work that is done; returns false to stop where one is. */
+  report?: (done: number) => boolean | void;
 }
 
-export function sortSigns(e: Evidence, o: SortOptions = {}): SignList {
-  const { sameHand = SAME_HAND, sameSign = SAME_SIGN, one = ONE } = o;
-  const looks: (Look | undefined)[] = e.specimens.map((s) => (s.legibility >= LEGIBLE && s.glyph.strokes.length > 0 ? describe(s.glyph) : undefined));
+const apart = (a: Shape, b: Shape, limit: number): number => {
+  const n = Math.max(a.n, b.n, 1);
+  return likely(a, b, limit) ? lay(a, b, limit * n).cost / n : 9;
+};
 
-  // Text by text: groups of one hand.
+export function sortSigns(e: Evidence, o: SortOptions = {}): SignList {
+  const { sameHand = SAME_HAND, sameSign = SAME_SIGN, report } = o;
+  const shapes: (Shape | undefined)[] = e.specimens.map((s) => (s.legibility >= LEGIBLE && s.glyph.strokes.length > 0 ? shapeOf(s.glyph) : undefined));
   const groups: Group[] = [];
-  let block = 0;
+  const sheets: Sheet[] = [];
+  const worn: { id: SpecimenId; sheet: number }[] = [];
   for (const p of e.pieces)
-    for (const b of p.blocks) {
-      const first = groups.length;
+    p.blocks.forEach((b, block) => {
+      const sheet: Sheet = { id: sheets.length, piece: p.id, block, groups: [], manner: PLAIN, plain: [] };
+      sheets.push(sheet);
       for (const line of b.lines)
         for (const id of line) {
-          const l = looks[id];
-          if (!l) continue;
+          const s = shapes[id];
+          if (!s) continue;
+          if (e.specimens[id]!.legibility < WHOLE) {
+            worn.push({ id, sheet: sheet.id });
+            continue;
+          }
           let best = -1;
           let d = sameHand;
-          for (let g = first; g < groups.length; g++) {
-            const x = distance(l, groups[g]!.look, 1);
+          for (const g of sheet.groups) {
+            const x = apart(s, groups[g]!.shape, d);
             if (x < d) [best, d] = [g, x];
           }
           if (best < 0) {
-            const mean = new Mean();
-            mean.add(l);
-            groups.push({ block, members: [id], mean, look: l });
+            sheet.groups.push(groups.length);
+            groups.push({ text: sheet.id, members: [id], shape: s });
           } else {
             const g = groups[best]!;
+            if (g.members.length < 6) g.shape = blend(g.shape, s, g.members.length);
             g.members.push(id);
-            g.mean.add(l);
-            // The mean of many settles; there is no need to work it out again each time.
-            if (g.members.length < 12) g.look = g.mean.look();
           }
         }
-      block++;
-    }
+      sheet.plain = sheet.groups.map((g) => groups[g]!.shape);
+    });
 
-  // Across texts: every group to the nearest type, or a type of its own.
-  let types: { mean: Mean; look: Look; groups: number[] }[] = [];
-  const at = new Int32Array(groups.length).fill(-1);
-  const put = (g: number, limit: number): void => {
-    const { look, members } = groups[g]!;
-    let best = -1;
-    let d = limit;
-    for (let t = 0; t < types.length; t++) {
-      const x = distance(look, types[t]!.look, 1);
-      if (x < d) [best, d] = [t, x];
+  // Standard after standard.
+  const standards: Standard[] = [];
+  let left = sheets.filter((s) => s.groups.length > 0).sort((a, b) => b.groups.length - a.groups.length || a.id - b.id);
+  const small: Sheet[] = [];
+  const total = left.length;
+  while (left.length > 0) {
+    const first = left[0]!;
+    if (first.groups.length < 5) {
+      small.push(...left);
+      break;
     }
-    if (best < 0) {
-      best = types.length;
-      types.push({ mean: new Mean(), look, groups: [] });
+    const std: Standard = { kinds: [], sheets: [] };
+    standards.push(std);
+    settle(std, first, groups, new Map());
+    left = left.slice(1);
+    /** What came of the last look at a text, and how many drawings the standard had then. */
+    const looked = new Map<Sheet, { m: Match; size: number }>();
+    for (;;) {
+      if (report?.((0.7 * (total - left.length)) / total) === false) break;
+      const size = std.kinds.reduce((n, k) => n + k.variants.length, 0);
+      let best = 0;
+      for (const s of left) {
+        const was = looked.get(s);
+        // What did not fit at all is asked again only when the standard has learnt a good deal.
+        if (!was || size > was.size * (was.m.share < 0.25 ? 1.6 : 1.12)) looked.set(s, { m: match(std, s, groups, sameSign), size });
+        best = Math.max(best, looked.get(s)!.m.share);
+      }
+      if (best < AT_HOME) break;
+      // Those that agree best first; the rest is asked again when these have taught the standard something.
+      const bar = Math.max(AT_HOME, best - 0.2);
+      const taken = left.filter((s) => looked.get(s)!.m.share >= bar);
+      for (const s of taken) {
+        // Asked once more if others have been let in since: they may have brought the signs it lacks.
+        const { m } = looked.get(s)!;
+        settle(std, s, groups, taken.length > 1 && s !== taken[0] ? match(std, s, groups, sameSign, -1, m).to : m.to);
+      }
+      const gone = new Set(taken);
+      left = left.filter((s) => !gone.has(s));
     }
-    const t = types[best]!;
-    // A group counts by the root of its size, so that one long text does not decide what a sign looks like.
-    t.mean.add(look, Math.sqrt(members.length));
-    if (t.groups.length < 20 || t.groups.length % 10 === 0) t.look = t.mean.look();
-    t.groups.push(g);
-    at[g] = best;
-  };
-  for (let g = 0; g < groups.length; g++) put(g, sameSign);
-  for (let round = 0; round < 3; round++) {
-    types = merge(types.filter((t) => t.groups.length > 0), groups, one);
-    for (const t of types) {
-      t.look = t.mean.look();
-      t.mean = new Mean();
-      t.groups = [];
-    }
-    for (let g = 0; g < groups.length; g++) put(g, sameSign * 1.12);
   }
-  types = merge(types.filter((t) => t.groups.length > 0), groups, one);
-
-  // Names in the order of discovery.
-  const typeOf = new Int32Array(e.specimens.length).fill(-1);
-  const list = types
-    .map((t) => ({ t, members: t.groups.flatMap((g) => groups[g]!.members).sort((a, b) => a - b) }))
-    .sort((a, b) => a.members[0]! - b.members[0]!);
-  const signs: SignType[] = list.map(({ t, members }, id) => {
-    let best = members[0]!;
-    let most = -1;
-    for (const m of members) {
-      typeOf[m] = id;
-      const s = e.specimens[m]!;
-      const good = s.legibility - distance(looks[m]!, t.look, 1);
-      if (good > most) [best, most] = [m, good];
+  // Again from the beginning, now that every sign has been seen by many hands.
+  for (const std of standards)
+    for (let round = 0; round < 2; round++) {
+      report?.(0.7 + 0.1 * round);
+      revise(std, sheets, groups, sameSign);
+      std.kinds = join(std.kinds, groups, sheets.length);
     }
-    return { id, name: '', script: -1, members, best };
-  });
-  return { types: signs, typeOf, scripts: byScript(e, signs, typeOf) };
+  // Labels and scraps go where most of their signs are at home.
+  for (const s of small) {
+    let best: { std: Standard; m: Match } | undefined;
+    for (const std of standards) {
+      const m = match(std, s, groups, sameSign);
+      if (!best || m.share > best.m.share + 1e-9) best = { std, m };
+    }
+    if (!best || best.m.share < 0.34) standards.push((best = { std: { kinds: [], sheets: [] }, m: { share: 0, to: new Map(), manner: PLAIN } }).std);
+    settle(best.std, s, groups, best.m.to);
+  }
+  report?.(0.9);
+
+  // Types, in the order of discovery.
+  const typeOf = new Int32Array(e.specimens.length).fill(-1);
+  const kinds = standards.flatMap((std, k) => std.kinds.filter((x) => x.groups.length > 0).map((kind) => ({ kind, k, members: kind.groups.flatMap((g) => groups[g]!.members) })));
+  kinds.forEach(({ members }, t) => members.forEach((m) => (typeOf[m] = t)));
+  const home = new Int32Array(sheets.length).fill(-1);
+  standards.forEach((std, k) => std.sheets.forEach((s) => (home[s] = k)));
+  sortWorn(worn, shapes, sheets, home, kinds, typeOf, e);
+  return named(e, kinds, typeOf, home, sheets, shapes, groups, o.before);
 }
 
-/** Types that look alike are one, unless one hand kept them apart in one text. */
-function merge<T extends { mean: Mean; look: Look; groups: number[] }>(types: T[], groups: readonly Group[], one: number): T[] {
-  const out: T[] = [];
-  const blocks: Map<number, number>[] = [];
-  const order = types.slice().sort((a, b) => b.groups.length - a.groups.length || a.groups[0]! - b.groups[0]!);
-  for (const t of order) {
-    const mine = new Map<number, number>();
-    for (const g of t.groups) mine.set(groups[g]!.block, (mine.get(groups[g]!.block) ?? 0) + 1);
-    const look = t.mean.look();
-    let best = -1;
-    let d = one;
-    for (let k = 0; k < out.length; k++) {
-      const x = distance(look, out[k]!.look, 1);
-      if (x >= d) continue;
-      let both = 0;
-      for (const b of mine.keys()) if (blocks[k]!.has(b)) both++;
-      // Side by side in more texts than slips of the sorting explain: two signs.
-      if (both > 1 + 0.15 * Math.min(mine.size, blocks[k]!.size) && x > one * 0.6) continue;
-      [best, d] = [k, x];
+interface Match {
+  /** Share of the signs of the text that are found in the standard. */
+  share: number;
+  /** Groups to kinds, with what the match costs. */
+  to: Map<number, { kind: number; cost: number }>;
+  manner: Manner;
+}
+
+/** A text beside a standard, as a whole. Leaves the text's manner and plain shapes as they fit this standard. */
+function match(std: Standard, s: Sheet, groups: readonly Group[], limit: number, own = -1, before?: { manner: Manner }): Match {
+  const G = s.groups.length, K = std.kinds.length;
+  let manner: Manner = before?.manner ?? PLAIN;
+  let to: Match['to'] = new Map();
+  const cost = new Float32Array(G * K);
+  const which = new Int32Array(G * K);
+  for (let round = before ? 2 : 0; round < 4; round++) {
+    const wide = round === 0 ? 3.4 : round === 1 ? 2.6 : limit;
+    for (let g = 0; g < G; g++) {
+      const a = groups[s.groups[g]!]!.shape;
+      const plain = undo(a, manner);
+      s.plain[g] = plain;
+      for (let k = 0; k < K; k++) {
+        // What lay far off with a wider measure is not looked at again.
+        if (round > (before ? 2 : 1) && cost[g * K + k]! > 3) continue;
+        let best = 9;
+        const vs = std.kinds[k]!.variants;
+        for (let v = 0; v < vs.length; v++) {
+          if (own >= 0 && vs[v]!.only === own) continue;
+          const x = apart(plain, vs[v]!.shape, Math.min(best, wide + 0.6));
+          if (x < best) [best, which[g * K + k]] = [x, v];
+        }
+        cost[g * K + k] = best;
+      }
     }
-    if (best < 0) {
-      out.push({ ...t, look });
-      blocks.push(mine);
-      continue;
+    to = pairUp(cost, G, K, wide, round < 2);
+    if (round === 3) break;
+    const b = new Bearing();
+    for (const [g, { kind, cost: c }] of to) b.add(groups[s.groups[g]!]!.shape, std.kinds[kind]!.variants[which[g * K + kind]!]!.shape, 1 / (0.6 + c));
+    manner = b.manner();
+  }
+  s.manner = manner;
+  let sure = 0;
+  let weight = 0;
+  for (let g = 0; g < G; g++) {
+    // A single stroke agrees with anything.
+    const w = Math.min(3, groups[s.groups[g]!]!.shape.n);
+    weight += w;
+    const c = to.get(g)?.cost;
+    if (c !== undefined) sure += w * Math.min(1, Math.max(0, (limit + 0.35 - c) / (limit + 0.35 - SURE)));
+  }
+  return { share: weight > 0 ? sure / weight : 0, to: new Map([...to].map(([g, x]) => [s.groups[g]!, x])), manner };
+}
+
+/** The best pairs first, each side once; with `margin` only those that have no rival. */
+function pairUp(cost: Float32Array, G: number, K: number, limit: number, margin: boolean): Map<number, { kind: number; cost: number }> {
+  const list: { g: number; k: number; c: number }[] = [];
+  const second = new Float32Array(G).fill(9), first = new Float32Array(G).fill(9);
+  for (let g = 0; g < G; g++)
+    for (let k = 0; k < K; k++) {
+      const c = cost[g * K + k]!;
+      if (c < first[g]!) [second[g], first[g]] = [first[g]!, c];
+      else if (c < second[g]!) second[g] = c;
+      if (c < limit) list.push({ g, k, c });
     }
-    const o = out[best]!;
-    o.groups.push(...t.groups);
-    for (const g of t.groups) o.mean.add(groups[g]!.look, Math.sqrt(groups[g]!.members.length));
-    o.look = o.mean.look();
-    for (const [b, n] of mine) blocks[best]!.set(b, (blocks[best]!.get(b) ?? 0) + n);
+  list.sort((a, b) => a.c - b.c || a.g - b.g || a.k - b.k);
+  const out = new Map<number, { kind: number; cost: number }>();
+  const taken = new Set<number>();
+  for (const { g, k, c } of list) {
+    if (out.has(g) || taken.has(k)) continue;
+    if (margin && c > 0.75 * second[g]! && c > 0.6) continue;
+    out.set(g, { kind: k, cost: c });
+    taken.add(k);
   }
   return out;
 }
 
-/**
- * Which texts are in the same script: those that share most of their signs. Texts are put together with the script whose
- * repertoire covers them best, the largest texts first.
- */
-function byScript(e: Evidence, types: SignType[], typeOf: Int32Array): SignList['scripts'] {
-  const blocks: { piece: number; block: number; use: Map<number, number>; n: number }[] = [];
-  for (const p of e.pieces)
-    p.blocks.forEach((b, block) => {
-      const use = new Map<number, number>();
-      let n = 0;
-      for (const line of b.lines)
-        for (const id of line) {
-          const t = typeOf[id]!;
-          if (t < 0) continue;
-          use.set(t, (use.get(t) ?? 0) + 1);
-          n++;
-        }
-      blocks.push({ piece: p.id, block, use, n });
-    });
-  const order = blocks.slice().sort((a, b) => b.use.size - a.use.size || a.piece - b.piece || a.block - b.block);
-  const scripts: { use: Map<number, number>; blocks: typeof blocks }[] = [];
-  const share = (a: Map<number, number>, b: Map<number, number>): number => {
-    // How much of the text is written with signs that the other uses, rare signs of a script counting more than common ones.
-    let hit = 0;
-    let all = 0;
-    for (const [t, n] of a) {
-      const w = Math.sqrt(n);
-      all += w;
-      if (b.has(t)) hit += w;
-    }
-    return all > 0 ? hit / all : 0;
-  };
-  for (const b of order) {
-    let best = -1;
-    let most = 0.55;
-    scripts.forEach((s, k) => {
-      const x = share(b.use, s.use);
-      if (x > most) [best, most] = [k, x];
-    });
-    if (best < 0) scripts.push({ use: new Map(b.use), blocks: [b] });
+/** Takes a text into a standard. */
+function settle(std: Standard, s: Sheet, groups: readonly Group[], to: Match['to']): void {
+  std.sheets.push(s.id);
+  s.groups.forEach((g, i) => {
+    const m = to.get(g);
+    const plain = s.plain[i]!;
+    if (!m) std.kinds.push({ variants: [{ shape: plain, n: 1, only: s.id }], groups: [g] });
     else {
-      const s = scripts[best]!;
-      s.blocks.push(b);
-      for (const [t, n] of b.use) s.use.set(t, (s.use.get(t) ?? 0) + n);
+      const kind = std.kinds[m.kind]!;
+      kind.groups.push(g);
+      learn(kind, plain, s.id);
+    }
+  });
+}
+
+/** One more drawing of a kind: like one that is known, or a variant. */
+function learn(kind: Kind, plain: Shape, text: number): void {
+  let best = -1;
+  let d = VARIANT;
+  kind.variants.forEach((v, i) => {
+    const x = apart(plain, v.shape, d);
+    if (x < d) [best, d] = [i, x];
+  });
+  const v = kind.variants[best];
+  if (!v) return void kind.variants.push({ shape: plain, n: 1, only: text });
+  // Not an average of centuries: what came last counts for something.
+  v.shape = blend(v.shape, plain, Math.min(8, v.n));
+  v.n++;
+  if (v.only !== text) v.only = -1;
+}
+
+/** Every text once more against what all others have made of the signs. */
+function revise(std: Standard, sheets: readonly Sheet[], groups: readonly Group[], limit: number): void {
+  const fresh: Kind[] = std.kinds.map(() => ({ variants: [], groups: [] }));
+  const loose: { g: number; plain: Shape; text: number }[] = [];
+  for (const id of std.sheets) {
+    const s = sheets[id]!;
+    const { to } = match(std, s, groups, limit, id, s);
+    s.groups.forEach((g, i) => {
+      const m = to.get(g);
+      if (!m) return void loose.push({ g, plain: s.plain[i]!, text: id });
+      const kind = fresh[m.kind]!;
+      kind.groups.push(g);
+      learn(kind, s.plain[i]!, id);
+    });
+  }
+  // What only one text knows stays a sign of its own.
+  for (const { g, plain, text } of loose) fresh.push({ variants: [{ shape: plain, n: 1, only: text }], groups: [g] });
+  std.kinds = fresh.filter((k) => k.groups.length > 0);
+}
+
+/**
+ * Kinds that look alike and are never met in one text are one. Two signs that are used in the same kind of texts would
+ * have met: the more often they had the chance, the less alike they need to look.
+ */
+function join(kinds: Kind[], groups: readonly Group[], texts: number): Kind[] {
+  const out: (Kind & { in: Set<number> })[] = [];
+  const order = kinds.slice().sort((a, b) => b.groups.length - a.groups.length || a.groups[0]! - b.groups[0]!);
+  for (const kind of order) {
+    const mine = new Set(kind.groups.map((g) => groups[g]!.text));
+    let best = -1;
+    let d = 0;
+    out.forEach((k, i) => {
+      let both = 0;
+      for (const t of mine) if (k.in.has(t)) both++;
+      const chances = (mine.size * k.in.size) / Math.max(1, texts);
+      if (both > 0.08 * Math.min(mine.size, k.in.size)) return;
+      const limit = 1.7 + 0.25 * Math.min(4, Math.sqrt(chances));
+      let c = limit;
+      for (const v of kind.variants) for (const u of k.variants) c = Math.min(c, apart(v.shape, u.shape, c));
+      if (limit - c > d) [best, d] = [i, limit - c];
+    });
+    if (best < 0) {
+      out.push({ ...kind, in: mine });
+      continue;
+    }
+    const k = out[best]!;
+    k.groups.push(...kind.groups);
+    k.variants.push(...kind.variants);
+    for (const t of mine) k.in.add(t);
+  }
+  return out.map(({ variants, groups: g }) => ({ variants, groups: g }));
+}
+
+/** What has lost some strokes: compared with the signs of its own text first, then with all of its standard. */
+function sortWorn(worn: readonly { id: SpecimenId; sheet: number }[], shapes: readonly (Shape | undefined)[], sheets: readonly Sheet[], home: Int32Array, kinds: readonly { kind: Kind; k: number }[], typeOf: Int32Array, e: Evidence): void {
+  const byStandard = new Map<number, number[]>();
+  kinds.forEach(({ k }, t) => (byStandard.get(k) ?? byStandard.set(k, []).get(k)!).push(t));
+  for (const { id, sheet } of worn) {
+    const s = sheets[sheet]!;
+    const list = byStandard.get(home[sheet]!) ?? [];
+    if (list.length === 0) continue;
+    const plain = undo(shapes[id]!, s.manner);
+    const whole = e.specimens[id]!.legibility;
+    let best = -1, d = Infinity, next = Infinity;
+    for (const t of list) {
+      const { kind } = kinds[t]!;
+      let c = Infinity;
+      for (const v of kind.variants) {
+        const x = lay(plain, v.shape);
+        // Strokes that are gone cost little where the surface is bad; strokes that are there must fit.
+        const gone = Math.max(0, v.shape.n - plain.n);
+        c = Math.min(c, x.cost - gone * 5 * Math.min(0.9, 1.6 * (1 - whole)));
+      }
+      c -= 1.2 * Math.min(1, kind.groups.length / 12);
+      if (c < d) [best, d, next] = [t, c, d];
+      else if (c < next) next = c;
+    }
+    if (best >= 0 && d < 1.9 * Math.max(1, plain.n) && next - d > 0.5) typeOf[id] = best;
+  }
+}
+
+/** Names for the kinds: the old ones where a list was there before, then in the order of discovery. */
+function named(e: Evidence, kinds: readonly { kind: Kind; k: number }[], typeOf: Int32Array, home: Int32Array, sheets: readonly Sheet[], shapes: readonly (Shape | undefined)[], groups: readonly Group[], before?: SignList): SignList {
+  const members: SpecimenId[][] = kinds.map(() => []);
+  typeOf.forEach((t, i) => t >= 0 && members[t]!.push(i));
+  const number = new Map<number, TypeId>();
+  const used = new Set<TypeId>();
+  if (before) {
+    // Who has most of an old type's drawings is that type; the largest first.
+    for (const old of before.types.slice().sort((a, b) => b.members.length - a.members.length || a.id - b.id)) {
+      const n = new Map<number, number>();
+      for (const m of old.members) if (typeOf[m] !== undefined && typeOf[m]! >= 0) n.set(typeOf[m]!, (n.get(typeOf[m]!) ?? 0) + 1);
+      const top = [...n].filter(([t]) => !number.has(t)).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+      if (top) [number.set(top[0], old.id), used.add(old.id)];
     }
   }
-  scripts.sort((a, b) => b.blocks.length - a.blocks.length || a.blocks[0]!.piece - b.blocks[0]!.piece);
-  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  const count = new Array<number>(scripts.length).fill(0);
-  for (const t of types) {
-    let best = 0;
-    let most = -1;
-    scripts.forEach((s, k) => {
-      const n = s.use.get(t.id) ?? 0;
-      if (n > most) [best, most] = [k, n];
-    });
-    t.script = best;
-    t.name = `${letters[best % 26]} ${++count[best]!}`;
+  let next = before?.types.length ?? 0;
+  for (const t of members.map((_, i) => i).sort((a, b) => members[a]![0]! - members[b]![0]!)) if (!number.has(t)) number.set(t, next++);
+
+  // Scripts: the standards, those with most texts first; a letter once given stays.
+  const texts = new Map<number, { piece: number; block: number }[]>();
+  sheets.forEach((s) => home[s.id]! >= 0 && (texts.get(home[s.id]!) ?? texts.set(home[s.id]!, []).get(home[s.id]!)!).push({ piece: s.piece, block: s.block }));
+  const letterOf = new Map<number, number>();
+  if (before) {
+    const was = new Map(before.scripts.flatMap((s) => s.blocks.map((b) => [`${b.piece}/${b.block}`, s.id] as const)));
+    for (const [k, list] of [...texts].sort((a, b) => b[1].length - a[1].length || a[0] - b[0])) {
+      const n = new Map<number, number>();
+      for (const b of list) {
+        const x = was.get(`${b.piece}/${b.block}`);
+        if (x !== undefined) n.set(x, (n.get(x) ?? 0) + 1);
+      }
+      const top = [...n].filter(([x]) => ![...letterOf.values()].includes(x)).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+      if (top) letterOf.set(k, top[0]);
+    }
   }
-  return scripts.map((s, id) => ({ id, name: letters[id % 26]!, blocks: s.blocks.map(({ piece, block }) => ({ piece, block })).sort((a, b) => a.piece - b.piece || a.block - b.block) }));
+  let free = before?.scripts.length ?? 0;
+  for (const [k] of [...texts].sort((a, b) => b[1].length - a[1].length || a[0] - b[0])) if (!letterOf.has(k)) letterOf.set(k, free++);
+  const letter = (i: number): string => (i < 26 ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i]! : `Z${i - 25}`);
+  const scripts: SignList['scripts'] = Array.from({ length: free }, (_, id) => ({ id, name: letter(id), blocks: [] }));
+  for (const [k, list] of texts) scripts[letterOf.get(k)!]!.blocks = list;
+
+  const types: SignType[] = Array.from({ length: next }, (_, id) => ({ id, name: before?.types[id]?.name ?? '', script: before?.types[id]?.script ?? 0, members: [], best: before?.types[id]?.best ?? 0 }));
+  const count = scripts.map((s) => types.reduce((n, t) => Math.max(n, t.name.startsWith(`${s.name} `) ? Number(t.name.slice(s.name.length + 1)) : 0), 0));
+  for (const [t, id] of [...number].sort((a, b) => a[1] - b[1])) {
+    const { kind, k } = kinds[t]!;
+    const script = letterOf.get(k)!;
+    const type = types[id]!;
+    type.members = members[t]!;
+    if (type.name === '' || type.script !== script) [type.script, type.name] = [script, `${letter(script)} ${++count[script]!}`];
+    // The drawing that is nearest to the commonest way of making it.
+    const main = kind.variants.slice().sort((a, b) => b.n - a.n)[0]!.shape;
+    let good = Infinity;
+    for (const g of kind.groups.slice(0, 40)) {
+      const m = groups[g]!.members[0]!;
+      const c = apart(shapes[m]!, main, 9);
+      if (c < good) [type.best, good] = [m, c];
+    }
+  }
+  const out = new Int32Array(typeOf.length);
+  typeOf.forEach((t, i) => (out[i] = t < 0 ? -1 : number.get(t)!));
+  return { types, typeOf: out, scripts };
 }

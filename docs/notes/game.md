@@ -1,0 +1,41 @@
+# Notes on src/game
+
+The game made out of the world: a table laid once per seed (`makeTable`), and an `Expedition` over it that plays a list of actions.
+
+    npm run cli -- play --seed a --summary          what lies on the table on the first morning
+    npm run cli -- play --seed a --script acts.json  a list of actions, with everything that happens
+    npm run cli -- play --seed a --auto --truth      a whole game by the automatic player, year by year, the truth beside it
+        --years 4   --quick (no long searches)   --log all (every week)   --save file
+
+## Files
+
+| file | what |
+|---|---|
+| `types.ts` | the contract: `Action`, `Saved`, `Outcome`, `View`, `DeskView`, `Reveal` |
+| `rules.ts` | every number of the balance with its reason |
+| `table.ts` | mounds, roads, ruins, questions, speaker: what follows from the seed alone. Truth lives here |
+| `state.ts` | the state of a game: plain data, holds references to the truth (finds, strata), never shown as it is |
+| `dig.ts`, `layers.ts`, `foreman.ts` | summer: a week of the teams, what they see, how the foreman links layers, what he says |
+| `evidence.ts`, `cabinet.ts` | from pieces to drawings, from drawings to the sign list; the player's merges, splits and joins on top |
+| `autumn.ts`, `winter.ts`, `spring.ts` | the desk and the student; the evenings; print, money, letters, the rival |
+| `seriation.ts` | layers in order by their pottery |
+| `seen.ts`, `deskview.ts` | the only places where views are made |
+| `end.ts` | the only place where the truth is told |
+| `auto.ts` | the automatic player: decides from views alone |
+
+## How it hangs together
+
+- `Expedition.do(action)` copies the state, applies the action, and either refuses with a sentence or keeps the copy. The same
+  actions give the same game. A snapshot is kept every 25 actions, for `undo` (desk work only: what is dug is dug).
+- The desk's state is the list of operations (`arrive`, `merge`, `split`, `join`, `part`); `Cabinet` works out evidence and sign list
+  from it step by step. Sorting runs once per autumn with last year's list as `before`, so type numbers stay.
+- Seasons: `summer` (12 × `week`, or `next`), `autumn` (the pieces of the summer are on the desk), `winter` (`evening`), `spring`
+  (`publish`, then `next` brings letters and money), … `answers` (`answer`, `aloud`, `close`), `over` (`reveal()`).
+
+## What the interface has to know
+
+- Long work is separate and changes nothing: `study(script)` → `{t:'student', task:'try', script, found}`; `errand(e)` for each of
+  `view.errands` → `{t:'post', found}`. Both take seconds.
+- `prepare()` draws one piece ahead and says whether there was one: call it in idle time. The first pieces in a script take up to 2 s.
+- The first look at `desk` after an autumn has begun sorts the signs (1–3 s).
+- `photograph(piece)` is the spec for the tablet renderer.

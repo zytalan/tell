@@ -10,6 +10,8 @@ export const grouped = (n: number): string => {
   const s = String(Math.round(n));
   return s.length < 5 ? s : s.replace(/\B(?=(\d{3})+$)/g, '\u2009');
 };
+/** A year in a sentence; those before the first have a true minus. */
+export const dated = (year: number): string => (year < 0 ? `\u2212${-year}` : String(year));
 export const inWords = (n: number): string => SMALL[n] ?? grouped(n);
 
 /** To two figures: nobody counted them. */

@@ -151,23 +151,28 @@ describe('finds', () => {
   });
 
   it('were written before the houses fell on them', () => {
-    // Letters of the last year of a town that was burned lie in its ashes, not in what was built over them.
+    // Letters of the last months of a town that was burned lie in its ashes, not in what was built over them; and what was
+    // written after the fire does not lie under it.
     const { ch } = ruins.country;
-    let told = 0;
-    for (const id of TOWNS)
+    const lore = new kit.Lore(world.planet, world.history);
+    let before = 0;
+    for (const id of [...TOWNS, 18])
       for (const e of ch.eventsOfTown(id)) {
-        if (e.t !== 'sack' || !e.burned || e.day < 0) continue;
+        if (e.t !== 'sack' || !e.burned) continue;
         const { site } = ruins.country.mound(id);
         const s = site.strata.find((x) => x.event === e.id);
         if (!s) continue;
         for (const f of ruins.finds(id)) {
           const p = corpus.writers.plan(f.doc);
-          if (p.at !== id || p.year !== e.year || p.day >= e.day || f.displaced !== 'no') continue;
-          expect(f.stratum, `${f.id} of day ${p.day}, sack on day ${e.day}`).toBeGreaterThanOrEqual(s.index);
-          told++;
+          if (p.at !== id || p.year !== e.year || f.displaced !== 'no') continue;
+          const note = `${f.id} of day ${p.day}, sack on day ${lore.dayOf(e)}`;
+          if (p.day <= lore.dayOf(e)) {
+            expect(f.stratum, note).toBeGreaterThanOrEqual(s.index);
+            before++;
+          } else expect(f.stratum, note).toBeLessThan(s.index);
         }
       }
-    expect(told).toBeGreaterThan(0);
+    expect(before).toBeGreaterThan(0);
   });
 });
 
@@ -195,19 +200,28 @@ describe('the piece in the hand', () => {
   }, 120_000);
 
   it('has the name of the forgotten hacked out where it stood', () => {
-    let struck = 0;
-    for (const id of [29, 170, 153])
-      for (const f of ruins.finds(id)) {
+    // Which stones outlived the chisel changes with every change of the texts, so they are looked for where kings are known
+    // to have struck names, until some have been met.
+    const { ch } = ruins.country;
+    const strikers = new Set(world.history.events.flatMap((e) => (e.t === 'erasure' ? [e.polity] : [])));
+    const towns = world.history.settlements.filter((t) => t.rule.some((r) => strikers.has(r.polity)) && ch.eventsOfTown(t.id).length > 12).map((t) => t.id);
+    let stones = 0;
+    for (const id of towns) {
+      for (const f of [...ruins.papers.ends(id).values()].flatMap((e) => e.finds)) {
         if (f.erased.length === 0) continue;
         const doc = corpus.doc(f.doc);
+        let struck = 0;
         for (const s of ruins.signs(f)) {
           const name = s.token.word < 0 ? undefined : doc.versions[s.version]!.words[s.token.word]?.name;
           if (name?.t !== 'person' || !f.erased.some((e) => e.person === name.id)) continue;
           expect(s.legible, `sign ${s.nth} of line ${s.line} on ${f.id}`).toBeLessThan(0.35);
           struck++;
         }
+        if (struck > 0) stones++;
       }
-    expect(struck).toBeGreaterThan(0);
+      if (stones >= 3) break;
+    }
+    expect(stones).toBeGreaterThanOrEqual(3);
   }, 120_000);
 });
 

@@ -1,5 +1,5 @@
 /** The two ways to put the photograph on a canvas: the graphics card, and `software.ts` where there is none. */
-import { rimSpot, turn, unproject, type Eye, type Stage } from './camera.ts';
+import { turn, unproject, type Eye, type Stage } from './camera.ts';
 import { datum, faceLevel, hang, looksAt, OPTICS, STEPS, type Look, type Level, type Mode } from './shade.ts';
 import { FACE_VERTEX, ROOM_FRAGMENT, ROOM_VERTEX, surfaceFragment, WALL_ROWS, WALL_VERTEX } from './shader.ts';
 import { render, type Plate } from './software.ts';
@@ -13,10 +13,6 @@ export interface Scene {
   azimuth: number;
   elevation: number;
   mode: Mode;
-  /** Picture pixels per pixel of the page, for things that keep their size on the screen. */
-  ratio: number;
-  /** Strength of the glow that shows where the lamp stands, 0..1. */
-  spill: number;
 }
 
 export interface Painter {
@@ -173,8 +169,6 @@ export class GlPainter implements Painter {
     gl.bindVertexArray(this.bare);
     gl.useProgram(this.room.program);
     gl.uniform2f(this.to(this.room, 'uPicture'), width, height);
-    const [sx, sy] = rimSpot(scene.azimuth, width, height, 2 * scene.ratio);
-    gl.uniform4f(this.to(this.room, 'uSpill'), sx, sy, 90 * scene.ratio, plate ? scene.spill * (0.5 - 0.42 * Math.min(1, scene.elevation / 75)) : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (!plate) return;
 

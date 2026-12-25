@@ -245,6 +245,8 @@ export type Displacement =
   | 'fill'
   /** Turned up by a later pit or trench. */
   | 'pit'
+  /** One piece of several, brought up into the topsoil by foxes, roots and ploughs. The rest lies below it. */
+  | 'burrow'
   /** Built into a later wall. */
   | 'reused'
   | 'heirloom'

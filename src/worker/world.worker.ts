@@ -2,9 +2,9 @@
  * The world lives here, off the main thread. It is made stage by stage, or taken from the store, and answers questions as
  * soon as the stage they are about is known.
  */
-import { STAGES, World } from '../world.ts';
+import { STAGES, World, type Stage } from '../world.ts';
 import { pack, unpack } from './pack.ts';
-import type { FromWorker, ToWorker } from './protocol.ts';
+import type { FromWorker, Role, ToWorker } from './protocol.ts';
 import { QUERIES, type AnyQuery } from './queries/index.ts';
 import { Store } from './store.ts';
 
@@ -26,7 +26,15 @@ async function prepared(seed: string): Promise<Record<string, unknown> | undefin
 /** Let messages in that came while a stage was being made. */
 const breathe = (): Promise<void> => new Promise((go) => setTimeout(go, 0));
 
-async function open(seed: string): Promise<void> {
+/** Stages asked for from the first worker, where there is no store in which both could look. */
+const lent = new Map<string, (bytes: ArrayBuffer) => void>();
+const borrow = (seed: string, stage: Stage): Promise<ArrayBuffer> =>
+  new Promise((take) => {
+    lent.set(`${seed}/${stage}`, take);
+    post({ t: 'lacks', seed, stage });
+  });
+
+async function open(seed: string, role: Role): Promise<void> {
   const mine = ++turn;
   const w = new World(seed);
   world = w;
@@ -34,7 +42,7 @@ async function open(seed: string): Promise<void> {
   try {
     const files = await prepared(seed);
     for (const stage of STAGES) {
-      const kept = files ? undefined : await store.fetch(seed, stage);
+      const kept = files ? undefined : ((await store.fetch(seed, stage)) ?? (role === 'second' ? await borrow(seed, stage) : undefined));
       if (mine !== turn) return;
       if (files) w.take(files[stage]);
       else if (kept) w.take(unpack(kept));
@@ -47,7 +55,7 @@ async function open(seed: string): Promise<void> {
       if (mine !== turn) return;
       serve();
     }
-    if (!files) await store.touch(seed);
+    if (!files && role === 'first') await store.touch(seed);
   } catch (e) {
     post({ t: 'broken', seed, why: e instanceof Error ? (e.stack ?? e.message) : String(e) });
   }
@@ -59,7 +67,7 @@ function serve(): void {
   for (const q of waiting) {
     const query = QUERIES[q.query as keyof typeof QUERIES] as AnyQuery | undefined;
     if (!query) post({ t: 'failed', id: q.id, why: `Nobody here knows about ${q.query}` });
-    else if (!world || world.seed !== q.seed || !world.knows(query.needs)) later.push(q);
+    else if (!world || world.seed !== q.seed || !world.knows(typeof query.needs === 'function' ? query.needs(q.args) : query.needs)) later.push(q);
     else
       try {
         const value = query.run(world, q.args);
@@ -96,9 +104,22 @@ function rehearse(w: World, year: number): void {
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
-  if (m.t === 'open') void open(m.seed);
-  else {
-    waiting.push(m);
-    serve();
+  switch (m.t) {
+    case 'open':
+      void open(m.seed, m.role);
+      return;
+    case 'lend':
+      if (world?.seed === m.seed && world.knows(m.stage)) {
+        const bytes = pack(world.dry(m.stage)).buffer as ArrayBuffer;
+        post({ t: 'lent', seed: m.seed, stage: m.stage, bytes }, [bytes]);
+      }
+      return;
+    case 'lent':
+      lent.get(`${m.seed}/${m.stage}`)?.(m.bytes);
+      lent.delete(`${m.seed}/${m.stage}`);
+      return;
+    case 'ask':
+      waiting.push(m);
+      serve();
   }
 };

@@ -65,11 +65,15 @@ export interface Told {
   story?: { part: number; lines: { en: string; words: { form: Form; gloss: string }[] }[] };
   /** What they heard in a reading: which stretch, what they took it for. */
   heard: { line: number; place: number; concept?: ConceptId; site?: SettlementId; sure: number }[];
+  /** What they wrote themselves, line by line, in their own hand: their name first. A sign without a name is one of their own. */
+  written?: { sign?: string; glyph: Glyph; gap: boolean }[][];
 }
 
 export interface Scene {
   lines: Line[];
   told: Told;
+  /** What was really the case with something that was said, by the number of its line. Not to be shown before the end. */
+  truth?: { line: number; text: string }[];
 }
 
 export interface Portrait {

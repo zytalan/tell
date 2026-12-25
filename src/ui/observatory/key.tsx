@@ -2,6 +2,7 @@
 import { useMemo } from 'preact/hooks';
 import type { FilmModel, NamesModel } from '../../worker/queries/atlas.ts';
 import { useAsk } from '../client.ts';
+import { hrefOf } from '../parts/thing.tsx';
 import type { Layer } from '../router.ts';
 import { night } from '../settings.ts';
 import { swatchOf } from './swatches.ts';
@@ -15,6 +16,8 @@ interface Entry {
   label: number;
   text: string;
   count?: number;
+  /** The sheet about it. */
+  href?: string;
 }
 
 export function Key({ film, year, layer }: { film: FilmModel; year: number; layer: Layer }) {
@@ -35,7 +38,7 @@ export function Key({ film, year, layer }: { film: FilmModel; year: number; laye
               <rect x="0.5" y="0.5" width="21" height="11" fill={`rgb(${r} ${g} ${b} / ${layer === 'population' ? 0.62 : 0.42})`} stroke={`rgb(${r} ${g} ${b})`} stroke-width="1" />
             </svg>
             <span>
-              {e.text}
+              {e.href ? <a href={e.href}>{e.text}</a> : e.text}
               {e.count !== undefined && `, ${e.count}`}
             </span>
           </li>
@@ -61,7 +64,7 @@ function entriesOf(film: FilmModel, year: number, layer: Layer, names: NamesMode
       return tally((id) => now(film.peoples[id]!.family)).flatMap(([label, count]) => (text.has(label) ? [{ label, text: text.get(label)!, count }] : []));
     }
     case 'writing':
-      return year >= film.end ? [] : (names?.scripts ?? []).map(([label, text]) => ({ label, text }));
+      return year >= film.end ? [] : (names?.scripts ?? []).map(([label, text]) => ({ label, text, href: hrefOf('script', label) }));
     case 'faiths': {
       const text = new Map(names?.gods);
       return tally((id) => now(film.peoples[id]!.faith)).flatMap(([label, count]) => (text.has(label) ? [{ label, text: text.get(label)!, count }] : []));

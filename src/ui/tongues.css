@@ -1,0 +1,569 @@
+/* Languages and words. Their own words stand in italics, sounds in the letters of phoneticians; both are never bold. */
+
+.word {
+  font-family: var(--sound);
+  font-style: italic;
+}
+
+a .word,
+a.word {
+  text-decoration-color: var(--rule);
+}
+
+.heard {
+  white-space: nowrap;
+}
+
+/* The mark behind a word that can be heard: small enough to be read over, large enough to be hit. */
+.hear {
+  position: relative;
+  display: inline-block;
+  width: 13px;
+  margin-left: 3px;
+  color: var(--ink-3);
+  line-height: 1;
+}
+
+.hear::after {
+  content: '';
+  position: absolute;
+  inset: -9px -7px;
+}
+
+.hear svg {
+  display: block;
+  overflow: visible;
+}
+
+.hear circle {
+  fill: currentColor;
+}
+
+.hear path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+
+.hear:hover,
+.hear.on,
+.letter.on,
+.on > .word,
+.on .part .word {
+  color: var(--accent);
+}
+
+.sheet h3 {
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 26px;
+  color: var(--ink-2);
+  margin: 18px 0 6px;
+}
+
+.group + h3,
+.group + .group {
+  margin-top: 22px;
+}
+
+.more.first {
+  margin: 0 0 10px;
+}
+
+.sheet small {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-2);
+}
+
+.sheet .note {
+  margin-bottom: 10px;
+}
+
+/* What a change made new. */
+.fresh {
+  color: var(--accent);
+}
+
+.drawing.family a {
+  text-decoration: none;
+}
+
+.drawing.family text {
+  font: 400 14px var(--read);
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--sheet);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.drawing.family g > text {
+  font: 400 11.5px var(--letter);
+  fill: var(--ink-2);
+}
+
+.drawing.family g > text.own {
+  font: 400 15px var(--read);
+  fill: var(--ink);
+}
+
+/* Tables: hairlines between rows, none between columns. */
+.sheet table {
+  border-collapse: collapse;
+}
+
+.sheet th {
+  font-weight: 400;
+  text-align: left;
+  color: var(--ink-2);
+}
+
+.consonants {
+  width: 100%;
+}
+
+.consonants thead th {
+  font-size: 13px;
+  line-height: 20px;
+  padding: 0 0 2px 7px;
+}
+
+.consonants tbody tr,
+.compare tbody tr,
+.paradigm tbody tr {
+  border-top: 1px solid var(--rule);
+}
+
+.consonants tbody tr:last-child,
+.compare tbody tr:last-child,
+.paradigm tbody tr:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.consonants tbody th {
+  font-size: 15px;
+  padding-right: 10px;
+}
+
+.consonants td {
+  padding: 1px 0;
+  line-height: 25px;
+}
+
+.letter {
+  padding: 1px 7px 2px;
+  color: var(--ink);
+}
+
+.letter:hover {
+  color: var(--accent);
+}
+
+.vowels {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 26px;
+  align-items: center;
+  margin-top: 18px;
+}
+
+.mouth {
+  position: relative;
+}
+
+.mouth .spot {
+  position: absolute;
+  transform: translate(calc(-100% - 5px), -52%);
+  white-space: nowrap;
+}
+
+.mouth .spot.round {
+  transform: translate(5px, -52%);
+}
+
+.mouth .letter {
+  padding: 0 2px;
+  background: var(--sheet);
+}
+
+.laws .example {
+  display: block;
+  color: var(--ink-2);
+}
+
+.laws .example .ipa {
+  color: var(--ink);
+}
+
+.laws .example .fresh {
+  color: var(--accent);
+}
+
+.laws .example .word {
+  font-style: normal;
+}
+
+.wide {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.compare {
+  width: 100%;
+}
+
+.compare th small {
+  display: block;
+  min-height: 18px;
+}
+
+.compare th,
+.compare td {
+  padding: 3px 12px 4px 0;
+  vertical-align: baseline;
+}
+
+.compare thead th {
+  color: var(--ink);
+}
+
+.compare small .hear {
+  margin-left: 0;
+}
+
+.compare tbody th,
+.paradigm tbody th {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.compare tbody th {
+  text-align: right;
+  width: 1.4rem;
+}
+
+.compare .far a,
+.compare .far .word {
+  color: var(--ink-3);
+}
+
+.compare .on a,
+.compare .on .word {
+  color: var(--accent);
+}
+
+.wide + p {
+  margin-top: 8px;
+}
+
+.sentence {
+  margin-bottom: 17px;
+}
+
+.sheet .sentence p + p {
+  margin-top: 1px;
+}
+
+.sentence .words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 15px;
+  align-items: baseline;
+}
+
+.stack {
+  display: inline-flex;
+}
+
+.part {
+  display: grid;
+}
+
+.part .word {
+  font-size: 18px;
+  line-height: 25px;
+}
+
+.part small {
+  white-space: nowrap;
+}
+
+.sentence .english {
+  color: var(--ink-2);
+}
+
+.paradigm {
+  margin-bottom: 16px;
+}
+
+.paradigm caption {
+  text-align: left;
+  padding-bottom: 4px;
+}
+
+.paradigm th,
+.paradigm td {
+  padding: 3px 26px 4px 0;
+}
+
+.paradigm thead th {
+  font-size: 15px;
+  padding-bottom: 1px;
+}
+
+.rows.endings li {
+  grid-template-columns: 7.4rem minmax(0, 1fr);
+}
+
+.entries {
+  columns: 2;
+  column-gap: 28px;
+}
+
+.entries li {
+  break-inside: avoid;
+  padding: 1px 0 2px;
+}
+
+.entries .means {
+  color: var(--ink-2);
+}
+
+.coming h2 {
+  color: var(--ink-3);
+}
+
+/* ---------------------------------------------------------------------------------- a word on its way --- */
+
+.sheet h1.word {
+  font-family: var(--sound);
+  font-style: italic;
+}
+
+.sheet .said .hear {
+  margin: 0 7px 0 0;
+}
+
+.path .tools {
+  display: flex;
+  gap: 22px;
+}
+
+.path .tools .more {
+  margin: 0 0 12px;
+}
+
+.weave {
+  position: relative;
+}
+
+.weave > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.weave .year {
+  font: 400 11.5px var(--letter);
+  font-variant-numeric: lining-nums;
+  fill: var(--ink-2);
+}
+
+.thread {
+  stroke: var(--ink-3);
+  stroke-width: 0.9;
+}
+
+.thread.loud {
+  stroke: var(--ink);
+  stroke-width: 1.8;
+}
+
+.lost {
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+
+.letter-full,
+.letter-new {
+  font-family: var(--sound);
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--sheet);
+  stroke-width: 7px;
+  stroke-linejoin: round;
+}
+
+.weave .fresh {
+  fill: var(--accent);
+}
+
+.event {
+  position: absolute;
+}
+
+.event p {
+  margin: 0;
+  line-height: 18px;
+}
+
+.sheet .event p + p {
+  margin-top: 4px;
+}
+
+.event .form {
+  display: block;
+  font-size: 17px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.event .what {
+  display: block;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.event .lect {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.broad .event p {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+
+.broad .event .what {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.legend {
+  margin-top: 16px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink-2);
+}
+
+.reflexes th,
+.reflexes td {
+  padding: 3px 9px 4px 0;
+  white-space: nowrap;
+}
+
+.reflexes thead th {
+  color: var(--ink);
+  padding-bottom: 7px;
+}
+
+.reflexes tbody tr {
+  border-top: 1px solid var(--rule);
+}
+
+.reflexes tbody tr:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.reflexes .ipa {
+  text-align: center;
+  min-width: 25px;
+}
+
+.reflexes tbody .ipa a {
+  text-decoration: none;
+  font-style: normal;
+}
+
+.reflexes tbody tr:hover .ipa a {
+  color: var(--accent);
+}
+
+.reflexes .means,
+.reflexes .between td {
+  color: var(--ink-2);
+}
+
+/* The word of this sheet stands first, set apart from the others by a stronger line. */
+.reflexes .own + tr {
+  border-top-color: var(--ink-2);
+}
+
+.reflexes .between td {
+  padding-top: 14px;
+  font-size: 15px;
+}
+
+@media (min-width: 761px) {
+  .sheet.drawn .pull {
+    display: inline;
+  }
+
+  .sheet.drawn.full {
+    width: min(1180px, calc(100vw - 40px));
+    padding: 0 max(0px, calc((min(1180px, 100vw - 40px) - 1080px) / 2));
+  }
+}
+
+/* On paper: the sheet and nothing else. */
+@media print {
+  @page {
+    margin: 16mm 14mm;
+  }
+
+  html,
+  body,
+  #app,
+  .observatory,
+  .sheet,
+  .sheet .body {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+
+  :root {
+    --sheet: #fff;
+    --paper: #fff;
+  }
+
+  .globe,
+  .time,
+  .corner,
+  .key,
+  .hands,
+  .under,
+  .slip,
+  .more,
+  .hear {
+    display: none !important;
+  }
+
+  .sheet section {
+    break-inside: auto;
+  }
+
+  .rows li,
+  .reflexes tr {
+    break-inside: avoid;
+  }
+}
+
+@media (max-width: 760px) {
+  .vowels {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .compare th,
+  .compare td {
+    padding-right: 14px;
+  }
+}

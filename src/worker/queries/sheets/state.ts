@@ -111,7 +111,7 @@ function now(t: Teller, id: PolityId): Rich[] {
   const writing = c.writingOf(id, y);
   if (writing >= 0) {
     const x = w.history.traditions[writing]!;
-    out.push(x.at === seat ? rich`Its scribes use letters that were made in this very town in ${x.year}.` : rich`Its scribes use the letters of ${t.town(x.at)}.`);
+    out.push(x.at === seat ? rich`Its scribes use ${t.script(writing)}, which was made in this very town in ${x.year}.` : rich`Its scribes use ${t.script(writing)}.`);
   } else out.push(['Nobody writes here.']);
   const near = c.neighboursOf(id, y).filter((x) => x !== lord && !vassals.includes(x)).slice(0, 4);
   if (near.length > 0) out.push(rich`Its neighbours are ${listed(near.map((x) => t.state(x)))}.`);

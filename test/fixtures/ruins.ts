@@ -7,4 +7,5 @@ export { FIELD } from '../../src/ruin/pieces.ts';
 export { makeRuins } from '../../src/ruin/index.ts';
 export { makeCorpus } from '../../src/text/corpus.ts';
 export { makeWriters } from '../../src/text/index.ts';
+export { Lore } from '../../src/text/lore.ts';
 export { loadScripts } from '../../tools/scripts.ts';

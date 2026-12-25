@@ -10,6 +10,10 @@ export interface Ref {
   text: string;
   /** What a name says in the language it was made in: "long well". */
   means?: string;
+  /** The word as segments (`Form`), where it stands by itself and can be listened to. */
+  say?: string;
+  /** A sign that stands for a whole word is called by its meaning, in small capitals as in the handbooks. */
+  caps?: true;
 }
 
 /** Phonetic notation inside a sentence. */
@@ -17,7 +21,12 @@ export interface Sound {
   ipa: string;
 }
 
-export type Bit = string | Ref | Sound;
+/** A form of some language that is quoted and has no page of its own: an ending, a sentence. */
+export interface Cited {
+  cite: string;
+}
+
+export type Bit = string | Ref | Sound | Cited;
 export type Rich = Bit[];
 
 /** Facts about one thing in the order in which one would tell them. Drawn by `src/ui/observatory/sheet.tsx`. */
@@ -28,10 +37,16 @@ export interface SheetModel {
   /** How the name was said, in phonetic notation, and what it meant. */
   said?: string;
   means?: string;
+  /** The end of the title is quoted from a language and stands in its letters. */
+  cite?: string;
+  /** The title is a word that can be listened to. */
+  say?: string;
   /** The first sentence says what the thing was. */
   opening: Rich[];
   parts: Part[];
   place?: Place;
+  /** What to outline on the map for things that have no outline of their own: the people that spoke a language. */
+  outline?: number;
   /** From when to when it was there: shown on the ruler of years. */
   life?: [from: number, to: number];
 }
@@ -42,6 +57,8 @@ export interface Place {
   km: number;
   /** Where it happened, for things that have no mark of their own on the map. */
   marks?: [number, number, number][];
+  /** Ways across the map: a word that went from people to people. */
+  ways?: { from: [number, number, number]; to: [number, number, number] }[];
 }
 
 export interface Dated {
@@ -58,7 +75,7 @@ export type Part =
   /** Things that happened, in order. `show` of them are visible at first. */
   | { t: 'annals'; head: string; rows: Dated[]; show: number }
   /** Lines with something at their left that they are sorted by: a number, a share, a name. */
-  | { t: 'list'; head: string; rows: { left: string; text: Rich }[]; show: number }
+  | { t: 'list'; head: string; rows: { left: string; text: Rich }[]; show: number; note?: Rich }
   /** A quantity through the years, drawn as a line, with what bent it. */
   | { t: 'curve'; head: string; from: number; step: number; values: number[]; unit: string; marks: { year: number; text: string; event?: number }[] }
   /** Who held it when: stretches of time one after the other, drawn as a ruler. */
@@ -66,7 +83,192 @@ export type Part =
   /** Parents above, children below. */
   | { t: 'kin'; head: string; parents: Ref[]; self: string; spouses: Ref[]; children: Ref[]; siblings: number }
   /** What led to a thing and what it led to. */
-  | { t: 'chain'; head: string; links: Link[] };
+  | { t: 'chain'; head: string; links: Link[] }
+  /** Languages as lines through time, each hanging from the one it came from. */
+  | { t: 'lines'; head: string; from: number; to: number; rows: Line[]; text: Rich[] }
+  /** The sounds of a language where they are made: consonants by place and manner, vowels by the place of the tongue. */
+  | { t: 'sounds'; head: string; places: string[]; rows: { name: string; cells: Letter[][] }[]; vowels: (Letter & { height: number; back: number; round: boolean })[]; text: Rich[] }
+  /** Sound laws in the order of time, each with a word that went through it. The last group is the language's own. */
+  | { t: 'laws'; head: string; groups: { as: Ref; from: number; to: number; rows: LawRow[] }[] }
+  /** The same meanings in several languages, side by side. */
+  | { t: 'compare'; head: string; columns: { ref: Ref; note: string }[]; rows: { left: string; cells: (Beside | null)[] }[]; text: Rich[] }
+  /** Sentences word by word. */
+  | { t: 'gloss'; head: string; text: Rich[]; sentences: Sentence[] }
+  /** One word taken apart, the shapes it can have, and where the endings come from. */
+  | { t: 'endings'; head: string; text: Rich[]; apart?: Sentence; tables: { caption: Rich; columns: string[]; rows: { label: string; cells: string[] }[] }[]; origins: { left: string; text: Rich }[] }
+  /** Ordinary words with their meanings; `all` says how to ask for the rest. */
+  | { t: 'glossary'; head: string; words: Ref[]; all: { lect: number; year: number; count: number } }
+  /** One word through time, from the top down: a thread for every sound. The last strand is the word itself. */
+  | { t: 'path'; head: string; strands: PathStrand[]; text: Rich[] }
+  /** The words of many languages under the sounds of the one they all go back to. */
+  | { t: 'reflexes'; head: string; from: Ref; letters: string[]; rows: Reflex[]; show: number; text: Rich[] }
+  /** The same signs at several times side by side. Where a column begins another script, it says which. */
+  | { t: 'shapes'; head: string; columns: { year: number; tool: string; script?: Ref }[]; rows: { sign: Ref; first: string; glyphs: (Drawn | null)[] }[]; show: number; text: Rich[] }
+  /** Signs with what they are read as. */
+  | { t: 'signs'; head: string; groups: { name: string; signs: SignCell[] }[]; show: number; text: Rich[] }
+  /** Figures: the signs that make them up, and a few numbers written with them. */
+  | { t: 'figures'; head: string; units: { n: number; sign: Ref; glyph: Drawn }[]; samples: { n: string; glyphs: Drawn[] }[]; text: Rich[] }
+  /** One sign from the first drawing to the last, with what happened to it. */
+  | { t: 'strokes'; head: string; rows: SignStage[]; text: Rich[] }
+  /** The thing a text is written on, to be turned under a lamp; asked for by itself, for it is large. */
+  | { t: 'object'; doc: number; /** Breadth and height in millimetres. */ size: [number, number]; caption: Rich; note: string; /** Its writing goes round it. */ round: boolean }
+  /** What a text says, sentence by sentence, and beside each what is not so. */
+  | { t: 'says'; head: string; lines: SaidLine[]; text: Rich[] }
+  /** The text as it stands on the object: line by line, word by word, sign by sign. */
+  | { t: 'words'; head: string; doc: number; versions: { language: Ref; script: Ref; signs: Record<number, Drawn>; lines: TextWord[][] }[] }
+  /** Texts in a list, by what they are and when they were written. */
+  | { t: 'papers'; head: string; town: number; year: number; text: Rich[]; genres: { genre: string; name: string; count: number }[]; rows: Paper[] }
+  /** Something that takes longer to find out: asked for by itself as soon as the sheet is there. */
+  | { t: 'later'; head: string; ask: Later };
+
+export interface PathStrand {
+  rows: PathRow[];
+  /** Strands that run into this one. The sounds of its first row count theirs, one strand after the other. */
+  joins: number[];
+}
+
+export interface PathRow {
+  year: number;
+  letters: Step[];
+  /** Written out whole: where it begins and ends, and where it passes from one language to another. */
+  full: boolean;
+  /** Here it enters another language. */
+  border?: Ref;
+  word: string;
+  say: string;
+  /** What happened; `more` has room only on a wide sheet. */
+  text: Rich;
+  more?: Rich;
+}
+
+export interface Reflex {
+  language: Ref;
+  word: Ref;
+  /** One cell for each sound of the old word, and one before and one behind them for what has no part in it. */
+  cells: string[];
+  /** The meaning, where it is another. */
+  means?: string;
+  how: 'own' | 'inherited' | 'borrowed';
+}
+
+/** Questions whose answer is more parts of a sheet. */
+export type Later =
+  | { query: 'grammar'; args: { lect: number; year: number } }
+  | { query: 'signs'; args: { script: number; year: number } }
+  | { query: 'papers'; args: { town: number; year: number } }
+  | { query: 'standsIn'; args: { sign: number } };
+
+export interface SaidLine {
+  text: Rich;
+  /** The event it tells of. */
+  event?: { id: number; year: number };
+  /** What it says that is not so, or does not say, and what was the case. */
+  flaws: { what: string; truth: Rich }[];
+}
+
+/** A word as somebody wrote it, with what can be said about it. */
+export interface TextWord {
+  signs: number[];
+  /** What they were meant for, as the handbooks write it: sounds, whole words, things not read aloud, numbers. */
+  read: { text: string; as: 'sound' | 'word' | 'class' | 'num' }[];
+  form: string;
+  say: string;
+  parts: { form: string; gloss: string }[];
+  /** A name, as we would write it; a link, if the chronicle knows whose it is. */
+  name?: string | Ref;
+  /** Where it stands on the object: from left and top, to right and bottom, in millimetres. */
+  box: [number, number, number, number];
+  /** The line on the object that begins with this word. */
+  row?: number;
+}
+
+export interface Paper {
+  ref: Ref;
+  year: number;
+  /** "clay tablet, a house" */
+  what: string;
+}
+
+/** A sign as the tool left it, in a box 400 high: a shape to fill, or, with `pen`, a line of that breadth. */
+export interface Drawn {
+  width: number;
+  d: string;
+  pen?: number;
+}
+
+export interface SignCell {
+  ref: Ref;
+  glyph: Drawn;
+  /** What it is read as: sounds in the letters of the handbooks, meanings, both or neither. */
+  sounds: string;
+  words: string;
+  /** Where and when, for a sign that stands among those of other scripts. */
+  note?: string;
+}
+
+export interface SignStage {
+  year: number;
+  glyph: Drawn;
+  tool: string;
+  /** Here it enters another script. */
+  border?: Ref;
+  text: Rich;
+}
+
+/** One language in a drawing of a family. */
+export interface Line {
+  ref: Ref;
+  from: number;
+  to: number;
+  /** Row of the language it came from, -1 when that is not in the drawing. */
+  up: number;
+  /** `own`: the sheet is about this one; `line`: its forebears. */
+  role: 'own' | 'line' | 'kin';
+  /** What became of it: `given-up` for another language, `silent`, or still `spoken`. */
+  end: 'given-up' | 'silent' | 'spoken';
+}
+
+export interface Letter {
+  ipa: string;
+  say: string;
+}
+
+export interface LawRow {
+  year: number;
+  name: string;
+  /** What it did, in a sentence. */
+  gloss: string;
+  /** The language it was taken over from, if it did not begin here. */
+  from?: Ref;
+  example?: { before: Step[]; after: Step[]; ref: Ref };
+}
+
+/** One sound of a word that has gone through a change. */
+export interface Step {
+  ipa: string;
+  /** The mark of stress stands before it: where it was, or because the accent has moved. */
+  stress?: 'kept' | 'moved';
+  /** Its place in the word as it was before; -1 for a sound that came in. */
+  from: number;
+  /** It is not what it was. */
+  fresh: boolean;
+  /** The vowel that bears the stress. */
+  loud?: true;
+}
+
+/** A word in a comparison. */
+export interface Beside {
+  /** Several where the thing is said with several words: "five one" for six. */
+  refs: Ref[];
+  /** Of one origin with the word in the first column. */
+  kin: boolean;
+  loan: boolean;
+}
+
+export interface Sentence {
+  words: { parts: { form: string; gloss: string }[]; say: string }[];
+  english: Rich;
+}
 
 export interface Link {
   year: number;
@@ -115,6 +317,12 @@ export function capital(text: Rich): Rich {
   return typeof first === 'string' ? [first.charAt(0).toUpperCase() + first.slice(1), ...rest] : text;
 }
 
-export const plainText = (text: Rich): string => text.map((b) => (typeof b === 'string' ? b : isRef(b) ? b.text : b.ipa)).join('');
+export const plainText = (text: Rich): string => text.map((b) => (typeof b === 'string' ? b : isRef(b) ? b.text : 'cite' in b ? b.cite : b.ipa)).join('');
 
 export { isRef };
+
+/** How many sounds stand side by side where a word with all that runs into it is broadest. */
+export function breadth(strands: readonly { rows: readonly { letters: readonly unknown[] }[]; joins: readonly number[] }[], k = strands.length - 1): number {
+  const s = strands[k]!;
+  return Math.max(...s.rows.map((r) => r.letters.length), s.joins.reduce((n, j) => n + breadth(strands, j), 0) + 1.2 * Math.max(0, s.joins.length - 1));
+}

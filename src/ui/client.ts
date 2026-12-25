@@ -1,8 +1,14 @@
-/** The page's end of the line to the worker: opens worlds, asks questions, remembers answers. */
+/**
+ * The page's end of the line to the workers: opens worlds, asks questions, remembers answers.
+ *
+ * There are two. The first makes the world and answers for the map, the history and the languages, which takes a moment.
+ * What concerns writing can take seconds (three thousand texts of one town, the wear of a script through a thousand
+ * years), and nobody should have to wait behind it: a second worker with the same world answers for that.
+ */
 import { signal } from '@preact/signals';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import type { ProgressEvent } from '../kernel/progress.ts';
-import type { FromWorker, ToWorker } from '../worker/protocol.ts';
+import type { FromWorker, Role, ToWorker } from '../worker/protocol.ts';
 import type { Answer, Args, QueryName } from '../worker/queries/index.ts';
 import { STAGE_ORDER, type Stage } from './stages.ts';
 
@@ -26,22 +32,55 @@ export const ready = (): boolean => (opening.value?.known.length ?? 0) === STAGE
 const REMEMBERED = 240;
 const answers = new Map<string, Promise<unknown>>();
 const settled = new Map<string, unknown>();
-const open_ = new Map<number, { resolve(x: unknown): void; reject(e: Error): void }>();
-let worker: Worker | undefined;
+const open_ = new Map<number, { resolve(x: unknown): void; reject(e: Error): void; ask: Extract<ToWorker, { t: 'ask' }> }>();
+const workers: Partial<Record<Role, Worker>> = {};
+/** The world the second worker has, and whether it has given up. */
+let second: { seed?: string; broken: boolean } = { broken: false };
 let count = 0;
 
-function line(): Worker {
-  if (worker) return worker;
-  worker = new Worker(new URL('../worker/world.worker.ts', import.meta.url), { type: 'module' });
-  worker.onmessage = (e: MessageEvent<FromWorker>) => hear(e.data);
-  worker.onerror = (e) => {
+function line(role: Role): Worker {
+  let w = workers[role];
+  if (w) return w;
+  w = workers[role] = new Worker(new URL('../worker/world.worker.ts', import.meta.url), { type: 'module' });
+  w.onmessage = (e: MessageEvent<FromWorker>) => (role === 'first' ? hear(e.data) : overhear(e.data));
+  w.onerror = (e) => {
+    if (role === 'second') return forgo(e.message);
     const now = opening.peek();
     if (now) opening.value = { ...now, broken: e.message || 'The worker stopped' };
   };
-  return worker;
+  return w;
 }
 
-const send = (m: ToWorker): void => line().postMessage(m);
+const send = (m: ToWorker, role: Role = 'first'): void => line(role).postMessage(m);
+
+/** Questions about writing and about texts. */
+const WRITING = new Set<QueryName>(['signs', 'papers', 'standsIn', 'thing', 'grammar', 'dictionary']);
+const about = (query: string, args: unknown): Role => {
+  const kind = query === 'sheet' ? (args as Args<'sheet'>).kind : undefined;
+  return !second.broken && (WRITING.has(query as QueryName) || kind === 'script' || kind === 'sign' || kind === 'document') ? 'second' : 'first';
+};
+
+/** Let the second worker take up the world, once the first has all of it. */
+function follow(): void {
+  const now = opening.peek();
+  if (!now || !ready() || second.broken || second.seed === now.seed) return;
+  second.seed = now.seed;
+  send({ t: 'open', seed: now.seed, role: 'second' }, 'second');
+}
+
+/** Without the second worker everything still works, only that one waits longer: the first is asked instead. */
+function forgo(why: string): void {
+  console.warn(`The second worker stopped: ${why}`);
+  second.broken = true;
+  for (const o of open_.values()) if (WRITING.has(o.ask.query as QueryName) || o.ask.query === 'sheet') send(o.ask);
+}
+
+/** The second worker. Its stages are nobody's concern. */
+function overhear(m: FromWorker): void {
+  if (m.t === 'answer' || m.t === 'failed') hear(m);
+  else if (m.t === 'lacks') send({ t: 'lend', seed: m.seed, stage: m.stage });
+  else if (m.t === 'broken') forgo(m.why);
+}
 
 function hear(m: FromWorker): void {
   const now = opening.peek();
@@ -58,7 +97,13 @@ function hear(m: FromWorker): void {
       if (now?.seed === m.seed) opening.value = { ...now, event: m.event, fresh: true };
       return;
     case 'stage':
-      if (now?.seed === m.seed) opening.value = { ...now, known: [...now.known, m.stage], fresh: now.fresh || m.fresh };
+      if (now?.seed !== m.seed) return;
+      opening.value = { ...now, known: [...now.known, m.stage], fresh: now.fresh || m.fresh };
+      // Not in the same moment: the first pictures of the globe go first.
+      if (ready()) setTimeout(follow, 1200);
+      return;
+    case 'lent':
+      line('second').postMessage(m, [m.bytes]);
       return;
     case 'broken':
       if (now?.seed === m.seed) opening.value = { ...now, broken: m.why };
@@ -73,7 +118,7 @@ export function openWorld(seed: string): void {
   answers.clear();
   settled.clear();
   opening.value = { seed, known: [], fresh: false };
-  send({ t: 'open', seed });
+  send({ t: 'open', seed, role: 'first' });
 }
 
 /** Ask about the open world. The answer comes as soon as the stage it needs is known; the same question is sent once. */
@@ -89,7 +134,8 @@ export function ask<Q extends QueryName>(query: Q, args: Args<Q>): Promise<Answe
     return p as Promise<Answer<Q>>;
   }
   const id = ++count;
-  p = new Promise((resolve, reject) => open_.set(id, { resolve, reject }));
+  const question = { t: 'ask', id, seed, query, args } as const;
+  p = new Promise((resolve, reject) => open_.set(id, { resolve, reject, ask: question }));
   answers.set(key, p);
   p.then(
     (x) => {
@@ -102,7 +148,9 @@ export function ask<Q extends QueryName>(query: Q, args: Args<Q>): Promise<Answe
     answers.delete(oldest);
     settled.delete(oldest);
   }
-  send({ t: 'ask', id, seed, query, args });
+  const role = about(query, args);
+  if (role === 'second') follow();
+  send(question, role);
   return p as Promise<Answer<Q>>;
 }
 

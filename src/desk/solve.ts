@@ -40,6 +40,8 @@ export interface PuzzleKnown {
   share: number;
   /** For names of mounds: where. */
   mound?: number;
+  /** Words of the same meaning in several lists have the same number. */
+  means?: number;
 }
 
 export interface Puzzle {

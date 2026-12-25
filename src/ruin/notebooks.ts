@@ -104,23 +104,18 @@ function homeOf(a: Assay, comm: CommId): number {
   return best < 0 ? a.history.communities[comm]!.origin : a.history.landCells[best]!;
 }
 
+/** Topics in the order in which this visitor came to ask for them. */
+const asked = (r: Rng): typeof TOPICS[number][] => r.fork('topics').shuffle([...TOPICS]);
+
 function write(a: Assay, comm: CommId, lect: LectId, year: number, lost: number, r: Rng): FieldNotebook {
   const speech = a.tongues.speech(lect, year);
   const want = r.fork('size').between(85, 195);
   const words: FieldNotebook['words'] = [];
   const seen = new Set<string>();
   // One asks for what one can point at, a topic at a time, until the light goes or the speaker is tired.
-  for (const topic of r.fork('topics').shuffle([...TOPICS])) {
+  for (const topic of asked(r)) {
     if (words.length >= want) break;
-    const t = r.fork('topic', topic.id);
-    for (const id of topic.concepts) {
-      if (seen.has(id) || t.fork(id).chance(0.12)) continue;
-      const lexeme = speech.word(conceptOf(id).id);
-      if (lexeme < 0) continue;
-      seen.add(id);
-      const form = speech.form(lexeme);
-      words.push({ topic: topic.id, concept: id, form, heard: form });
-    }
+    jot(speech, topic, r, seen, words);
   }
   const useful = HABITS.map((h) => ({ h, at: words.filter((w) => h.hear(w.form) !== w.form).length / Math.max(1, words.length) })).filter((x) => x.at > 0.02 && x.at < 1.01);
   // Hardly anybody marks the stress, and that alone does not make a bad ear.
@@ -131,4 +126,29 @@ function write(a: Assay, comm: CommId, lect: LectId, year: number, lost: number,
   if (stress && r.fork('stress').chance(0.6)) habits.push(stress.h);
   for (const w of words) for (const h of habits) w.heard = h.hear(w.heard);
   return { lect, comm, year, lost, cell: homeOf(a, comm), habits: habits.map(({ id, note }) => ({ id, note })), words };
+}
+
+function jot(speech: ReturnType<Assay['tongues']['speech']>, topic: typeof TOPICS[number], r: Rng, seen: Set<string>, words: FieldNotebook['words']): void {
+  const t = r.fork('topic', topic.id);
+  for (const id of topic.concepts) {
+    if (seen.has(id) || t.fork(id).chance(0.12)) continue;
+    const lexeme = speech.word(conceptOf(id).id);
+    if (lexeme < 0) continue;
+    seen.add(id);
+    const form = speech.form(lexeme);
+    words.push({ topic: topic.id, concept: id, form, heard: form });
+  }
+}
+
+/** The same visitor went on in another notebook, which lay in a drawer: the topics that had not found room in the first. */
+export function secondNotebook(a: Assay, first: FieldNotebook, most = 70): FieldNotebook {
+  const r = Rng.of(a.planet.seed, 'ruin', 'notebooks').fork(first.comm);
+  const speech = a.tongues.speech(first.lect, first.year);
+  const seen = new Set(first.words.map((w) => w.concept));
+  const had = new Set(first.words.map((w) => w.topic));
+  const words: FieldNotebook['words'] = [];
+  for (const topic of asked(r)) if (!had.has(topic.id) && words.length < most) jot(speech, topic, r, seen, words);
+  const ears = first.habits.map((h) => HABITS.find((x) => x.id === h.id)!);
+  for (const w of words) for (const h of ears) w.heard = h.hear(w.heard);
+  return { ...first, words };
 }

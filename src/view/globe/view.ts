@@ -101,6 +101,7 @@ export class GlobeView {
   private hovered: Hit | undefined;
   private covered: Patch[] = [];
   private happened: readonly (readonly [number, number, number])[] = [];
+  private journeys: Float32Array[] = [];
   private towns: Town[] = [];
   private regions: Region[] = [];
   private landmarks: Region[] = [];
@@ -247,6 +248,12 @@ export class GlobeView {
   /** Where something happened that has no mark of its own, or where somebody lived. */
   setSpots(at: readonly (readonly [number, number, number])[]): void {
     this.happened = at;
+    this.touch();
+  }
+
+  /** Ways from people to people. They leave the straight line a little, so that one there and one back lie side by side. */
+  setJourneys(ways: readonly { from: readonly [number, number, number]; to: readonly [number, number, number] }[]): void {
+    this.journeys = ways.map(({ from: a, to: b }) => arc(a, b));
     this.touch();
   }
 
@@ -702,6 +709,7 @@ export class GlobeView {
       frame,
       covered: this.covered,
       spots: this.happened,
+      journeys: this.journeys,
       towns: this.layer === 'nothing' ? [] : this.towns,
       regions: this.regions,
       ways: this.layer === 'trade' ? this.ways : [],
@@ -790,6 +798,24 @@ export class GlobeView {
 }
 
 /** A way through the middles of cells as a line without corners. */
+/** The way from one point of a sphere to another in a shallow bow to the right. */
+function arc(a: readonly [number, number, number], b: readonly [number, number, number]): Float32Array {
+  const STEPS = 28;
+  const angle = Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
+  const aside = [b[1] * a[2] - b[2] * a[1], b[2] * a[0] - b[0] * a[2], b[0] * a[1] - b[1] * a[0]];
+  const n = Math.hypot(...aside) || 1;
+  const out = new Float32Array((STEPS + 1) * 3);
+  for (let k = 0; k <= STEPS; k++) {
+    const t = k / STEPS;
+    const [p, q] = angle < 1e-4 ? [1 - t, t] : [Math.sin((1 - t) * angle) / Math.sin(angle), Math.sin(t * angle) / Math.sin(angle)];
+    const bow = (Math.sin(Math.PI * t) * angle * 0.16) / n;
+    const v = [0, 1, 2].map((i) => p * a[i]! + q * b[i]! + bow * aside[i]!);
+    const l = Math.hypot(v[0]!, v[1]!, v[2]!);
+    out.set(v.map((x) => x / l), k * 3);
+  }
+  return out;
+}
+
 function smoothPath(points: number[][]): Float32Array {
   const out: number[] = [];
   const get = (k: number): number[] => points[clamp(k, 0, points.length - 1)]!;

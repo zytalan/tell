@@ -2,9 +2,15 @@
 import type { ProgressEvent } from '../kernel/progress.ts';
 import type { Stage } from '../world.ts';
 
+/** `first` makes the world and keeps it; `second` only takes up what the first has made, and answers questions about texts. */
+export type Role = 'first' | 'second';
+
 export type ToWorker =
-  | { t: 'open'; seed: string }
-  | { t: 'ask'; id: number; seed: string; query: string; args: unknown };
+  | { t: 'open'; seed: string; role: Role }
+  | { t: 'ask'; id: number; seed: string; query: string; args: unknown }
+  /** The second worker needs a stage and could not find it in the store. */
+  | { t: 'lend'; seed: string; stage: Stage }
+  | { t: 'lent'; seed: string; stage: Stage; bytes: ArrayBuffer };
 
 export type FromWorker =
   | { t: 'progress'; seed: string; event: ProgressEvent }
@@ -12,4 +18,6 @@ export type FromWorker =
   | { t: 'stage'; seed: string; stage: Stage; fresh: boolean }
   | { t: 'answer'; id: number; value: unknown }
   | { t: 'failed'; id: number; why: string }
-  | { t: 'broken'; seed: string; why: string };
+  | { t: 'broken'; seed: string; why: string }
+  | { t: 'lacks'; seed: string; stage: Stage }
+  | { t: 'lent'; seed: string; stage: Stage; bytes: ArrayBuffer };

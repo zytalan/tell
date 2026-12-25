@@ -1,0 +1,111 @@
+/**
+ * The one who still speaks it: a person, the evenings with them, and what they leave. See docs/spec/speaker.md and
+ * docs/notes/speaker.md.
+ */
+import { Rng } from '../kernel/index.ts';
+import type { SettlementId } from '../history/types.ts';
+import type { World } from '../world.ts';
+import { passing, leavings } from './after.ts';
+import { makeLife, type Life } from './life.ts';
+import { look, type Land } from './land.ts';
+import { Numbers } from './numbers.ts';
+import { Own } from './own.ts';
+import { portrait } from './portrait.ts';
+import { perform } from './perform.ts';
+import { Story } from './story.ts';
+import { index, Memory, Telling, X } from './talk.ts';
+import type { Asked, Evening, Leavings, Portrait, Scene, Speaker, When } from './types.ts';
+
+export * from './types.ts';
+
+/** What the table of the expedition knows and the world alone does not say. Without it the nearest mounds are taken. */
+export interface Surroundings {
+  /** The mounds of the concession. */
+  sites?: readonly SettlementId[];
+  /** Years in which visitors wrote down words, from the notebooks. */
+  visits?: readonly number[];
+}
+
+/** The evenings there have been, worked through once and kept. */
+interface Step {
+  key: string;
+  after: Memory;
+  scene: Scene;
+}
+
+export class Person implements Speaker {
+  readonly who: Portrait;
+  readonly own: Own;
+  readonly land: Land;
+  readonly life: Life;
+  readonly numbers: Numbers;
+  readonly story: Story;
+  private steps: Step[] = [];
+
+  constructor(
+    readonly world: World,
+    readonly key: string,
+    around: Surroundings,
+  ) {
+    const { history: h, tongues, chronicle, planet } = world;
+    this.own = new Own(tongues, h.last, h.options.presentYear);
+    this.land = look(planet, h, chronicle, this.own, around.sites);
+    this.numbers = new Numbers(planet.seed, h);
+    this.life = makeLife(key, this.own, this.land, this.numbers, h.communities[h.last]!.pantheon.at(-1)?.gods ?? [], around.visits ?? []);
+    this.story = new Story(world, this.own);
+    this.who = portrait(this.x({ year: 1, evening: 0 }, new Memory()));
+  }
+
+  x(when: When, past: Memory): X {
+    return new X(this.life, this.own, this.land, this.numbers, when, past, Rng.of('speaker', this.world.planet.seed, this.key, 'evening', index(when)), this.story);
+  }
+
+  alive(when: When): boolean {
+    return index(when) <= index(this.life.end);
+  }
+
+  /** What was said on the evenings there were. */
+  private after(past: readonly Evening[]): Memory {
+    let known = 0;
+    while (known < past.length && known < this.steps.length && this.steps[known]!.key === keyOf(past[known]!)) known++;
+    this.steps.length = known;
+    for (let i = known; i < past.length; i++) {
+      const { asked, when } = past[i]!;
+      const before = this.steps[i - 1]?.after ?? new Memory();
+      this.steps.push({ key: keyOf(past[i]!), ...this.play(before, asked, when) });
+    }
+    return this.steps.at(-1)?.after ?? new Memory();
+  }
+
+  private play(before: Memory, asked: Asked, when: When): { after: Memory; scene: Scene } {
+    const mem = before.copy();
+    const t = new Telling(this.x(when, before), mem);
+    perform(t, asked);
+    mem.evenings.push({ when, asked });
+    return { after: mem, scene: t.scene() };
+  }
+
+  evening(past: readonly Evening[], asked: Asked, when: When): Scene {
+    const before = this.after(past);
+    const { scene, after } = this.play(before, asked, when);
+    this.steps.push({ key: keyOf({ asked, when }), after, scene });
+    return scene;
+  }
+
+  passing(past: readonly Evening[]): Scene {
+    const mem = this.after(past).copy();
+    const last = past.at(-1)?.when ?? this.life.end;
+    const t = new Telling(this.x(last, mem), mem);
+    passing(t);
+    return t.scene();
+  }
+
+  leavings(past: readonly Evening[]): Leavings {
+    const mem = this.after(past).copy();
+    return leavings(this.x(past.at(-1)?.when ?? this.life.end, mem), mem);
+  }
+}
+
+const keyOf = (e: Evening): string => JSON.stringify([e.when.year, e.when.evening, e.asked]);
+
+export const makeSpeaker = (world: World, seed: string, around: Surroundings = {}): Person => new Person(world, seed, around);

@@ -47,6 +47,8 @@ const GLIDE = 420;
 const REST = 110;
 const DWELL = 260;
 const IDLE_AFTER = 5000;
+/** A lamp that nobody moves is only worth its frames when they come at this share of the full resolution. */
+const STEADY = 0.7;
 /** Height in pixels of the strip that the scale bar needs. */
 const FOOT = 36;
 /** More picture pixels than this are not worth their cost on any screen. */
@@ -215,7 +217,7 @@ export class ObjectView {
     return fit(this.framed, this.stage.width, this.stage.height);
   }
 
-  /** Let the lamp circle slowly by itself when nobody touches it. Never with reduced motion. */
+  /** Let the lamp circle slowly by itself when nobody touches it. Never with reduced motion, nor on a card that could only show it blurred. */
   get idle(): boolean {
     return this.wander;
   }
@@ -347,7 +349,7 @@ export class ObjectView {
   /** Move lamp and eye on by one frame. True while there is more to come. */
   private advance(now: number, dt: number): boolean {
     let moving = false;
-    if (this.wander && !this.calm.matches && this.fingers.size === 0) {
+    if (this.wander && !this.calm.matches && this.haste >= STEADY && this.fingers.size === 0) {
       if (now - this.touched > IDLE_AFTER) {
         const { azimuth, elevation } = lampAt(this.goal);
         this.goal = placeOf(azimuth + dt * 0.009, Math.min(elevation, 24));
@@ -389,7 +391,7 @@ export class ObjectView {
     const height = Math.max(1, Math.round(this.stage.height * k));
     const { azimuth, elevation } = lampAt(this.place);
     const { eye } = this;
-    return { width, height, eye: { ...eye, scale: (eye.scale * this.stage.width) / width }, azimuth, elevation, mode: this.look, ratio: k, spill: this.look === 'height' ? 0 : 1 };
+    return { width, height, eye: { ...eye, scale: (eye.scale * this.stage.width) / width }, azimuth, elevation, mode: this.look };
   }
 
   private size({ width, height }: Scene): void {

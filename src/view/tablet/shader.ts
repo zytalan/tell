@@ -1,6 +1,6 @@
 /**
  * The photograph on the graphics card. Formulas and numbers are those of `software.ts`, line for line where possible; a
- * change in one belongs in the other. What is added here is the view from the side and the lamp's glow at the frame.
+ * change in one belongs in the other. What is added here is the view from the side.
  */
 import { BOUNCE, COAT, HEIGHT_GAIN, HEIGHT_GREY, LAMP, LAMP_RADIUS, METAL_ROOM, ROOM, ROOM_LEVEL } from './shade.ts';
 
@@ -103,15 +103,11 @@ vec3 film(vec3 x) {
 }
 `;
 
-/** Black velvet, and where the lamp stands: a little of its light spilling over the frame. */
+/** Black velvet. */
 export const ROOM_FRAGMENT = `${HEAD}${FILM}
-uniform vec4 uSpill;
 out vec4 oColour;
 void main() {
-  vec2 d = vec2(gl_FragCoord.x, uPicture.y - gl_FragCoord.y) - uSpill.xy;
-  float r = dot(d, d) / (uSpill.z * uSpill.z);
-  float glow = uSpill.w * (0.75 * exp(-r * 9.0) + 0.25 * exp(-r * 1.6));
-  oColour = vec4(vec3(1.0, 0.84, 0.62) * glow + grain(), 1.0);
+  oColour = vec4(vec3(grain()), 1.0);
 }
 `;
 

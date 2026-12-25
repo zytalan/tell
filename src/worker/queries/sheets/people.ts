@@ -9,7 +9,7 @@ import { glue, listed, rich, type Part, type Rich, type SheetModel } from '../ri
 import { meaningOf, type Teller } from '../teller.ts';
 import { familyOf, landmarkBy, placeOf } from './places.ts';
 
-const LIVED: Record<Lifeway, string> = { forager: 'hunters and gatherers', farmer: 'farmers', herder: 'herders', fisher: 'fishers' };
+export const LIVED: Record<Lifeway, string> = { forager: 'hunters and gatherers', farmer: 'farmers', herder: 'herders', fisher: 'fishers' };
 const BURIED: Record<Customs['burial'], string> = { inhumation: 'laid their dead in the earth', cremation: 'burned their dead', jar: 'buried their dead in jars', mound: 'raised mounds over their dead', exposure: 'left their dead to the birds' };
 const HOUSES: Record<Customs['house'], string> = { round: 'round houses', rectangular: 'square houses', courtyard: 'houses around a courtyard', longhouse: 'long houses' };
 const DESCENT: Record<Customs['descent'], string> = { patrilineal: 'counted descent through the father', matrilineal: 'counted descent through the mother', bilateral: 'counted descent through both parents' };
@@ -24,7 +24,7 @@ export function countryOf(w: World, comm: CommId, year: number): CellId[] {
 }
 
 /** Heads at every picture between two years. */
-function numbers(w: World, comm: CommId, from: number, to: number): { from: number; values: number[] } {
+export function numbers(w: World, comm: CommId, from: number, to: number): { from: number; values: number[] } {
   const shots = w.history.snapshots.filter((s) => s.year >= from && s.year <= to);
   return {
     from: shots[0]?.year ?? from,
@@ -37,7 +37,7 @@ function numbers(w: World, comm: CommId, from: number, to: number): { from: numb
 }
 
 /** The country most of these cells are. */
-function commonest(w: World, cells: readonly CellId[]): string {
+export function commonest(w: World, cells: readonly CellId[]): string {
   const n = new Map<string, number>();
   for (const c of cells) {
     const k = country(w.planet.biome[c]!);
@@ -53,7 +53,7 @@ function silent(w: World, comm: CommId): number | undefined {
   return last.died < 0 ? undefined : last.died;
 }
 
-const HOW: Record<string, string> = { conquest: 'after they had been conquered', prestige: 'because it was the language of the great', assimilation: 'little by little', settlers: 'when settlers came among them' };
+export const HOW: Record<string, string> = { conquest: 'after they had been conquered', prestige: 'because it was the language of the great', assimilation: 'little by little', settlers: 'when settlers came among them' };
 
 export function peopleSheet(t: Teller, id: CommId): SheetModel {
   const w = t.world;
@@ -98,8 +98,10 @@ export function peopleSheet(t: Teller, id: CommId): SheetModel {
 
   // Speech.
   const shifts = p.speech.filter((s) => s.t === 'shift' && s.of !== undefined);
-  if (shifts.length > 0)
-    parts.push({ t: 'prose', head: 'Their language', text: shifts.map((s) => rich`In ${s.from} they gave up the language of their parents for that of the ${t.people(s.of!)}${s.cause && HOW[s.cause] ? `, ${HOW[s.cause]}` : ''}.`) });
+  const lect = w.tongues.lectOf(id, seen);
+  const speech: Rich[] = [rich`${t.year >= p.born && (p.died < 0 || t.year < p.died) ? 'They speak' : 'They spoke'} ${t.language(lect)}${counted(w, lect)}.`];
+  speech.push(...shifts.map((s) => rich`In ${s.from} they gave up ${t.language(w.tongues.lectOf(id, s.from - 1))} for the language of the ${t.people(s.of!)}${s.cause && HOW[s.cause] ? `, ${HOW[s.cause]}` : ''}.`));
+  parts.push({ t: 'prose', head: 'Their language', text: speech });
 
   const daughters = h.communities.filter((x) => x.parent === id);
   if (p.parent >= 0 || daughters.length > 0)
@@ -119,12 +121,19 @@ export function peopleSheet(t: Teller, id: CommId): SheetModel {
   return { kind: 'people', id, title: t.people(id).text, said: t.ipa(form), ...(meaningOf(form) ? { means: meaningOf(form)! } : {}), opening, parts, ...(place ? { place } : {}), life: [p.born, gone ?? h.options.presentYear] };
 }
 
-const NEAR: Record<string, string> = { river: 'the river ', lake: 'the lake ', sea: 'the sea of ', gulf: 'the gulf of ', strait: 'the strait of ', island: 'the island of ', peak: 'the mountain ', volcano: 'the burning mountain ', range: 'the mountains of ', desert: 'the desert of ', plain: 'the plain of ', plateau: 'the high plain of ', forest: 'the forest of ', marsh: 'the marshes of ', cape: 'the cape of ', valley: 'the valley of ' };
+/** ", one of forty languages of its family" */
+function counted(w: World, lect: number): string {
+  const { infos } = w.tongues.archive;
+  const n = infos.filter((x) => x.family === infos[lect]!.family).length;
+  return n === 1 ? ', which has no relatives' : `, one of the ${inWords(n)} languages of its family`;
+}
+
+export const NEAR: Record<string, string> = { river: 'the river ', lake: 'the lake ', sea: 'the sea of ', gulf: 'the gulf of ', strait: 'the strait of ', island: 'the island of ', peak: 'the mountain ', volcano: 'the burning mountain ', range: 'the mountains of ', desert: 'the desert of ', plain: 'the plain of ', plateau: 'the high plain of ', forest: 'the forest of ', marsh: 'the marshes of ', cape: 'the cape of ', valley: 'the valley of ' };
 
 /** "goddess of storm and rivers" */
 export const titleOfGod = (d: Deity): string => `${d.sex === 'f' ? 'goddess' : 'god'} of ${listed(d.domains.map((x) => DOMAINS[x] ?? x)).join('')}`;
 
-function middleCell(w: World, cells: readonly CellId[]): CellId {
+export function middleCell(w: World, cells: readonly CellId[]): CellId {
   const at = placeOf(w, cells)!.at;
   const g = w.planet.grid;
   let best = cells[0]!;

@@ -1,8 +1,8 @@
 # The browser app
 
 What is built: the worker and its queries, the opening (title and prologue), the globe, the ruler of years, and the sheets
-about the world, peoples, towns, states, persons, events and landmarks. Order: `docs/spec/ui.md`. Not built yet: sheets for
-languages, words, scripts, signs, documents, gods and wars of their own; the tree, the desk; search.
+about the world, peoples, towns, states, persons, events, landmarks, languages and words. Order: `docs/spec/ui.md`. Not built
+yet: sheets for scripts, signs, documents, gods and wars of their own; the tree, the desk; search.
 
 ## Running it
 
@@ -12,7 +12,9 @@ languages, words, scripts, signs, documents, gods and wars of their own; the tre
 The prepared file is fetched only by the development server. Without it (and in the built app) the world is made in the
 worker, about a minute, and kept in IndexedDB. In development `window.globe` is the `GlobeView`.
 
-`npm run cli -- plate` writes `src/ui/title-plate.json`, the tablet of the title page: a real document of world `a`.
+`npm run cli -- plate` writes `src/ui/title-plate.json`, the tablet of the title page: a real document of world `a`, chosen
+for few and large signs. Its caption stands under the scale, never on the object. The lamp moves by itself only where the
+card draws fast enough; on slow ones the sharp still picture stays.
 
 ## Where things are
 
@@ -25,11 +27,15 @@ worker, about a minute, and kept in IndexedDB. In development `window.globe` is 
 | `src/worker/queries/teller.ts` | what things are called in a sentence, with the reference that becomes a link |
 | `src/worker/queries/events.ts` | every kind of event as a sentence and as a title; `annals` picks what to tell first |
 | `src/worker/queries/sheets/` | one file for each kind of sheet; `places.ts`: where a thing is and what sort of thing it is |
+| `src/worker/queries/sheets/language.ts`, `word.ts` | languages and words; `grammar.ts` beside the folder answers what takes the whole language: grammar and dictionary |
+| `src/worker/queries/descent.ts` | the way of a word as strands that run together: law by law, from lender to borrower, from parts to the whole |
+| `src/worker/queries/letters.ts` | which sound of a form answers which sound of the form before |
 | `src/worker/queries/rich.ts` | text with references, and the parts a sheet can have |
 | `src/ui/client.ts` | `ask`, `useAsk`: questions to the worker, the last 240 answers remembered |
 | `src/ui/router.ts` | the address behind the hash; `SHEETS` lists what has a sheet, all else is plain text |
 | `src/ui/observatory/` | the page, its state (`state.ts`), ruler (`time.tsx`), key, prologue, and `sheet.tsx`, which draws any sheet |
-| `src/ui/parts/` | `Thing` and `Words` (links), `Plate` (an object to turn), `drawings.tsx` (curve, spans, kin, chain) |
+| `src/ui/parts/` | `Thing`, `Word` and `Words` (links), `Hear` (the voice), `Plate` (an object to turn), `drawings.tsx` (curve, spans, kin, chain), `language.tsx`, `path.tsx` with `weave.ts` (the threads of a word; pure geometry) |
+| `src/ui/fonts/` | "Sounds": Gentium Plus 6.2 cut down to phonetic letters and all accents, under another name as its licence asks |
 | `src/view/globe/` | the globe; knows nothing of Preact |
 
 ## How to add a sheet
@@ -41,6 +47,21 @@ worker, about a minute, and kept in IndexedDB. In development `window.globe` is 
 3. A new kind of drawing is a new `Part` in `rich.ts` and a case in `Inside` (`src/ui/observatory/sheet.tsx`).
 
 A question of another shape goes into `src/worker/queries/index.ts` and is asked with `useAsk('name', args)`.
+
+4. What costs more than a tenth of a second is a part of kind `later`: the sheet comes at once, and the part asks its own
+   question when it is shown.
+
+## Languages and words
+
+- A language is called after its people. The one a people took up after giving up its own is its "later" one.
+- A word is asked about as part of a language (`wordId(lexeme, lect)`): the same word leads another life in the sister tongue.
+- Words of the languages are set in the transcription of handbooks (`scholar`) and in italics; phonetic notation (`ipa`) only
+  where sounds are the subject: in laws, in the drawing, in the table of relatives.
+- `path`: every sound is a thread. The ruler is stretched where much happened. A sound is written only where it changes, the
+  whole word where it begins, ends or enters another language. Threads come from aligning the word before and after each law.
+- `reflexes` lays relatives under the sounds of the word they go back to by following the same threads backwards.
+- Nothing sounds without a click. The voice (`src/voice`) is loaded when the pointer first comes near a mark.
+- A word that was borrowed is drawn on the globe as arrows from people to people (`Place.ways`).
 
 ## Decisions
 
