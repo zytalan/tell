@@ -2,6 +2,9 @@
 import { renderHints } from '../../src/script/tools.ts';
 import type { Cadmus, Script, Sign, SignReading, Tool } from '../../src/script/index.ts';
 import type { Babel } from '../../src/tongue/index.ts';
+import { describe, distance } from '../../src/script/compare.ts';
+import { isGoods, isPictured } from '../../src/script/goods.ts';
+import { picturesWith } from '../../src/script/shapes.ts';
 import { needsOf, sorted } from '../../src/script/sounds.ts';
 import { scholar } from '../../src/tongue/phon/index.ts';
 import { num, str, type Command } from '../args.ts';
@@ -18,8 +21,9 @@ const RED = [150, 60, 40] as const;
 const alive = (s: Script, year: number): Sign[] => s.signs.filter((x) => x.born <= year && (x.died < 0 || year < x.died));
 const now = (x: Sign, year: number): SignReading[] => x.readings.filter((r) => r.from <= year && year < r.to);
 const inForce = <T extends { from: number }>(list: readonly T[], year: number): T => list.filter((x) => x.from <= year).at(-1) ?? list[0]!;
-/** Signs for words and sounds: figures and dots between words do not count. */
-const real = (s: Script, year: number): number => alive(s, year).filter((x) => now(x, year).some((r) => r.reading.t !== 'num' && r.reading.t !== 'mark')).length;
+/** Signs for words and sounds: figures, pictures of wares and dots between words do not count. */
+const real = (s: Script, year: number): number => alive(s, year).filter((x) => now(x, year).some((r) => r.reading.t !== 'num' && r.reading.t !== 'mark' && r.reading.t !== 'goods')).length;
+const wares = (s: Script, year: number): number => alive(s, year).filter(isGoods).length;
 
 function family(t: Babel, c: Cadmus): string {
   const lines: string[] = [];
@@ -28,7 +32,7 @@ function family(t: Babel, c: Cadmus): string {
     const how = { invented: 'invented', borrowed: 'taken over', stimulated: 'thought up after a glimpse', reformed: 'set right' }[w.how];
     lines.push(`${'   '.repeat(depth)}${s.id}  ${how} for ${w.purpose} by the ${lectName(t, s.lect)}, ${s.born} to ${s.died}`);
     const pad = '   '.repeat(depth) + '     ';
-    lines.push(`${pad}${s.kind.map((k) => `${k.kind} from ${k.from} (${real(s, k.from)} signs)`).join(', ')}; at the end ${real(s, s.died - 1)} signs`);
+    lines.push(`${pad}${s.kind.map((k) => `${k.kind} from ${k.from} (${real(s, k.from)} signs)`).join(', ')}; at the end ${real(s, s.died - 1)} signs${wares(s, s.died - 1) > 0 ? ` and ${wares(s, s.died - 1)} pictures of wares` : ''}`);
     lines.push(`${pad}${s.tool.map((x) => `${x.tool} ${x.from}`).join(', ')}${s.second ? `; ${s.second.tool} beside it from ${s.second.from}` : ''}; ${s.direction.map((d) => `${d.dir} ${d.from}`).join(', ')}; words parted by ${s.divider.map((d) => `${d.mark} ${d.from}`).join(', ')}; figures ${s.numerals.kind}, by ${s.numerals.base}`);
     lines.push(`${pad}written in ${new Set(s.standards.map((x) => x.lect)).size} languages, spelling fixed ${s.standards.length} times, for the people who keep it in ${s.keepers.map((k) => k.from).join(', ')}`);
     for (const x of c.scripts) if (x.parent === s.id) show(x, depth + 1);
@@ -71,7 +75,8 @@ function picture(c: Cadmus, s: Script, years: readonly number[], cell: number, p
     const y0 = 24 + Math.floor(i / cols) * h;
     years.forEach((y, k) => {
       if (!alive(s, y).includes(x)) return;
-      const t = tool ?? inForce(s.tool, y).tool;
+      const usual = tool ?? inForce(s.tool, y).tool;
+      const t = isGoods(x) ? picturesWith(usual) : usual;
       const g = c.glyph(x.id, y, t);
       const scale = Math.min(1, 1.05 / g.width);
       paint(r, g, x0 + k * (cell + 6) + (cell - g.width * scale * cell) / 2, y0 + ((1 - scale) * cell) / 2, cell * scale, renderHints(t).nib, INK);
@@ -80,7 +85,7 @@ function picture(c: Cadmus, s: Script, years: readonly number[], cell: number, p
     const last = at[at.length - 1]!;
     const wide = Math.floor((w - 6) / 6);
     const sounds = now(x, last).flatMap((q) => (q.reading.t === 'sound' ? [ascii(q.reading.form) || '-'] : []));
-    const words = now(x, last).flatMap((q) => (q.reading.t === 'word' ? [q.reading.concept] : q.reading.t === 'class' ? [`(${q.reading.field})`] : q.reading.t === 'num' ? [String(q.reading.n)] : q.reading.t === 'mark' ? ['divider'] : []));
+    const words = now(x, last).flatMap((q) => (q.reading.t === 'word' ? [q.reading.concept] : q.reading.t === 'goods' ? [q.reading.concept.toUpperCase()] : q.reading.t === 'class' ? [`(${q.reading.field})`] : q.reading.t === 'num' ? [String(q.reading.n)] : q.reading.t === 'mark' ? [q.reading.what === 'total' ? 'total' : 'divider'] : []));
     r.text(x0, y0 + cell + 6, [sounds.join(' '), x.name ? `"${ascii(x.name)}"` : ''].join(' ').slice(0, wide), RED);
     r.text(x0 + (sounds.length > 0 ? sounds.join(' ').length * 6 + 6 + (x.name ? ascii(x.name).length * 6 + 18 : 0) : 0), y0 + cell + 6, words.join(', ').slice(0, Math.max(0, wide - sounds.join(' ').length - 1)), INK);
     r.text(x0, y0 + cell + 19, `${x.id} ${pedigree(c, x).replace(/[^\x20-\x7e]/g, '')}`.slice(0, wide), FAINT);
@@ -98,6 +103,12 @@ function one(t: Babel, c: Cadmus, s: Script, year: number): void {
     return [String(x.id), sounds.map((r) => letters(r.reading)).join(' '), others.map((r) => letters(r.reading)).join(' '), x.name ? scholar(x.name) : '', pedigree(c, x) + (x.mark ? `, ${x.mark}` : ''), sounds.map(cause).filter(Boolean).join('; ')];
   });
   console.log(`Signs in ${year}\n` + columns(rows));
+  const tool = picturesWith(inForce(s.tool, year).tool);
+  const drawn = signs
+    .filter((x) => isPictured(x, c.sign))
+    .map((x) => ({ ware: x.readings.flatMap((r) => (r.reading.t === 'goods' || r.reading.t === 'word' ? [r.reading.concept] : []))[0]!, d: distance(describe(c.picture(x.id, x.born, tool)), describe(c.picture(x.id, year, tool))) }))
+    .sort((a, b) => a.d - b.d);
+  if (drawn.length > 0) console.log(`\nPictures of wares against their first drawing (0.25: two hands, 0.35: hard to know again): ${drawn[drawn.length >> 1]!.d.toFixed(2)} in the middle, at worst ${drawn.slice(-4).map((x) => `${x.ware} ${x.d.toFixed(2)}`).join(', ')}`);
   const habits = s.habits;
   console.log(`\nHabits: closing consonants ${habits.coda}, mute vowel ${typeof habits.dummy === 'number' ? scholar(String.fromCharCode(habits.dummy)) : habits.dummy}, vowels ${habits.vowels}, long vowels ${habits.length}, double consonants ${habits.doubled}, class signs ${habits.classes ?? 'none'}`);
   console.log(`Spelling: ${s.standards.map((x) => `${lectName(t, x.lect)} as in ${x.soundsOf}`).slice(0, 12).join('; ')}${s.standards.length > 12 ? ` and ${s.standards.length - 12} more` : ''}`);

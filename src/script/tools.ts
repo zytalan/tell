@@ -37,7 +37,7 @@ const HINTS: Record<Tool, Hint> = {
 export const renderHints = (tool: Tool): Hint => HINTS[tool];
 
 /** The most work one sign can hold before its strokes run into each other. */
-const ROOM: Record<Tool, number> = { 'reed-clay': 13, 'point-clay': 13, chisel: 12, 'knife-wood': 8, pen: 11, brush: 13, 'leaf-stylus': 7 };
+export const ROOM: Readonly<Record<Tool, number>> = { 'reed-clay': 13, 'point-clay': 13, chisel: 12, 'knife-wood': 8, pen: 11, brush: 13, 'leaf-stylus': 7 };
 
 /** Radius of the dot that one touch of the tool leaves. Whatever was drawn, a dot ends up as about that. */
 const SPOT: Record<Tool, number> = { 'reed-clay': 0.1, 'point-clay': 0.045, chisel: 0.05, 'knife-wood': 0.05, pen: 0.065, brush: 0.06, 'leaf-stylus': 0.05 };
@@ -666,18 +666,24 @@ const TOLERANCE: Record<Tool, number> = {
 export const readFor = (glyph: Glyph, tool: Tool, style: Style): Limb[] =>
   chained(limbsOf(glyph, { tolerance: TOLERANCE[tool], ovals: style.boxes ? 'corners' : 'poles' }));
 
-/** Regular shape of a drawing, simplified until the tool has room for it. */
-export function shaped(ls: readonly Limb[], tool: Tool, style: Style, strict: number): Limb[] {
+/** Regular shape of a drawing, simplified until the tool has room for it. Whoever draws slowly gets more into the same space. */
+export function shaped(ls: readonly Limb[], tool: Tool, style: Style, strict: number, room = ROOM[tool]): Limb[] {
   // What belongs together is seen before it is broken up into wedges, not after.
   const first = tool === 'reed-clay' ? tidy(ls.map((l) => straight(l, style, 0.05))) : regular(ls, tool, style, strict);
-  if (tool !== 'reed-clay' && effort(first, tool) <= ROOM[tool]) return first;
-  return regular(reduce(first, tool, style, ROOM[tool]), tool, style, strict);
+  if (tool !== 'reed-clay' && effort(first, tool) <= room) return first;
+  return regular(reduce(first, tool, style, room), tool, style, strict);
 }
 
 /**
  * What a drawing becomes when it is made with a tool. `strict` says how orderly the scribes are, from the first who tried (0)
  * to an old school (1). Expects an upright drawing: the slant of the style is put in here.
  */
-export function asMadeWith(glyph: Glyph, tool: Tool, style: Style = plainStyle(tool), strict = 0.4): Glyph {
-  return dress(shaped(readFor(glyph, tool, style), tool, style, strict), tool, style, strict);
+export function asMadeWith(glyph: Glyph, tool: Tool, style: Style = plainStyle(tool), strict = 0.4, room = ROOM[tool]): Glyph {
+  return dress(shaped(readFor(glyph, tool, style), tool, style, strict, room), tool, style, strict);
 }
+
+/** So much more than into a sign goes into a picture that has to show its thing. */
+export const SLOWLY = 1.8;
+
+/** A thing as a clerk draws it beside a figure, with what he has in his hand. */
+export const pictureWith = (glyph: Glyph, tool: Tool, style?: Style, strict?: number): Glyph => asMadeWith(glyph, tool, style, strict, SLOWLY * ROOM[tool]);

@@ -21,7 +21,7 @@ The game made out of the world: a table laid once per seed (`makeTable`), and an
 | `seriation.ts` | layers in order by their pottery |
 | `seen.ts`, `deskview.ts` | the only places where views are made |
 | `end.ts` | the only place where the truth is told |
-| `auto.ts` | the automatic player: decides from views alone |
+| `auto.ts`, `digger.ts` | the automatic player, and its summers: decides from views alone |
 
 ## How it hangs together
 
@@ -39,3 +39,18 @@ The game made out of the world: a table laid once per seed (`makeTable`), and an
 - `prepare()` draws one piece ahead and says whether there was one: call it in idle time. The first pieces in a script take up to 2 s.
 - The first look at `desk` after an autumn has begun sorts the signs (1–3 s).
 - `photograph(piece)` is the spec for the tablet renderer.
+
+## Added to the contract after the interface was begun
+
+- `AskedFor` has `{ t: 'book' }`: the school notebook is left, once in a game. In every later winter's first scene `told.book` has what stands in it, as it is
+  written there; the words come onto the speaker's cards by themselves, with a note. `leavings.book` has the last pages, and their words come onto cards when the winter is over.
+- `send` takes `then`: up to twelve further squares of the mound that come one after the other, in the same way and as deep. `TeamView.then` has those still to come,
+  `TeamReport.squares` all squares of a week in which there were several.
+- `TeamView.left`: what is left of a team's week when it was done early. It goes into the next order if that comes before the next week, otherwise it is lost.
+- Moving within a mound: half a week for a square, a day for a sounding or a walk, nothing to the square beside the last one (`WITHIN_MOUND`).
+
+## The automatic player
+
+It walks (what lies on the grass shows where to dig: under a scratched stone there are three pieces on average, more under great walls), begins a mound with a sounding in the highest
+ground, opens the squares that promise most for the weeks they take, puts the ones beside them on the same order, and goes to another mound when that is worth the road. What it expects of
+a square (`USUALLY` in `digger.ts`) was compared with what came out over three worlds. Digging alone, without the desk, ten years take 20 s.

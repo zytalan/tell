@@ -88,7 +88,7 @@ function witness(t: Table, s: State, w: Witness): QuestionReveal['ways'][number]
   if (w.t === 'name') return { says, mound, held: true };
   const squares = s.pits.filter((p) => p.mound === mound);
   if (w.t === 'layer') {
-    const held = s.contexts.some((c) => c.mound === mound && (w.square === undefined || c.square === w.square) && t.square(mound, c.square).trench.layers[c.k]!.stratum === w.stratum);
+    const held = s.contexts.some((c) => c.mound === mound && (w.square === undefined || c.square === w.square) && t.square(mound, c.square).trench.layers[c.k]!.strata.includes(w.stratum));
     return { says, mound, held, ...(held ? {} : { near: squares.length === 0 ? 'nobody dug there' : 'your trenches there did not go so deep' }) };
   }
   const held = s.pieces.some((p) => p.find === w.find);
@@ -142,6 +142,8 @@ const truthOf = (r: Reading): { say: string; form?: Form } => {
       return r.form === '' ? { say: 'nothing: it was not spoken' } : { say: 'a sound', form: r.form };
     case 'word':
       return { say: `the word for ${english(r.concept)}` };
+    case 'goods':
+      return { say: `not spoken; a picture of what was counted: ${english(r.concept)}` };
     case 'class':
       return { say: `not spoken; it said that the word was something of the kind "${r.field}"` };
     case 'num':
@@ -189,7 +191,7 @@ function signTable(t: Table, s: State, d: Desk): SignReveal[] {
       const yours = s.values.get(type)?.value;
       const x = types[type]!;
       const out: SignReveal = { script: x.script, type, name: x.name, truly: say, uses: x.members.length, ...(form ? { form } : {}), ...(yours ? { yours } : {}) };
-      if (yours) out.right = yours.t === 'sound' ? form !== undefined && rightSound(yours.form, form) : yours.t === 'num' ? top.r.t === 'num' && top.r.n === yours.n : yours.t === 'word' ? top.r.t === 'word' && top.r.concept === yours.means : yours.t === 'divider' ? top.r.t === 'mark' : top.r.t === 'class';
+      if (yours) out.right = yours.t === 'sound' ? form !== undefined && rightSound(yours.form, form) : yours.t === 'num' ? top.r.t === 'num' && top.r.n === yours.n : yours.t === 'word' ? (top.r.t === 'word' || top.r.t === 'goods') && top.r.concept === yours.means : yours.t === 'divider' ? top.r.t === 'mark' : top.r.t === 'class';
       return out;
     })
     .sort((a, b) => a.script - b.script || b.uses - a.uses || a.type - b.type);
@@ -299,7 +301,7 @@ function chronicle(t: Table, s: State, mound: number): ChronicleReveal | undefin
   const town = t.world.history.settlements[site]!;
   const lect = t.world.tongues.lectOf(town.people[0]!.comm, town.founded + 30);
   const layers = order.map((layer) => {
-    const strata = [...new Set(s.contexts.filter((c) => c.layer === layer).map((c) => t.square(mound, c.square).trench.layers[c.k]!.stratum))].map((k) => at.strata[k]!);
+    const strata = [...new Set(s.contexts.filter((c) => c.layer === layer).flatMap((c) => t.square(mound, c.square).trench.layers[c.k]!.strata))].map((k) => at.strata[k]!);
     const from = Math.min(...strata.map((x) => x.from));
     const to = Math.max(...strata.map((x) => x.to));
     return { label: labelOf(s, layer), from, to, what: strata.slice(0, 3).map((x) => happened(x, names, (id) => ch.event(id))).join('; ') };

@@ -252,6 +252,66 @@ button:hover:not([disabled]) {
   line-height: 22px;
 }
 
+/* Expeditions under way. */
+.title .begun {
+  display: grid;
+  margin-top: 8px;
+}
+
+.title .begun li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 14px;
+  align-items: baseline;
+  padding: 4px 0;
+}
+
+.title .begun button {
+  font-size: 17px;
+  line-height: 26px;
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.title .begun .drop {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+.title .last {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  font-size: 15px;
+}
+
+.title .file {
+  position: relative;
+  cursor: pointer;
+}
+
+.title .file:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.title .file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.title .file:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
 .seed {
   display: flex;
   align-items: baseline;

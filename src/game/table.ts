@@ -10,7 +10,7 @@ import { makeConcession } from '../ruin/concession.ts';
 import { makeRuins, type Tells } from '../ruin/index.ts';
 import { makeNotebooks } from '../ruin/notebooks.ts';
 import { makeQuestions } from '../ruin/questions.ts';
-import type { Concession, FieldNotebook, Find, Question, Site, SiteId, Trench } from '../ruin/types.ts';
+import type { Concession, FieldNotebook, Find, Layer, Question, Site, SiteId, Trench } from '../ruin/types.ts';
 import { makeSpeaker } from '../speaker/index.ts';
 import type { Speaker } from '../speaker/types.ts';
 import { makeCorpus } from '../text/corpus.ts';
@@ -18,7 +18,7 @@ import { makeWriters } from '../text/index.ts';
 import type { Corpus } from '../text/types.ts';
 import type { Form } from '../tongue/types.ts';
 import type { World } from '../world.ts';
-import { LEAST_ROAD, MARCHING_DAYS, MOST_ROAD, SOUNDING } from './rules.ts';
+import { ashIn, LEAST_ROAD, MARCHING_DAYS, MOST_ROAD, SEAM, SOUNDING } from './rules.ts';
 
 /** What was chosen for this world, as plain data: worth keeping, since choosing takes most of the time. */
 export interface Chosen {
@@ -47,6 +47,46 @@ export interface Lying {
   sounded: boolean;
 }
 
+/** What a pick can tell apart in one square: a layer of the ground, or several thin ones of one earth, taken together. */
+export interface Phase extends Layer {
+  /** All that are in it, the uppermost first. `stratum` is the thickest of them. */
+  strata: number[];
+}
+
+/** A square as it can be dug. */
+export interface Opened extends Trench {
+  layers: Phase[];
+}
+
+/** Nobody draws a line where the earth above it and the earth below it look the same, unless both are thick. */
+function together(trench: Trench): Opened {
+  const layers: Phase[] = [];
+  const now = new Map<number, Phase>();
+  let thickest = 0;
+  for (const l of trench.layers) {
+    const last = layers.at(-1);
+    const thick = l.bottom - l.top;
+    if (!last || last.soil !== l.soil || last.quarter !== l.quarter || ashIn(last.ash) !== ashIn(l.ash) || l.bottom - last.top > SEAM) {
+      layers.push({ ...l, strata: [l.stratum] });
+      thickest = thick;
+    } else {
+      last.ash = (last.ash * (last.bottom - last.top) + l.ash * thick) / Math.max(1e-6, l.bottom - last.top);
+      last.bottom = l.bottom;
+      last.floors += l.floors;
+      last.things = [...last.things, ...l.things];
+      last.finds = [...last.finds, ...l.finds];
+      const sherds = new Map(last.sherds.map((x) => [x.ware, x.count]));
+      for (const x of l.sherds) sherds.set(x.ware, (sherds.get(x.ware) ?? 0) + x.count);
+      last.sherds = [...sherds].map(([ware, count]) => ({ ware, count }));
+      last.strata.push(l.stratum);
+      if (thick > thickest) [last.stratum, thickest] = [l.stratum, thick];
+    }
+    now.set(l.stratum, layers.at(-1)!);
+  }
+  const of = (stratum: number): number => now.get(stratum)?.stratum ?? stratum;
+  return { ...trench, layers, cuts: trench.cuts.map((c) => ({ ...c, from: of(c.from), to: of(c.to) })) };
+}
+
 export class Table {
   readonly seed: string;
   readonly mounds: readonly Mound[];
@@ -58,7 +98,7 @@ export class Table {
   readonly assay: Assay;
   readonly rng: Rng;
   private readonly kept = new Map<string, unknown>();
-  private readonly trenches = new Lru<string, { trench: Trench; pieces: Lying[] }>(400);
+  private readonly trenches = new Lru<string, { trench: Opened; pieces: Lying[] }>(400);
 
   constructor(
     readonly world: World,
@@ -101,7 +141,7 @@ export class Table {
   }
 
   /** What lies in a square, and at what depth each inscribed piece will turn up. */
-  square(mound: number, square: number): { trench: Trench; pieces: Lying[] } {
+  square(mound: number, square: number): { trench: Opened; pieces: Lying[] } {
     return this.trenches.getOrCompute(`${mound}/${square}`, () => {
       const { site } = this.mounds[mound]!;
       const trench = this.ruins.trench(site, square);
@@ -113,7 +153,7 @@ export class Table {
           return { find, depth: l.top + (l.bottom - l.top) * this.rng.fork('lies', find.id).float(), sounded: inside(find.x) && inside(find.y) };
         }),
       );
-      return { trench, pieces: pieces.sort((a, b) => a.depth - b.depth || a.find.id - b.find.id) };
+      return { trench: together(trench), pieces: pieces.sort((a, b) => a.depth - b.depth || a.find.id - b.find.id) };
     });
   }
 }

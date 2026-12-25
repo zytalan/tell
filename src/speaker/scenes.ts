@@ -2,6 +2,7 @@
 import type { ConceptId } from '../history/types.ts';
 import { concept, TOPICS } from '../tongue/concepts/index.ts';
 import { AGAIN, BLANKS, BY_CONCEPT, byFacts, CLOSINGS, FIRST, FOUND, LEAVING, NONE, NOT, OPENINGS, RETURN } from './lines/index.ts';
+import { due, handBack } from './book.ts';
 import type { Facts } from './own.ts';
 import { aside } from './sit.ts';
 import { Cap, mark, nameOf, strip, type Say, type Telling } from './talk.ts';
@@ -12,8 +13,9 @@ type Of<T extends Asked['t']> = Extract<Asked, { t: T }>;
 export function open(t: Telling): void {
   const { x, mem } = t;
   if (mem.evenings.length === 0 && t.draw('first', FIRST)) return;
-  if (x.when.year > 1 && !mem.evenings.some((e) => e.when.year === x.when.year) && t.draw('return', RETURN)) return;
-  t.draw('open', OPENINGS);
+  const back = due(t);
+  if (!(x.when.year > 1 && !mem.evenings.some((e) => e.when.year === x.when.year) && t.draw('return', RETURN))) t.draw('open', OPENINGS);
+  if (back) handBack(t);
 }
 
 export function close(t: Telling): void {
@@ -91,7 +93,8 @@ export function words(t: Telling, asked: Of<'words'>): void {
     t.put(rng.fork('frame', row[0]!).pick(frames));
     row = [];
   };
-  const list = has.slice(0, 11);
+  // With the notebook on the table there is less room for the rest.
+  const list = has.slice(0, t.told.book ? 7 : 11);
   list.forEach((c, i) => {
     const f = x.own.facts(c)!;
     const left = list.length - i;

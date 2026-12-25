@@ -130,6 +130,10 @@ export interface TextWord {
   line: number;
   /** Is a figure: a heap of strokes. */
   figure: boolean;
+  /** Is a picture of what is counted, beside a figure. It is not read. */
+  picture?: true;
+  /** The picture that was drawn beside this word. */
+  shown?: TypeId;
 }
 
 export interface Text {

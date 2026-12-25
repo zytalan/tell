@@ -16,6 +16,8 @@ interface Standing {
   /** What the player has put together and taken apart, by drawings, since the numbers of the student's sorting may shift. */
   same: [SpecimenId, SpecimenId][];
   apart: { specimens: SpecimenId[]; type: TypeId }[];
+  /** Everything that led here, in one word. */
+  key: string;
 }
 
 export class Cabinet {
@@ -24,7 +26,8 @@ export class Cabinet {
   private standing: Standing;
 
   constructor(private readonly t: Table) {
-    this.drawer = new Drawer(t);
+    // What a piece looks like follows from the world: two games on one table look at the same drawings.
+    this.drawer = t.keep('drawer', () => new Drawer(t));
     this.standing = empty();
   }
 
@@ -34,18 +37,21 @@ export class Cabinet {
     while (known < this.ops.length && known < s.desk.length && this.ops[known] === s.desk[known]) known++;
     if (known < this.ops.length) [this.ops, this.standing, known] = [[], empty(), 0];
     // Joins are only done once at the end: only the drawings depend on them, and only sorting needs the drawings.
-    for (const op of s.desk.slice(known)) this.standing = this.step(s, this.standing, op);
+    for (const op of s.desk.slice(known)) {
+      const key = `${this.standing.key}/${op.t === 'arrive' ? s.pieces.slice(this.standing.pieces, op.pieces).map((p) => p.find).join() : JSON.stringify(op)}`;
+      this.standing = { ...this.step(s, this.standing, op, key), key };
+    }
     this.ops = s.desk.slice();
     const { drawings, signs, joins } = this.standing;
     return { evidence: evidenceOf(this.t, s, drawings), signs, drawings, joins };
   }
 
-  private step(s: State, x: Standing, op: DeskOp): Standing {
+  private step(s: State, x: Standing, op: DeskOp, key: string): Standing {
     switch (op.t) {
       case 'arrive': {
         const drawings = this.drawer.draw(s, op.pieces, x.joins);
-        const evidence = evidenceOf(this.t, s, drawings);
-        const sorted = sortSigns(evidence, x.signs.types.length > 0 ? { before: x.signs } : {});
+        // Seconds of work, and the same for the same pieces after the same decisions: a game that is played again need not wait for it.
+        const sorted = this.t.keep(`sorted ${key}`, () => sortSigns(evidenceOf(this.t, s, drawings), x.signs.types.length > 0 ? { before: x.signs } : {}));
         return { ...x, drawings, pieces: op.pieces, signs: again(sorted, x) };
       }
       case 'join':
@@ -67,7 +73,7 @@ export class Cabinet {
   }
 }
 
-const empty = (): Standing => ({ drawings: { pieces: [], specimens: [], origins: [], groups: [] }, signs: { types: [], typeOf: new Int32Array(0), scripts: [] }, pieces: 0, joins: [], same: [], apart: [] });
+const empty = (): Standing => ({ drawings: { pieces: [], specimens: [], origins: [], groups: [] }, signs: { types: [], typeOf: new Int32Array(0), scripts: [] }, pieces: 0, joins: [], same: [], apart: [], key: '' });
 
 /** What the player had decided holds for the new sorting too. */
 function again(list: SignList, x: Standing): SignList {

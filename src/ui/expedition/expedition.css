@@ -1,0 +1,448 @@
+/* The expedition: a drawing table with one sheet on it. The visual system is that of `style.css`. */
+
+.dig {
+  --cinnabar: #b0382a;
+  position: relative;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+}
+
+:root[data-paper='night'] .dig {
+  --cinnabar: #e0705f;
+}
+
+.dig button[disabled] {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------------------------------- the line above --- */
+
+.dig > .line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px 26px;
+  padding: 13px 34px 11px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.line .when a {
+  text-decoration: none;
+}
+
+.line .when a:hover {
+  text-decoration: underline;
+}
+
+.line nav {
+  display: flex;
+  gap: 4px 18px;
+}
+
+.line nav a {
+  position: relative;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.line nav a:hover {
+  text-decoration: underline;
+}
+
+/* The sheet that lies on top is marked as in a register, with a stroke under it. */
+.line nav a[aria-current] {
+  color: var(--ink);
+}
+
+.line nav a[aria-current]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -12px;
+  height: 2px;
+  background: var(--ink);
+}
+
+.line nav a.new::before {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: 10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cinnabar);
+}
+
+.line .on {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  margin-left: auto;
+}
+
+.line .less {
+  color: var(--ink-2);
+}
+
+.dig .step,
+.morning .step {
+  border-bottom: 1.5px solid currentColor;
+}
+
+.dig .step:hover:not([disabled]),
+.morning .step:hover {
+  text-decoration: none;
+  border-bottom-width: 2.5px;
+  margin-bottom: -1px;
+}
+
+.refused {
+  color: var(--cinnabar);
+}
+
+.lost {
+  position: absolute;
+  z-index: 3;
+  left: 34px;
+  bottom: 12px;
+  font-size: 15px;
+}
+
+/* ------------------------------------------------------------------------------------------ pages of writing --- */
+
+.dig .page {
+  overflow-y: auto;
+  padding: 44px 34px 80px max(34px, calc(50vw - 25rem));
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.dig .page > * {
+  max-width: 42rem;
+}
+
+.dig .page h1,
+.morning h1 {
+  font-size: 40px;
+  line-height: 46px;
+  letter-spacing: -0.008em;
+  margin-left: -2px;
+}
+
+.asked > li {
+  display: grid;
+  grid-template-columns: 2.2rem minmax(0, 1fr);
+  padding-top: 26px;
+  counter-increment: asked;
+}
+
+.asked {
+  counter-reset: asked;
+}
+
+.asked > li::before {
+  content: counter(asked);
+  color: var(--ink-2);
+  font-variant-numeric: lining-nums;
+}
+
+.asked .q {
+  font-size: 19px;
+  line-height: 28px;
+}
+
+.asked > li > ul {
+  grid-column: 2;
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+
+.asked > li > ul > li {
+  position: relative;
+  padding: 1px 0 1px 20px;
+}
+
+.asked > li > ul > li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  width: 9px;
+  height: 1px;
+  background: var(--hair);
+}
+
+/* --------------------------------------------------------------------------------- the first morning, the prologue --- */
+
+.opening {
+  display: block;
+}
+
+.morning {
+  height: 100%;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+}
+
+.morning article {
+  padding: clamp(40px, 9vh, 96px) clamp(28px, 5vw, 76px) 56px;
+  max-width: 41rem;
+}
+
+.morning article:first-child {
+  justify-self: end;
+}
+
+.morning .told,
+.morning .post {
+  display: grid;
+  align-content: start;
+  gap: 15px;
+}
+
+.morning .told {
+  margin-top: 24px;
+}
+
+.morning .post {
+  max-width: none;
+  background: var(--sheet);
+  box-shadow: var(--lift);
+}
+
+.morning .post > * {
+  max-width: 35rem;
+}
+
+.morning .books li {
+  display: grid;
+  grid-template-columns: 6.4rem minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 7px 0 8px;
+  border-top: 1px solid var(--rule);
+  font-size: 15.5px;
+  line-height: 23px;
+}
+
+.morning .books li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.morning .spoken {
+  font-size: 30px;
+  line-height: 38px;
+  letter-spacing: -0.006em;
+  font-variant-numeric: lining-nums;
+  margin-top: 10px;
+}
+
+.morning ol {
+  counter-reset: q;
+  display: grid;
+  gap: 11px;
+}
+
+.morning ol li {
+  counter-increment: q;
+  display: grid;
+  grid-template-columns: 1.7rem minmax(0, 1fr);
+}
+
+.morning ol li::before {
+  content: counter(q);
+  color: var(--ink-2);
+  font-variant-numeric: lining-nums;
+}
+
+.morning ol li > * {
+  grid-column: 2;
+}
+
+.morning .post .step {
+  justify-self: start;
+  margin-top: 14px;
+  font-size: 22px;
+  line-height: 32px;
+}
+
+/* ------------------------------------------------------------------------------------------- between the seasons --- */
+
+.between {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  align-items: center;
+  background: var(--paper);
+  animation: turn var(--calm) var(--laid);
+}
+
+@keyframes turn {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+}
+
+.between > div {
+  display: grid;
+  gap: 16px;
+  width: min(38rem, 100% - 68px);
+  margin: 0 auto;
+  padding-bottom: 8vh;
+}
+
+.between h1 {
+  font-size: 64px;
+  line-height: 70px;
+  letter-spacing: -0.012em;
+  margin-left: -3px;
+}
+
+.between p {
+  font-size: 21px;
+  line-height: 32px;
+}
+
+.between button {
+  justify-self: start;
+  margin-top: 18px;
+  font-size: 19px;
+  line-height: 28px;
+  border-bottom: 1.5px solid currentColor;
+}
+
+/* --------------------------------------------------------------------------------------------- narrow and touched --- */
+
+@media (max-width: 1240px) {
+  .dig > .line {
+    flex-wrap: wrap;
+    padding: 10px 24px 9px;
+    gap: 2px 20px;
+    font-size: 15.5px;
+  }
+  .line nav {
+    gap: 4px 15px;
+  }
+  .line nav a[aria-current]::after {
+    bottom: -10px;
+  }
+  .line .on {
+    gap: 16px;
+  }
+  .purse .rest {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .dig > .line {
+    padding: 9px 16px 7px;
+    font-size: 15.5px;
+    line-height: 23px;
+  }
+  .line .when {
+    order: 1;
+  }
+  .line .on {
+    order: 2;
+  }
+  .line nav {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    padding: 2px 0 0 8px;
+    margin-left: -8px;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+  .line nav a[aria-current]::after {
+    bottom: -1px;
+  }
+  .purse .rest {
+    display: inline;
+  }
+  .line .purse {
+    order: 4;
+    width: 100%;
+    font-size: 14.5px;
+  }
+  .line .less {
+    display: none;
+  }
+  .morning {
+    display: block;
+  }
+  .morning article {
+    padding: 30px 20px 34px;
+  }
+  .dig .page {
+    padding: 26px 18px 60px;
+  }
+  .dig .page h1,
+  .morning h1 {
+    font-size: 31px;
+    line-height: 37px;
+  }
+  .between h1 {
+    font-size: 46px;
+    line-height: 52px;
+  }
+  .between p {
+    font-size: 19px;
+    line-height: 29px;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------- under the lamp --- */
+
+.lamp {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: #050505;
+  color: var(--ivory);
+  animation: dim var(--calm) var(--laid);
+}
+
+@keyframes dim {
+  from {
+    opacity: 0;
+  }
+}
+
+.lamp .plate {
+  height: 100%;
+}
+
+.lamp .plate figcaption {
+  max-width: none;
+  padding: 8px 34px 24px;
+}
+
+.lamp .shut {
+  position: absolute;
+  right: 34px;
+  bottom: 24px;
+  font-size: 17px;
+  line-height: 26px;
+  border-bottom: 1.5px solid var(--ivory-2);
+}
+
+@media (max-width: 760px) {
+  .lamp .plate figcaption {
+    padding: 8px 16px 62px;
+  }
+  .lamp .shut {
+    right: auto;
+    left: 16px;
+    bottom: 20px;
+  }
+}

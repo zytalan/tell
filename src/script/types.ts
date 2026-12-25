@@ -4,7 +4,7 @@
  * Signs are drawings with a pedigree. A script starts as pictures and tallies or is borrowed from a neighbour; its signs
  * are worn down by the tool and the hand; its values fit the language it was made for and pinch every other.
  */
-import type { CommId, ConceptId } from '../history/types.ts';
+import type { CommId, ConceptId, SettlementId } from '../history/types.ts';
 import type { Form, LectId, WordToken } from '../tongue/types.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -54,6 +54,11 @@ export type Reading =
   | { t: 'sound'; form: Form }
   /** Not read aloud: tells what kind of thing the neighbouring word means. */
   | { t: 'class'; field: string }
+  /**
+   * Not read aloud: a picture of what is counted, between the word for it and the figure, in accounts and in the lists of
+   * contracts, treaties and merchants' letters. Where it stands alone the word was thought and not written.
+   */
+  | { t: 'goods'; concept: ConceptId }
   | { t: 'num'; n: number }
   | { t: 'mark'; what: 'word' | 'phrase' | 'section' | 'ditto' | 'total' };
 
@@ -194,9 +199,31 @@ export interface SignToken {
   slip?: 'by-ear' | 'lookalike' | 'left-out' | 'doubled';
 }
 
+/** Something with a number: "two cows", "three jars of wine". Everything is told by the index of its word. */
+export interface Counted {
+  /** What is counted, as it was meant. */
+  concept: ConceptId;
+  noun: number;
+  unit?: { concept: ConceptId; word: number };
+  /** The words of the number, from the first to the one after the last. */
+  figure: [number, number];
+  n: number;
+}
+
+/** A room with clerks who all write entries in the same way. */
+export interface Office {
+  town: SettlementId;
+  place: string;
+}
+
 export interface WriteOptions {
   /** How gladly word signs are used where the script has them: 1 in an account, 0.5 in a letter, 0 in a hymn sounded out in full. */
   terse?: number;
+  /** What is counted in the text, for texts in which clerks draw what they count, and where they sit. */
+  counted?: readonly Counted[];
+  office?: Office;
+  /** The text binds somebody, who may want to alter its figures one day. Where there are law courts the numbers are said in words too. */
+  deed?: boolean;
 }
 
 export interface Scripts {
@@ -209,4 +236,6 @@ export interface Scripts {
    * The drawing of a sign as made in `year` with `tool`, by a given hand. Without a hand: the ideal form of the period.
    */
   glyph(sign: SignId, year: number, tool?: Tool, scribe?: Scribe): Glyph;
+  /** The same sign as clerks draw it beside a figure, to show a ware: slowly, and worn much less than what is written every day. */
+  picture(sign: SignId, year: number, tool?: Tool, scribe?: Scribe): Glyph;
 }

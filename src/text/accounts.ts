@@ -96,7 +96,7 @@ function signed(j: Job, how: 'in' | 'out'): void {
       ? [() => did('receive', x, they), () => got('receive', they, by(x)), () => got('bring', they, to(of('storehouse', x))), () => seal]
       : [() => did('give', x, they), () => line(from(of('hand', x))), () => got('give', they, by(x)), () => seal];
   p.say(s.f.one(`signed-${how}`, forms)());
-  s.f.dated(p, s.year, s.day);
+  s.f.dated(p, s.year, s.day, s.town);
 }
 
 const crowd = (j: Job, n: number, sex: Sex = 'm'): Small[] => j.rng.sample(sex === 'm' ? j.men : j.women, n);

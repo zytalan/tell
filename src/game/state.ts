@@ -6,7 +6,7 @@
 import type { Fact, KnownId, MoundId, PieceId, SpecimenId, TypeId, Value } from '../desk/types.ts';
 import type { ConceptId } from '../history/types.ts';
 import type { FindId, WareId } from '../ruin/types.ts';
-import type { Evening, Scene } from '../speaker/types.ts';
+import type { Evening, Scene, When } from '../speaker/types.ts';
 import type { Form } from '../tongue/types.ts';
 import type { AskedFor, ContextId, Found, How, LayerId, Publication, Said, Season, SquareNo, StudentTask, Target } from './types.ts';
 import { FIRST_MONEY, TEAMS } from './rules.ts';
@@ -23,6 +23,10 @@ export interface TeamState {
   road: number;
   clearing: number;
   busy: boolean;
+  /** Squares that come after this one. */
+  then: SquareNo[];
+  /** Part of the last week in which there was nothing left to do. */
+  left: number;
 }
 
 export interface PitState {
@@ -140,8 +144,8 @@ export interface State {
   /** Pieces of work the student has done this year. */
   worked: number;
   evenings: { evening: Evening; asked: AskedFor; scene: Scene }[];
-  /** Year in which the player learnt that the speaker is dead, 0 before. */
-  gone: number;
+  /** The evening on which somebody else opened. */
+  gone: When | undefined;
   letters: LetterState[];
   published: { year: number; what: Publication; text: Said }[];
   /** The rival has not written yet about what was published this spring. */
@@ -178,7 +182,7 @@ export function fresh(t: Table): State {
     reports: [],
     worked: 0,
     evenings: [],
-    gone: 0,
+    gone: undefined,
     letters: [],
     published: [],
     rival: undefined,
@@ -187,4 +191,4 @@ export function fresh(t: Table): State {
   };
 }
 
-export const idle = (team: number): TeamState => ({ team, mound: -1, square: -1, how: 'square', to: { t: 'ground' }, road: 0, clearing: 0, busy: false });
+export const idle = (team: number): TeamState => ({ team, mound: -1, square: -1, how: 'square', to: { t: 'ground' }, road: 0, clearing: 0, busy: false, then: [], left: 0 });

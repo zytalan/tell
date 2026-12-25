@@ -1,0 +1,144 @@
+/** The line above every page of the expedition: when it is, what there is to go to, what money there is, and the way on. */
+import { signal } from '@preact/signals';
+import type { Season, View } from '../../game/types.ts';
+import { standing } from '../../worker/play/standing.ts';
+import { address, format, go, type Digging, type DigPlace } from '../router.ts';
+import { act, busy, view } from './play.ts';
+import { turning, type Turning } from './turning.ts';
+import { count, inWords } from './words.tsx';
+
+/** Places in which something happened that the player has not seen. */
+export const unseen = signal<ReadonlySet<DigPlace>>(new Set());
+/** The page between two seasons, while it lies on top. */
+export const page = signal<(Turning & { season: Season }) | undefined>(undefined);
+/** Why the last thing that was tried from this line could not be done. */
+const refused = signal('');
+
+const HOME: Record<Season, DigPlace> = { summer: 'country', autumn: 'desk', winter: 'house', spring: 'letters', answers: 'end', over: 'end' };
+/** Where a season begins. */
+export const homeOf = (season: Season): DigPlace => HOME[season];
+
+const NAMES: Record<DigPlace, string> = { country: 'The country', mound: '', desk: 'The desk', house: 'The house', letters: 'Letters', questions: 'The questions', end: 'The end' };
+
+/** What there is to go to now. A desk without pieces, a house nobody was asked into and an empty letter box are not there yet. */
+export function placesNow(v: View): DigPlace[] {
+  if (v.season === 'over') return ['end', 'country', 'desk', 'house', 'letters'];
+  const out: DigPlace[] = ['country'];
+  if (v.season !== 'summer' || v.pieces.some((p) => p.onDesk)) out.push('desk');
+  if (v.season === 'winter' || v.speaker.evenings.length > 0) out.push('house');
+  if (v.season === 'spring' || v.letters.length > 0) out.push('letters');
+  out.push(v.season === 'answers' ? 'end' : 'questions');
+  return out;
+}
+
+export function visit(place: DigPlace): void {
+  if (!unseen.peek().has(place)) return;
+  unseen.value = new Set([...unseen.peek()].filter((p) => p !== place));
+}
+
+/** Do something that moves time, and lay the page between the seasons on top if one has gone. */
+export async function pass(action: { t: 'week' } | { t: 'next' } | { t: 'finish' } | { t: 'close' }): Promise<void> {
+  refused.value = '';
+  const out = await act(action);
+  if (!out.ok) {
+    refused.value = out.why;
+    return;
+  }
+  const v = view.peek()!;
+  const to = out.news.flatMap((n) => (n.t === 'season' ? [n.season] : [])).at(-1);
+  const fresh = new Set(unseen.peek());
+  for (const n of out.news) if (n.t === 'letter') fresh.add('letters');
+  unseen.value = fresh;
+  if (to) page.value = { ...turning(v, to), season: to };
+}
+
+/** The step forward, by its season. The second is there where one may also break off. */
+function steps(v: View): { on: string; do: Parameters<typeof pass>[0] }[] {
+  switch (v.season) {
+    case 'summer':
+      return v.money <= 0 || v.spending > v.money ? [{ on: 'Pack up for the autumn', do: { t: 'next' } }] : [{ on: 'Let a week pass', do: { t: 'week' } }, { on: 'Pack up for the autumn', do: { t: 'next' } }];
+    case 'autumn':
+      return [{ on: v.speaker.here ? 'Go to the house' : 'Let the winter pass', do: { t: 'next' } }];
+    case 'winter':
+      return [{ on: 'Wait for the spring', do: { t: 'next' } }];
+    case 'spring':
+      return [{ on: 'Open the post', do: { t: 'next' } }, ...(v.may.finish === true ? [{ on: 'Write that it is over', do: { t: 'finish' } } as const] : [])];
+    case 'answers':
+      return [{ on: 'Hand in the answers', do: { t: 'close' } }];
+    case 'over':
+      return [];
+  }
+}
+
+/** "9 team-weeks left, one team is waiting": what is there to be spent, and who spends none of it. */
+function Purse({ v }: { v: View }) {
+  if (v.season === 'over' || v.season === 'answers') return null;
+  const idle = v.season === 'summer' ? v.teams.filter((t) => t.state === 'waiting').length : 0;
+  const who = idle < v.teams.length ? `${count(idle, 'team')} ${idle === 1 ? 'is' : 'are'}` : v.teams.length === 1 ? 'the team is' : `all ${inWords(idle)} teams are`;
+  return (
+    <p class="purse quiet">
+      {v.money} team-{v.money === 1 ? 'week' : 'weeks'} left{idle > 0 && <span class="rest">, {who} waiting</span>}
+    </p>
+  );
+}
+
+export function Frame({ v }: { v: View }) {
+  const a = address.value as Digging;
+  const here = a.place === 'mound' ? 'country' : a.place;
+  const [first, second] = steps(v);
+  const to = (place: DigPlace): string => format({ page: 'dig', seed: a.seed, place, ...(a.game === undefined ? {} : { game: a.game }) });
+  return (
+    <header class="line">
+      <p class="when">
+        <a href="#/" title="To the first page. The game is kept.">
+          {standing(v)}
+        </a>
+      </p>
+      <nav aria-label="Places">
+        {placesNow(v).map((p) => (
+          <a key={p} href={to(p)} aria-current={p === here ? 'page' : undefined} class={unseen.value.has(p) ? 'new' : undefined}>
+            {NAMES[p]}
+          </a>
+        ))}
+      </nav>
+      <Purse v={v} />
+      <div class="on">
+        {refused.value && <span class="refused" role="alert">{refused.value}</span>}
+        {second && (
+          <button type="button" class="less" disabled={busy.value} onClick={() => void pass(second.do)}>
+            {second.on}
+          </button>
+        )}
+        {first && (
+          <button type="button" class="step" disabled={busy.value} onClick={() => void pass(first.do)}>
+            {first.on}
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
+
+/** The season turns: a page with nothing on it but what happened. */
+export function Between() {
+  const p = page.value;
+  if (!p) return null;
+  const on = (): void => {
+    const a = address.peek();
+    page.value = undefined;
+    if (a.page === 'dig') go({ page: 'dig', seed: a.seed, place: homeOf(p.season), ...(a.game === undefined ? {} : { game: a.game }) });
+  };
+  return (
+    <section class="between" role="dialog" aria-label={p.head} onClick={on}>
+      <div>
+        <h1>{p.head}</h1>
+        {p.text.map((t) => (
+          <p key={t}>{t}</p>
+        ))}
+        <button type="button" ref={(el) => el?.focus({ preventScroll: true })} onClick={(e) => (e.stopPropagation(), on())}>
+          {p.on}
+        </button>
+      </div>
+    </section>
+  );
+}

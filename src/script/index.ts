@@ -11,6 +11,7 @@ import type { Planet } from '../planet/types.ts';
 import type { LectId, Tongues, WordToken } from '../tongue/types.ts';
 import { Draft, Register } from './draft.ts';
 import { hand } from './hand.ts';
+import { stapleAt } from './goods.ts';
 import { goodsOf, Life } from './life.ts';
 import { mediaOf, soundsFrom, type Media } from './medium.ts';
 import { Shapes } from './shapes.ts';
@@ -46,8 +47,9 @@ export function draftScripts(planet: Planet, history: History, tongues: Tongues,
       e.t === 'reform' && e.what === 'writing' && chronicle.writingOf(e.polity, e.year) === t.id ? [{ year: e.year, lect: tongues.lectOf(chronicle.rulingPeopleOf(e.polity, e.year), e.year) }] : [],
     );
     const draft = new Draft(register, rng.fork('tradition', t.id), { id: t.id, parent: t.parent, lect, comm: t.comm, born: t.year, tool: 'point-clay' });
+    const cell = history.settlements[t.at]!.cell;
     const setting = {
-      tradition: t, end, sounds: soundsFrom(planet, history, t.id), media: media(t.id), base: history.communities[t.comm]!.customs.numeralBase, goods: goodsOf(tongues.speech(lect, t.year), goods), users: users[t.id]!, decrees,
+      tradition: t, end, staple: stapleAt(planet.temp[cell]!, planet.rain[cell]!), sounds: soundsFrom(planet, history, t.id), media: media(t.id), base: history.communities[t.comm]!.customs.numeralBase, goods: goodsOf(tongues.speech(lect, t.year), goods), users: users[t.id]!, decrees,
       ...(t.parent >= 0 ? { parent: scripts[t.parent]!, parentUsers: users[t.parent]! } : {}),
     };
     scripts[t.id] = new Life(draft, setting, tongues, values).run();
@@ -80,11 +82,16 @@ export class Cadmus implements Scripts {
   }
 
   write(words: readonly WordToken[], script: ScriptId, lect: LectId, year: number, scribe: Scribe, how: WriteOptions = {}): SignToken[] {
-    return this.writing.write(words, this.scripts[script]!, lect, year, scribe, how.terse ?? 0.5);
+    return this.writing.write(words, this.scripts[script]!, lect, year, scribe, how);
   }
 
   glyph(sign: SignId, year: number, tool?: Tool, scribe?: Scribe): Glyph {
     const g = this.shapes.glyph(this.signs[sign]!, year, tool);
+    return scribe ? hand(g, scribe) : g;
+  }
+
+  picture(sign: SignId, year: number, tool?: Tool, scribe?: Scribe): Glyph {
+    const g = this.shapes.glyph(this.signs[sign]!, year, tool, true);
     return scribe ? hand(g, scribe) : g;
   }
 

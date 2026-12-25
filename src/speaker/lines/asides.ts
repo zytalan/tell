@@ -11,7 +11,7 @@ export const ASIDES: Shelf = [
   ['How old are you?', '~ You say it.', 'At that age my father had two teeth, and I had buried him.'],
   ['Who washes for you up there?', '> We do it ourselves.', 'One sees it.'],
   ['Do you dream in yours?', '> I think so.', 'You do not know?'],
-  ['Are you married?', '> No.', 'There is one in the shop. She squints, but she can do sums.'],
+  ['Are you married?', '> No.', 'There is somebody in the shop. Squints, but can do sums.'],
   ['Do they pay you for this?', '> A little.', 'They pay me nothing, and I do all the talking.'],
   ['What do they eat where you come from?', '~ You tell it. It takes some time.', 'And what do they eat with it?'],
   ['Does your father keep animals?', '> He has a dog.', 'And what does the dog give?'],

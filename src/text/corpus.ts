@@ -5,6 +5,7 @@
 import { Lru } from '../kernel/index.ts';
 import type { Tool, Script, Scripts, SignToken } from '../script/types.ts';
 import type { Tongues, WordToken } from '../tongue/types.ts';
+import { countedIn } from './counted.ts';
 import type { Corpus, Doc, DocId, DocPlan, DocVersion, Genre, Support, Writers } from './types.ts';
 
 /** How old-fashioned and ornate the language is. */
@@ -16,6 +17,12 @@ const TERSE: Partial<Record<Genre, number>> = {
   receipt: 1, 'ration-list': 1, inventory: 1, label: 0.95, omen: 0.8, 'king-list': 0.8, recipe: 0.75, contract: 0.65, annals: 0.6, 'royal-inscription': 0.6, dedication: 0.6, boundary: 0.6, treaty: 0.5, law: 0.5, 'letter-royal': 0.45, 'letter-merchant': 0.45, 'letter-private': 0.35, epitaph: 0.5, curse: 0.35,
   hymn: 0.2, myth: 0.25, prayer: 0.25, lament: 0.2, proverb: 0.3, graffito: 0.4, school: 0.5, 'last-word': 0.25,
 };
+
+/** Texts in which clerks draw what they count: accounts, and whatever holds lists like theirs. */
+const LISTS: ReadonlySet<Genre> = new Set(['receipt', 'ration-list', 'inventory', 'label', 'contract', 'treaty', 'letter-merchant']);
+
+/** Texts that bind somebody. */
+const DEEDS: ReadonlySet<Genre> = new Set(['contract', 'treaty']);
 
 /** Signs that fit on a line, and whether every item or sentence begins a new one. */
 const LAYOUT: Record<Support, { signs: number; items: boolean }> = {
@@ -125,7 +132,10 @@ export function makeCorpus(writers: Writers, tongues: Tongues, scripts: Scripts)
     const year = v.asOf ?? plan.year;
     const lect = tongues.lectOf(v.comm, year);
     const words = tongues.realise(utterances, lect, year, { salt: String(plan.id), register: REGISTER[plan.genre] ?? 0.1 });
-    const tokens = scripts.write(words, script.id, lect, year, plan.scribe, { terse: TERSE[plan.genre] ?? 0.5 });
+    const tokens = scripts.write(words, script.id, lect, year, plan.scribe, {
+      terse: TERSE[plan.genre] ?? 0.5,
+      ...(LISTS.has(plan.genre) ? { counted: countedIn(utterances, words), office: { town: plan.at, place: plan.place }, deed: DEEDS.has(plan.genre) } : {}),
+    });
     // Marks sit on their letters, and small strokes stand close together.
     const room = (t: SignToken): number => (scripts.sign(t.sign).mark !== undefined ? 0.15 : t.reading.t === 'num' ? 0.4 : t.reading.t === 'mark' ? 0.3 : 1);
     return { lect, script: script.id, words, lines: lines(tokens, words, plan.support, room), tool: toolFor(plan.support, script, plan.year) };

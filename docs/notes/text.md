@@ -28,6 +28,9 @@ Nothing about a town may depend on whether another town was asked for before. Th
 | `past.ts` | what a palace remembers: deeds of a reign, who won, how it looks from this side, lies about it |
 | `gods.ts` | titles, praise in couplets, curses, gifts, by the domain of the god |
 | `english.ts` | the interlingua in English |
+| `corpus.ts` | the text in words and signs: hands the words to the scribe with what he has to know (see scripts.md) |
+| `counted.ts` | which words of a line are a number, a measure and what is counted, so that the clerk can draw it |
+| `keys.ts` | what a decipherer has to hold on to, counted over documents; knows the truth, so it is for commands only |
 
 Chapters (each a function of a `Desk`, registered in `index.ts`):
 
@@ -65,6 +68,15 @@ Chapters (each a function of a `Desk`, registered in `index.ts`):
 changes every 260 years on average and is inherited with the script and by daughter peoples. Within one time and place it is
 rigid. So everything that is a formula goes through `one` (or `f.titled` for the string of royal titles), and everything
 that is news goes through `rng`. Never put chance into a formula or a formula into a story.
+
+## What helps to read a text, and why it is there
+
+- **The ware is drawn** in the genres in which clerks count: accounts of all kinds, contracts, treaties and merchants' letters (`LISTS` in `corpus.ts`).
+  `countedIn` matches the words of a line with what the sentence counts; if number and noun are not found close together nothing is drawn.
+- **Numbers of deeds are said in words** and written as a figure as well, where there are law courts, that is in states that are more than a chiefdom.
+- **The place stands beside the date** (`dated(p, year, day, town, deed)` in `formulary.ts`) where a king has more than one town: in deeds
+  always, in accounts by the custom of the tradition, first, last or not at all. A town that is its own state has no need of it.
+- A contract without witnesses says nothing about witnesses.
 
 ## Townsfolk
 

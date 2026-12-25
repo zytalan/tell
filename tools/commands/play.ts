@@ -1,9 +1,10 @@
 /** The game in a terminal: what is on the table at the beginning, a list of actions played, or a whole game by the automatic player. */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { play as auto } from '../../src/game/auto.ts';
-import { Expedition, type Action, type News, type Table, type View } from '../../src/game/index.ts';
+import { finish, play as auto } from '../../src/game/auto.ts';
+import { Expedition, type Action, type News, type Saved, type Table, type View } from '../../src/game/index.ts';
 import { scholar } from '../../src/tongue/phon/index.ts';
 import { line, loadTable, plain } from '../game.ts';
+import { ending, letter } from '../reveal.ts';
 import { num, str, type Command } from '../args.ts';
 
 /** The first morning. */
@@ -63,13 +64,24 @@ function script(t: Table, file: string): void {
 
 export default {
   name: 'play',
-  summary: 'the game: --seed a --summary | --script actions.json | --auto [--truth] [--years 10] [--log all] [--save file]',
+  summary: 'the game: --seed a --summary | --script actions.json | --auto [--truth] [--years 10] [--log all] [--save file] [--end], or --resume file --end',
   run(args) {
     const seed = str(args, 'seed', 'a');
     const start = performance.now();
     const t = loadTable(seed);
     console.log(`(${((performance.now() - start) / 1000).toFixed(1)} s)`);
     if (args.script) return script(t, str(args, 'script', ''));
+    const over = (g: Expedition): void => {
+      const v = g.view;
+      for (const l of v.letters) console.log(`\n${letter(l).join('\n')}`);
+      console.log(`\n${ending(g.reveal(), v).join('\n')}`);
+    };
+    if (args.resume) {
+      const g = new Expedition(t, (JSON.parse(readFileSync(str(args, 'resume', ''), 'utf8')) as Saved).actions);
+      if (args.end !== 'true') return summary(g.view);
+      finish(g);
+      return over(g);
+    }
     if (args.auto !== 'true') return summary(new Expedition(t).view);
     const log = str(args, 'log', 'short');
     const g = auto(t, {
@@ -78,7 +90,9 @@ export default {
       say: (x) => console.log(x),
       ...(log === 'all' ? { week: (news: readonly News[], v: View) => tell(news, v).forEach((l) => console.log(`    ${l}`)) } : {}),
       truth: args.truth === 'true',
+      end: args.end === 'true',
     });
+    if (args.end === 'true') over(g);
     if (args.save) writeFileSync(str(args, 'save', 'out/game.json'), JSON.stringify(g.save()));
     console.log(`(${((performance.now() - start) / 1000).toFixed(1)} s)`);
   },

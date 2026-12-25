@@ -14,21 +14,21 @@ function pages(): Record<string, string> {
   return out;
 }
 
-/** Fingerprint of everything a world is made by. Stored worlds of another build are not used. */
-function build(): string {
+/** Fingerprint of everything a world is made by, and of whatever else is named. Stored worlds of another build are not used. */
+function build(...more: string[]): string {
   const h = createHash('sha1');
   const add = (dir: string): void => {
     for (const f of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)))
       if (f.isDirectory()) add(join(dir, f.name));
       else h.update(f.name).update(readFileSync(join(dir, f.name)));
   };
-  for (const stage of ['kernel', 'planet', 'history', 'tongue', 'script']) add(join(root, 'src', stage));
+  for (const stage of ['kernel', 'planet', 'history', 'tongue', 'script', ...more]) add(join(root, 'src', stage));
   return h.digest('hex').slice(0, 12);
 }
 
 export default defineConfig({
   root,
-  define: { __BUILD__: JSON.stringify(build()) },
+  define: { __BUILD__: JSON.stringify(build()), __TABLE__: JSON.stringify(build('text', 'ruin')) },
   // Relative addresses, so that the built game runs from any folder.
   base: './',
   plugins: [preact()],

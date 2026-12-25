@@ -6,7 +6,11 @@
  * number cannot be had honestly it is kept low.
  */
 import { clamp01, dlog, quantile, Rng } from '../kernel/index.ts';
+import { scholar } from '../tongue/phon/index.ts';
+import type { Form } from '../tongue/types.ts';
+import { askFor, whatFollows, type Following, type Ground, type Trial } from './follow.ts';
 import { layOut, lexis, type Entry, type Laid, type PuzzleOptions } from './lexis.ts';
+import { wordsShown, type Shown } from './pictures.ts';
 import { solve, type ScriptGuess, type Solution, type SolveOptions } from './solve.ts';
 import { layoutOf, textsOf, type Layout } from './texts.ts';
 import { addsUp } from './weigh.ts';
@@ -38,6 +42,8 @@ export class Student {
   readonly layout: Layout;
   readonly texts: Text[];
   readonly entries: Entry[];
+  /** Words that stand beside pictures, and what the pictures seem to be. */
+  readonly shown: Map<string, Shown>;
   private readonly temper: Temper;
 
   constructor(e: Evidence, list: SignList, script: number, temper: Temper = { seed: 'student' }) {
@@ -50,6 +56,7 @@ export class Student {
     const rng = Rng.of('student', temper.seed);
     this.texts = temper.share === undefined ? all : all.filter((t) => rng.fork(t.piece, t.block).float() < temper.share!);
     this.entries = lexis(this.texts);
+    this.shown = wordsShown(this.texts, this.layout.pictures ?? new Map());
   }
 
   private name(t: TypeId): string {
@@ -234,11 +241,28 @@ export class Student {
     return { what: `Words that may be the names of ${new Set(data.map((d) => d.mound)).size} mounds`, why: ['found mostly on one mound, in several texts, about as long as its name today'], sure: data.length ? best : 0, data };
   }
 
+  /** What words mean, as far as pictures, the player's view of these pictures, and meanings in the notebook tell. */
+  private meant(n?: Notebook): Map<string, ReadonlyMap<string, number>> {
+    const out = new Map<string, ReadonlyMap<string, number>>();
+    for (const s of this.shown.values()) {
+      const seen = s.beside.flatMap(({ type }) => {
+        const v = n?.values.get(type);
+        return v?.value.t === 'word' ? [{ means: v.value.means, sure: v.hand === 'ink' ? 0.95 : 0.7 }] : [];
+      })[0];
+      out.set(s.key, seen ? new Map([...[...s.means].map(([m, p]) => [m, p * (1 - seen.sure)] as const), [seen.means, seen.sure + (s.means.get(seen.means) ?? 0) * (1 - seen.sure)] as const]) : s.means);
+    }
+    for (const [key, m] of n?.meanings ?? []) if (m.hand === 'ink' || !out.has(key)) out.set(key, new Map([[m.means, m.hand === 'ink' ? 0.95 : 0.6]]));
+    return out;
+  }
+
   /** The puzzle of the values as it follows from the evidence and from what the notebook is sure of. */
   puzzle(o: Partial<PuzzleOptions> & { notebook?: Notebook } = {}): Laid {
     const anchors: PuzzleOptions['anchors'] = [...(o.anchors ?? [])];
     for (const q of o.notebook?.equations ?? []) if (q.hand === 'ink') anchors.push({ key: q.word, ...(q.known === undefined ? {} : { known: q.known }), ...(q.mound === undefined ? {} : { mound: q.mound }) });
-    return layOut(this.e, this.entries, { kind: o.kind ?? this.kind().data.kind, anchors, ...(o.sources ? { sources: o.sources } : {}), ...(o.most ? { most: o.most } : {}) });
+    const fixed = new Map<TypeId, Form>(o.fixed ?? []);
+    for (const [t, v] of o.notebook?.values ?? []) if (v.hand === 'ink' && v.value.t === 'sound') fixed.set(t, v.value.form);
+    const means = o.means ?? this.meant(o.notebook);
+    return layOut(this.e, this.entries, { kind: o.kind ?? this.kind().data.kind, anchors, fixed, ...(o.sources ? { sources: o.sources } : {}), ...(o.most ? { most: o.most } : {}), ...(means.size > 0 ? { means } : {}) });
   }
 
   /** A set of values with what would follow from it, found by search. Takes seconds. */
@@ -246,14 +270,62 @@ export class Student {
     const laid = this.puzzle(o);
     const solution = solve(laid.puzzle, { seed: this.temper.seed, ...(this.temper.hope === undefined ? {} : { hope: this.temper.hope }), ...o.solve });
     const courage = this.temper.courage ?? 0.5;
-    const equations: { word: string; known?: KnownId; mound?: MoundId; sure: number }[] = solution.matches.filter((m) => m.sure >= courage).map((m) => ({ word: laid.entries[m.word]!.key, ...laid.known[m.known]!, sure: m.sure }));
+    const claims = solution.matches.filter((m) => m.sure >= courage).sort((a, b) => b.sure - a.sure || laid.entries[b.word]!.count - laid.entries[a.word]!.count || a.word - b.word);
+    const equations: Attempt['equations'] = claims.map((m) => ({ word: laid.entries[m.word]!.key, ...laid.known[m.known]!, sure: m.sure, why: this.reasons(laid, claims, m) }));
     const claimed = equations.length;
     return {
       what: `${laid.types.length} signs with a value, ${claimed} words that may be known`,
-      why: equations.slice(0, 6).map((q) => `${q.word.split('-').map((t) => this.name(Number(t))).join(' ')} = ${q.known !== undefined ? this.e.words[q.known]!.means : `the name of mound ${q.mound! + 1}`}`),
-      sure: clamp01(0.1 + 0.25 * solution.gain * (claimed / Math.max(8, laid.entries.length))),
+      why: equations.slice(0, 6).map((q) => `${this.spell(q.word)} = ${q.known !== undefined ? this.e.words[q.known]!.means.replace(/^f:/, '') : `the name of mound ${q.mound! + 1}`}: ${q.why.join('; ')}`),
+      sure: claimed === 0 ? 0 : clamp01(equations.reduce((a, q) => a + q.sure, 0) / claimed),
       data: { laid, solution, equations },
     };
+  }
+
+  private spell(key: string): string {
+    return key.split('-').map((t) => this.name(Number(t))).join(' ');
+  }
+
+  /** Why a word is thought to be that word: what stands beside it, who says it so today, and which other matches use its signs. */
+  private reasons(laid: Laid, claims: readonly Solution['matches'][number][], m: Solution['matches'][number]): string[] {
+    const x = laid.entries[m.word]!, k = laid.known[m.known]!;
+    const why: string[] = [];
+    const s = this.shown.get(x.key);
+    const word = 'known' in k ? this.e.words[k.known]! : undefined;
+    if (s && word) {
+      const uses = s.beside.reduce((a, b) => a + b.n, 0);
+      const p = s.means.get(word.means) ?? 0;
+      const thing = word.means.replace(/-/g, ' ');
+      why.push(p > 0.15 ? `stands before a picture that may be ${/^[aeiou]/.test(thing) ? 'an' : 'a'} ${thing} ${uses === 1 ? 'once' : `${uses} times`}` : `stands before a picture ${uses === 1 ? 'once' : `${uses} times`}`);
+    }
+    if (word) {
+      const source = this.e.sources.find((q) => q.id === word.source)!;
+      why.push(`${source.kind === 'speaker' ? 'the speaker says' : `${source.title} has`} ${scholar(word.form)}`);
+    } else if ('mound' in k) {
+      const at = x.mounds.get(k.mound) ?? 0;
+      why.push(`${at} of its ${x.count} uses are from mound ${k.mound + 1}, which is called ${scholar(this.e.mounds.find((q) => q.id === k.mound)!.name!)}`);
+    }
+    // The signs it has in common with other matches: what makes one equation believable is that the others need the same sounds.
+    const others = claims.filter((c) => c.word !== m.word && c.known !== m.known && laid.entries[c.word]!.types.some((t) => x.types.includes(t)));
+    if (others.length > 0) {
+      const shared = new Set(others.flatMap((c) => laid.entries[c.word]!.types.filter((t) => x.types.includes(t))));
+      why.push(`${[...shared].slice(0, 4).map((t) => this.name(t)).join(', ')} ${shared.size === 1 ? 'says' : 'say'} the same in ${others.length} other ${others.length === 1 ? 'match' : 'matches'}`);
+    }
+    return why;
+  }
+
+  /** What `whatFollows` and `askFor` go by. */
+  get ground(): Ground {
+    return { e: this.e, entries: this.entries, shown: this.shown, name: (t) => this.name(t), say: scholar };
+  }
+
+  /** What an equation would bring, before it is written down. Answers at once. */
+  follows(n: Notebook, q: Trial): Following {
+    return whatFollows(this.ground, n, q);
+  }
+
+  /** What to ask the last speaker about in the winter. */
+  askFor(n: Notebook): ReturnType<typeof askFor> {
+    return askFor(this.ground, n);
   }
 
   /** Where texts would help most: where the signs least understood are written, and mounds of which too few words are known. */
@@ -276,7 +348,8 @@ export class Student {
 export interface Attempt {
   laid: Laid;
   solution: Solution;
-  equations: { word: string; known?: KnownId; mound?: MoundId; sure: number }[];
+  /** The surest first, each with its reasons in plain words. */
+  equations: { word: string; known?: KnownId; mound?: MoundId; sure: number; why: string[] }[];
 }
 
 /** An attempt written into a notebook in pencil. */
@@ -287,5 +360,5 @@ export function jot(n: Notebook, a: Attempt): Notebook {
     if (values.get(t)?.hand !== 'ink' && v.sure > 0.3 && v.form !== '') values.set(t, { value: { t: 'sound', form: v.form }, hand: 'pencil' });
   });
   const inked = new Set(n.equations.filter((q) => q.hand === 'ink').map((q) => q.word));
-  return { ...n, values, equations: [...n.equations.filter((q) => q.hand === 'ink'), ...a.equations.filter((q) => !inked.has(q.word)).map(({ sure: _, ...q }) => ({ ...q, hand: 'pencil' as const }))] };
+  return { ...n, values, equations: [...n.equations.filter((q) => q.hand === 'ink'), ...a.equations.filter((q) => !inked.has(q.word)).map(({ sure: _, why: __, ...q }) => ({ ...q, hand: 'pencil' as const }))] };
 }

@@ -1,6 +1,6 @@
 /** The one who still speaks it: portrait, single evenings, whole games. */
 import { Rng } from '../../src/kernel/index.ts';
-import { makeSpeaker, type Aloud, type Asked, type Evening, type Leavings, type Line, type Person, type Scene, type TaughtSign, type When } from '../../src/speaker/index.ts';
+import { makeSpeaker, type Aloud, type Asked, type Evening, type Jotting, type Leavings, type Line, type Person, type Scene, type TaughtSign, type When } from '../../src/speaker/index.ts';
 import { bare, scholar } from '../../src/tongue/phon/index.ts';
 import { World } from '../../src/world.ts';
 import { num, str, type Command } from '../args.ts';
@@ -27,11 +27,15 @@ export function show(l: Line): string {
   return l.who === 'room' ? wrap(text, '      ', '      ') : l.who === 'you' ? wrap(text, '    > ', '      ') : wrap(text, '  ', '    ');
 }
 
-const page = (s: Scene, truth: boolean): string => s.lines.map((l, i) => [show(l), ...(truth ? (s.truth ?? []).filter((t) => t.line === i).map((t) => `        [${t.text}]`) : [])].join('\n')).join('\n');
+const notebook = (book: readonly Jotting[]): string => wrap(book.map((j) => `${j.written}${j.margin ? ` [${j.margin}]` : ''} (${scholar(j.form)} ${j.concept}${j.fresh ? ', new' : ''})`).join('  '), '  | ', '  | ');
+
+const page = (s: Scene, truth: boolean): string => scene(s, truth) + (s.told.book ? `\n\n${notebook(s.told.book)}` : '');
+
+export const scene = (s: Scene, truth: boolean): string => s.lines.map((l, i) => [show(l), ...(truth ? (s.truth ?? []).filter((t) => t.line === i).map((t) => `        [${t.text}]`) : [])].join('\n')).join('\n');
 
 export default {
   name: 'speaker',
-  summary: 'the last speaker: --seed a [--person 1]; --game 1: every evening; --evening words:house | sit | story:0 | sentence:4:not | names:mounds | reading:5900 | write:0 [--year 2]; --persons 10',
+  summary: 'the last speaker: --seed a [--person 1]; --game 1: every evening [--brief]; --evening words:house | sit | story:0 | sentence:4:not | names:mounds | reading:5900 | write:0 | book [--year 2]; --persons 10',
   run(args) {
     const seed = str(args, 'seed', 'a');
     const world = World.of(loadScripts(seed));
@@ -67,9 +71,9 @@ export default {
   },
 } satisfies Command;
 
-function contents(box: Leavings): string {
+export function contents(box: Leavings): string {
   const out = ['In the box:', ...box.things.map((t) => wrap(t, '- ', '  '))];
-  out.push('', wrap(`${box.words.length} words in their hand: ${box.words.map((w) => `${scholar(w.form)} ${w.concept}`).join(', ')}`, '', '  '));
+  out.push('', wrap(`${box.words.length} words in their hand: ${box.words.map((w) => `${w.written ?? ''} (${scholar(w.form)} ${w.concept})`).join(', ')}`, '', '  '));
   if (box.letter) {
     out.push('', 'And a sheet:');
     box.letter.lines.forEach((l, i) => {
@@ -81,15 +85,15 @@ function contents(box: Leavings): string {
 }
 
 /** What a sensible visitor asks for. */
-const PLAN = `words:house names:mounds words:kitchen sit story:0 words:kin
-  words:river story:1 sentence:4 words:flock sit reading:5700
-  story:2 words:beasts sit write:0 words:gods words:death
+export const PLAN = `words:house names:mounds words:kitchen sit story:0 book
+  words:river story:1 write:0 words:flock sit reading:5700
+  story:2 words:beasts sit sentence:4 words:gods words:death
   story:3 reading:5900 names:gods sit story:0 sentence:32
   story:4 words:counting write:1 words:market sit words:year
   story:5 words:field words:war sit names:people names:months
   story:6 reading:6000 sit words:craft sentence:36:not words:heart`.trim().split(/\s+/);
 
-function parse(world: World, p: Person, s: string): Asked {
+export function parse(world: World, p: Person, s: string): Asked {
   const [t, a, ...more] = s.split(':');
   switch (t) {
     case 'words':
@@ -104,6 +108,8 @@ function parse(world: World, p: Person, s: string): Asked {
       return { t, lines: aloud(world, p, Number(a ?? 5900)) };
     case 'write':
       return { t, signs: signs(world, Number(a ?? 0)) };
+    case 'book':
+      return { t };
     default:
       return { t: 'sit' };
   }

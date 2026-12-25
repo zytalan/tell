@@ -5,7 +5,7 @@ Working notes of the author of `src/desk`. The order is `docs/spec/desk.md`, the
 ## The wall
 
 `Evidence` (drawings, places, told words with meanings) and `Truth` (`truth.ts`, a class with a private field) come out of `excavate` together and never meet again. Only `truth.ts` and `score.ts` may know the truth; `test/desk.test.ts` reads the imports of all other files and allows the
-kernel, `tongue/phon`, `tongue/concepts` (the dictionary of meanings) and `script/compare.ts`. Pieces are numbered in shuffled order and lines are given as they lie on the surface, not as they are read, so that no number tells anything.
+kernel, `tongue/phon`, `tongue/concepts` (the dictionary of meanings) and of the scripts only shapes: `compare.ts`, `draw.ts`, `pictograms.ts` (what things look like when drawn) and `tools.ts` (what a tool makes of a line). Pieces are numbered in shuffled order and lines are given as they lie on the surface, not as they are read, so that no number tells anything.
 
 ## Where things are
 
@@ -16,6 +16,9 @@ kernel, `tongue/phon`, `tongue/concepts` (the dictionary of meanings) and `scrip
 | `shape.ts` | two drawings stroke by stroke: `lay`, the `Manner` of a hand (`Bearing`), `undo`, `blend` |
 | `sort.ts` | `sortSigns(e, { before, report })`: signs of one hand first, then whole texts against a growing standard |
 | `texts.ts` | direction from the margins, words from the gaps, dividers, figures |
+| `eye.ts` | `looksLike(drawings)`: what a sign is a picture of, with likelihoods; "nothing I know" is an answer |
+| `pictures.ts` | which signs beside figures are pictures of what is counted; takes them off the word they are glued to; what the word beside them then means |
+| `common.ts` | what is known of archives everywhere: how common a meaning is, what is counted, what it comes in |
 | `lexis.ts` | the table of words; what archives talk about; the puzzle for the solver |
 | `notebook.ts` | beliefs, `read`, `literal`, `carry` (sound laws) |
 | `weigh.ts` | each count beside what the same values dealt out at random give |
@@ -62,3 +65,37 @@ fewer than about 80 *different* listed words that really occur in the texts cann
 | --- | --- | --- | --- | --- |
 | a, language 38, 150 texts | 200 words of its own descendant | 61 | 0.92 | 0.96 |
 | the same | 346 words | 85 | 1.11 | 1.02 |
+
+## The eye (measured, 2026-12-25)
+
+`looksLike` compares a sign with all drawings of things there are, each made with the tools in question, and answers with odds against
+"nothing I know". 660 signs of worlds a, b, c, three hands each. The right thing comes first, by the age of the picture: up to 100 years
+1.00, 100 to 300 0.88, 300 to 700 0.40, 700 to 1500 0.22, older 0.04. A gallery that also holds worn drawings gains nothing and is left out.
+What it says and what is so: .05 .04, .14 .14, .25 .19, .35 .32, .44 .40, .55 .63, .65 .71, .75 .77, .86 .90, .96 .96.
+
+## Words out of gaps, once more
+
+Until 08:45 of 2026-12-25 `texts.ts` ran several words together in seeds b and c: it took 0.55 of a line for the space between words, where
+signs of a word stand 0.10 to 0.20 apart and words 0.25 to 0.45. Every experiment with real texts of those seeds before that hour was spoilt by
+it. The threshold is now the emptiest place between the two middles, without the outliers; gaps beside figures do not count, since scribes
+crowd or spread them; figure signs for hundreds are found in further looks beside those already known.
+
+## Pictures beside figures
+
+In scripts of syllables this is easy: a goods sign stands beside figures in nine of ten uses, a sound in one of ten. In scripts with word signs
+the picture *is* the old word sign, also worn as a sound, and only the company tells: it stands behind a word spelled in several signs and its
+other forms (`kin`, `length`), oftener than at the same edge of words without figures (`lift`); a sign behind one single sign is the last sound
+of a word sign. On which side of the word it stands is one habit per text, never both. `pictured` holds the fitted weights. Uses beside words
+found / wrong / missed, each world judged by weights of the other two: a script 5 33/1/2, a script 3 20/0/0, b script 1 151/99/10 (one sign),
+c script 0 223/65/229 and 376/61/128, c script 7 42/0/8.
+
+## What the pictures are worth to the solver
+
+Two things had to change before any anchor held.
+
+- *The speaker must be asked.* Of the counted things of the archives, wheat, barley, rice, donkey, ram, ox, bull, cow, jar, basket, copper, timber,
+  pig and pound are in **no** topic of the winter evenings. With evenings by topic one or two pictured words per seed have an answer; when the player
+  shows the pictures and asks for their names (eleven an evening), 8 of 9 kinds in b, 16 in c.
+- *Nobody else may speak yet.* `solve` lets the words of known meaning settle among themselves (`grow` with no other word), then `spread`: another word
+  speaks about its signs only when the others make it nearly certain. Letting all words speak at once (`ripen`) drowned right anchors in guesses that
+  proved each other: said 0.93, right 0.15.

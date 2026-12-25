@@ -4,6 +4,7 @@
  * hears, with the signs as they are said today. That is how later readers find out what has become of the sounds.
  */
 import { clamp01, dpow, hash01, Lru, Rng, type RngKey } from '../kernel/index.ts';
+import { Chronicle } from '../history/query.ts';
 import type { ConceptId, History, NameRef } from '../history/types.ts';
 import type { Planet } from '../planet/types.ts';
 import { concept, hasConcept } from '../tongue/concepts/index.ts';
@@ -11,11 +12,12 @@ import { inflectForm, type Kind } from '../tongue/grammar/inflect.ts';
 import type { Speech } from '../tongue/speech.ts';
 import type { Features, Form, LectId, Morph, Tongues, WordToken } from '../tongue/types.ts';
 import { inForce, isAlive, kindIn, readingsIn } from './draft.ts';
+import { entryOf, goodsIn, isCounted, measuresBySign, totalOf, type Way } from './goods.ts';
 import { writeNumber } from './numerals.ts';
 import { classOf, classOfName } from './pictures.ts';
 import { isLong, isVowel, needsOf, plainForm } from './sounds.ts';
 import { entriesOf, Speller, type Entry, type Piece, type Value } from './spell.ts';
-import type { Reading, Scribe, Script, ScriptKind, SignId, SignToken, SpellingStandard } from './types.ts';
+import type { Counted, Reading, Scribe, Script, ScriptKind, SignId, SignToken, SpellingStandard, WriteOptions } from './types.ts';
 import { become, listed, STEP, type Values } from './values.ts';
 
 /** How somebody who has been to school for this script and this language sees the sign list. */
@@ -43,6 +45,17 @@ interface Draught {
   speller: Speller;
 }
 
+/** What a clerk does with a word that stands before a figure, or is part of one. */
+interface Item {
+  /** Whether the word is spelled out, or left for the sign to say. */
+  spelled: boolean;
+  /** What is put beside it, on the side where the figure stands. */
+  sign?: { sign: SignId; reading: Reading };
+  side?: 'before' | 'after';
+  /** The figure for all the words of a number, and whether this is the place for it. */
+  figure?: { n: number; here: boolean };
+}
+
 /** Words younger than the spelling are written with the signs as they were said when the word came up, to so many years. */
 const ERA = 160;
 
@@ -59,6 +72,9 @@ export class Writing {
   private readonly spelled = new Lru<string, SignToken[]>(30000);
   /** The signs most easily taken for one, in a year. */
   private readonly alike: (script: Script, sign: SignId, year: number) => readonly SignId[];
+  private chronicle: Chronicle | undefined;
+  /** Pictures of wares in use, by script and year. */
+  private readonly wares = new Map<string, Map<ConceptId, SignId>>();
 
   constructor(planet: Planet, history: History, tongues: Tongues, values: Values, alike: (script: Script, sign: SignId, year: number) => readonly SignId[]) {
     this.planet = planet;
@@ -245,27 +261,127 @@ export class Writing {
     return meaning?.transparent ? meaning.concepts.flatMap(show) : [];
   }
 
-  write(words: readonly WordToken[], script: Script, lect: LectId, year: number, scribe: Scribe, terse: number): SignToken[] {
+  // -- Entries --------------------------------------------------------------------------------------------------------------
+
+  /** The pictures of wares that clerks know in a year: those in use, but where a school has its own sign for the word, that one. */
+  private pictures(s: School, year: number): ReadonlyMap<ConceptId, SignId> {
+    const { script, kind } = s;
+    const era = Math.max(script.born, Math.floor(year / STEP) * STEP);
+    const key = `${script.id}/${kind}/${s.std?.from}/${era}`;
+    let m = this.wares.get(key);
+    if (!m) {
+      m = new Map([...goodsIn(script, era)].map(([id, x]) => [id, x.id]));
+      if (kind === 'logosyllabic') for (const [id, w] of s.words) if (isCounted(id)) m.set(id, w.sign);
+      this.wares.set(key, m);
+    }
+    return m;
+  }
+
+  /** What the clerk makes of the words beside figures, by their place in the text. */
+  private entries(words: readonly WordToken[], s: School, year: number, scribe: Scribe, { counted = [], office, deed = false, terse = 0.5 }: WriteOptions): Map<number, Item> {
+    const out = new Map<number, Item>();
+    if (!office || s.script.numerals.units.length === 0) return out;
+    const { script, kind } = s;
+    const known = this.pictures(s, year);
+    const total = script.signs.find((x) => isAlive(x, year) && x.readings.some((r) => r.reading.t === 'mark' && r.reading.what === 'total'));
+    const sum: Item['sign'] = total && { sign: total.id, reading: { t: 'mark', what: 'total' } };
+    // Before there are sounds a sheep beside a figure is a sheep, and that is all.
+    if (kind === 'proto') {
+      for (const { concept: id, noun, unit, figure: [from, to], n } of counted) {
+        for (let i = from; i < to; i++) out.set(i, { spelled: false, figure: { n, here: i === from } });
+        for (const [word, what] of [[noun, id], [unit?.word ?? -1, unit?.concept ?? '']] as const) {
+          const sign = known.get(what);
+          if (sign !== undefined) out.set(word, { spelled: false, sign: { sign, reading: { t: 'goods', concept: what } } });
+        }
+      }
+      if (sum) words.forEach((t, i) => t.func === 'total' && out.set(i, { spelled: false, sign: sum }));
+      return out;
+    }
+    const ch = (this.chronicle ??= new Chronicle(this.planet, this.history));
+    const state = ch.stateOf(office.town, year);
+    // One stroke more makes a two into a three. Where a judge may have to read the deed its numbers are said in words as well.
+    const sworn = deed && state >= 0 && ch.kindOf(state, year) !== 'chiefdom';
+    for (const { figure: [from, to], n } of counted) for (let i = from; i < to; i++) out.set(i, { spelled: sworn, figure: { n, here: i === (sworn ? to - 1 : from) } });
+    const since = kind === 'logosyllabic' ? inForce(script.kind, year)!.from : script.born;
+    const begun = state < 0 ? since : (ch.state(state).writing.find((x) => x.tradition === script.tradition && x.from <= year && year < Math.max(x.to, x.from + 1))?.from ?? since);
+    const way = entryOf({ key: this.key, script, kind, year, since, state, begun: Math.max(since, begun), office, size: ch.populationOf(office.town, year), scribe });
+    // Only a storehouse leaves out words: what is sworn to or sent abroad has to be read aloud.
+    const laconic = terse >= 0.9;
+    const put = (word: number, id: ConceptId, how: Way, beside: number): void => {
+      const sign = known.get(id);
+      if (sign === undefined || how === 'word') out.set(word, { spelled: true });
+      else out.set(word, { spelled: how === 'both' || !laconic, sign: { sign, reading: { t: 'goods', concept: id } }, side: beside < word ? 'before' : 'after' });
+    };
+    for (const { concept: id, noun, unit, figure } of counted) {
+      put(noun, id, way, figure[0]);
+      if (unit) put(unit.word, unit.concept, measuresBySign(this.key, script) && laconic ? 'picture' : way, figure[0]);
+    }
+    const how = laconic && sum ? totalOf(this.key, script, office) : 'word';
+    if (sum && how !== 'word') words.forEach((t, i) => t.func === 'total' && out.set(i, { spelled: how === 'both', sign: sum, side: 'before' }));
+    return out;
+  }
+
+  write(words: readonly WordToken[], script: Script, lect: LectId, year: number, scribe: Scribe, how: WriteOptions): SignToken[] {
+    const { terse = 0.5 } = how;
     const s = this.school(script, lect, year);
+    const entries = this.entries(words, s, year, scribe, how);
     const out: SignToken[] = [];
     const divider = this.divider(script, year);
     const green = dpow(1 - clamp01(scribe.training), 1.3);
+    let ended = false;
     words.forEach((t, i) => {
-      if (divider !== undefined && out.length > 0 && !words[i - 1]?.end) out.push({ sign: divider, reading: { t: 'mark', what: 'word' }, word: -1 });
-      for (const x of this.token(t, s, year, scribe, terse, green)) out.push({ ...x, word: i });
+      const entry = entries.get(i);
+      const mine = entry ? this.entry(entry, t, s, year, scribe, terse, green) : this.token(t, s, year, scribe, terse, green);
+      const last = out[out.length - 1];
+      // Between a picture and its figure there is nothing to part.
+      const joined = (last?.reading.t === 'goods' && mine[0]?.reading.t === 'num') || (last?.reading.t === 'num' && mine[0]?.reading.t === 'goods');
+      if (divider !== undefined && last && mine.length > 0 && !ended && !joined) out.push({ sign: divider, reading: { t: 'mark', what: 'word' }, word: -1 });
+      for (const x of mine) out.push({ ...x, word: i });
+      ended = t.end === true || (ended && mine.length === 0);
     });
     return this.slip(out, script, year, scribe, words);
   }
 
+  /** A word that stands before a figure, or a number. */
+  private entry(e: Item, t: WordToken, s: School, year: number, scribe: Scribe, terse: number, green: number): SignToken[] {
+    if (e.figure) {
+      const { n, here } = e.figure;
+      const figure: SignToken[] = here ? writeNumber(n, s.script.numerals).map((x) => ({ sign: x.sign, reading: { t: 'num', n: x.n }, word: 0 })) : [];
+      return e.spelled ? [...this.saidNumber(t, s, year, scribe, green), ...figure] : figure;
+    }
+    // Beside its picture the word is spelled in full, or there would be two pictures.
+    const word = e.spelled ? this.token(t, s, year, scribe, e.sign && s.kind === 'logosyllabic' ? 0 : terse, green) : [];
+    if (!e.sign) return word;
+    const sign: SignToken = { ...e.sign, word: 0 };
+    return e.side === 'before' ? [sign, ...word] : [...word, sign];
+  }
+
+  /** A number in words. "Twenty three" said in one breath is spelled as the words it is made of. */
+  private saidNumber(t: WordToken, s: School, year: number, scribe: Scribe, green: number): SignToken[] {
+    if (t.lexeme >= 0) return this.spellOut({ ...t, num: undefined }, s, year, scribe, 0, green);
+    let at = 0;
+    return t.morphs.flatMap((m) => {
+      const from = at;
+      at += m.form.length;
+      if (m.form === '') return [];
+      const part: WordToken = { form: m.form, morphs: [m], lexeme: m.lexeme, utt: t.utt };
+      return this.spellOut(part, s, year, scribe, 0, green).map((x) => (x.span ? { ...x, span: [x.span[0] + from, x.span[1] + from] as [number, number] } : x));
+    });
+  }
+
   private divider(script: Script, year: number): SignId | undefined {
     const now = inForce(script.divider, year)?.mark;
-    return now === 'dot' || now === 'stroke' ? script.signs.find((x) => isAlive(x, year) && x.readings.some((r) => r.reading.t === 'mark'))?.id : undefined;
+    return now === 'dot' || now === 'stroke' ? script.signs.find((x) => isAlive(x, year) && x.readings.some((r) => r.reading.t === 'mark' && r.reading.what === 'word'))?.id : undefined;
   }
 
   private token(t: WordToken, s: School, year: number, scribe: Scribe, terse: number, green: number): SignToken[] {
     const value = t.num ?? (t.concept !== undefined && terse > 0.3 && hasConcept(t.concept) && t.morphs.length === 1 ? concept(t.concept).value : undefined);
     if (value !== undefined && s.script.numerals.units.length > 0) return writeNumber(value, s.script.numerals).map(({ n, sign }) => ({ sign, reading: { t: 'num', n }, word: 0 }));
     if (s.kind === 'proto') return this.picture(t, s, year);
+    return this.spellOut(t, s, year, scribe, terse, green);
+  }
+
+  private spellOut(t: WordToken, s: School, year: number, scribe: Scribe, terse: number, green: number): SignToken[] {
     const name = t.name ? `${t.name.t}${t.name.id}` : t.lexeme >= 0 ? `${t.lexeme}` : `=${t.form}`;
     const common = t.name ? (t.name.t === 'small' ? 0.4 : 0.7) : t.concept !== undefined && hasConcept(t.concept) ? Math.sqrt(concept(t.concept).freq) / 10 : 0.8;
     // Rare words are the first that a poor scribe has never learnt.
@@ -275,13 +391,17 @@ export class Writing {
     if (!right) this.spelled.set(key, (right = this.spell(t, this.taught(t, s, year), s, terse, this.custom(s, name))));
     if (knows) return right;
     const mine = this.spell(t, this.spoken(t, this.byEar(s, year)), s, terse, (e) => 0.3 * hash01(this.key, 'habit', scribe.hand, e.signs[0]!) - 0.35 * e.weight);
-    const rest = right.map((x) => x.sign);
-    return mine.map((x) => {
+    const out: SignToken[] = [];
+    let rest = right.map((x) => x.sign);
+    // A sign that does not belong here is marked, and where only one is missing, the next.
+    const told = (): boolean => out[out.length - 1]?.slip !== undefined;
+    for (const x of mine) {
       const k = rest.indexOf(x.sign);
-      if (k < 0) return { ...x, slip: 'by-ear' as const };
-      rest.splice(0, k + 1);
-      return x;
-    });
+      out.push(k === 0 || (k > 0 && told()) ? x : { ...x, slip: 'by-ear' });
+      if (k >= 0) rest = rest.slice(k + 1);
+    }
+    if (rest.length > 0 && out.length > 0 && !told()) out.push({ ...out.pop()!, slip: 'by-ear' });
+    return out;
   }
 
   /** Slips of the hand: a sign for one that looks like it, one forgotten, one written twice. */
@@ -290,7 +410,7 @@ export class Writing {
     const rng = Rng.of(this.planet.seed, 'script').fork('slips', scribe.hand, script.id, year, words.length, words.map((w) => w.form).join('|'));
     const out: SignToken[] = [];
     for (const x of list) {
-      if (x.reading.t === 'num' || x.reading.t === 'mark' || x.slip || !rng.chance(rate)) {
+      if (x.reading.t === 'num' || x.reading.t === 'mark' || x.reading.t === 'goods' || x.slip || !rng.chance(rate)) {
         out.push(x);
         continue;
       }

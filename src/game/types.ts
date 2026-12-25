@@ -37,7 +37,8 @@ export type StudentTask = 'counts' | 'kind' | 'numbers' | 'endings' | 'grid' | '
 
 export type Action =
   // Summer
-  | { t: 'send'; team: TeamNo; mound: MoundId; how: How; square?: SquareNo; to?: Target }
+  /** `then`: further squares of this mound that come after it, one by one, in the same way and as deep. */
+  | { t: 'send'; team: TeamNo; mound: MoundId; how: How; square?: SquareNo; to?: Target; then?: SquareNo[] }
   | { t: 'down'; team: TeamNo; to: Target }
   | { t: 'stop'; team: TeamNo }
   | { t: 'week' }
@@ -83,6 +84,8 @@ export type AskedFor =
   | { t: 'reading'; piece: PieceId; block: number }
   | { t: 'story' }
   | { t: 'write'; script: number }
+  /** A school notebook and a pencil are left: what comes to them until the next winter stands in it. Once in a game. */
+  | { t: 'book' }
   | { t: 'sit' };
 
 export type Publication =
@@ -181,6 +184,10 @@ export interface TeamView {
   road?: number;
   /** Metres reached. */
   depth?: number;
+  /** Squares still to come of the same order. */
+  then?: SquareNo[];
+  /** Part of the last week that was left when they were done: it goes into the next order, if there is one at once. */
+  left?: number;
 }
 
 export interface CountryView {
@@ -413,7 +420,10 @@ export interface ScriptView {
 export interface TeamReport {
   team: TeamNo;
   mound?: MoundId;
+  /** The square in which they were at the end of the week; `from` and `to` are of this one. */
   square?: SquareNo;
+  /** All squares in which they were this week, when there were several. */
+  squares?: SquareNo[];
   /** Metres at the beginning and at the end of the week. */
   from?: number;
   to?: number;

@@ -263,7 +263,8 @@ export function thinkUp(loan: Loan, leaf: boolean): void {
   const rng = draft.rng.fork('think');
   const syllables = wants(needs.open, 0.985, 96, 0);
   const kind = syllables.length <= 84 && rng.chance(needs.shut < 0.2 ? 0.75 : needs.shut < 0.32 ? 0.45 : 0.1) ? 'syllabary' : rng.chance(leaf ? 0.6 : 0.2) ? 'abugida' : 'alphabet';
-  const seen = rng.sample(loan.from.filter((s) => !s.mark && readingsIn(s, m.year).some((r) => r.reading.t !== 'mark')), rng.between(2, 7)).map((s) => s.id);
+  // What the picture of a ware says he could see, so he does not take that for a sound.
+  const seen = rng.sample(loan.from.filter((s) => !s.mark && readingsIn(s, m.year).some((r) => r.reading.t !== 'mark' && r.reading.t !== 'goods')), rng.between(2, 7)).map((s) => s.id);
   const make = (sound: Form, share: number, more: Pick<Sign, 'name' | 'mark'> = {}): Sign => {
     const id = more.mark || !rng.chance(0.25) ? undefined : seen.pop();
     const s = id === undefined ? draft.sign(m.year, { t: 'invented' }, more) : loan.take(id, more);

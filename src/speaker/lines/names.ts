@@ -1,5 +1,6 @@
 /** What is said about names: of mounds and rivers, of months, of gods and of people. */
 import type { ConceptId } from '../../history/types.ts';
+import { concept } from '../../tongue/concepts/index.ts';
 import type { Mark, Mound } from '../land.ts';
 import type { Soul } from '../life.ts';
 import { went } from './threads.ts';
@@ -14,7 +15,7 @@ export const MOUND_NAMES: Shelf<OfMound> = [
   (_, m) => m.meaning?.clear && `There is ${what(m.meaning.concepts)} in it. You hear that. When you are up there you see nothing of it.`,
   (_, m) => m.meaning?.clear && `${Cap(what(m.meaning.concepts))}, that is all. Somebody asked somebody what the place was called, and he said what he saw.`,
   (_, m) => m.meaning?.clear && [`In that there is ${what(m.meaning.concepts)}.`, '> Why?', 'Because it was so, or because it was not. With names it is one or the other.'],
-  (_, m) => m.meaning?.clear && `That comes from ${what(m.meaning.concepts)}. As a child I went up to look. ${Cap(what(m.meaning.concepts.slice(-1)))} there was not.`,
+  (_, m) => m.meaning?.clear && concept(m.meaning.concepts.at(-1)!).pos === 'n' && `That comes from ${what(m.meaning.concepts)}. As a child I went up to look. ${Cap(what(m.meaning.concepts.slice(-1)))} there was not.`,
   (_, m) => m.meaning?.clear && `One hears ${what(m.meaning.concepts)}. My father said: it is a name, leave it alone.`,
   (_, m) => !m.meaning?.clear && 'What it means? It is called that.',
   (_, m) => !m.meaning?.clear && 'It does not mean anything. I asked that when I was small, and they told me to eat.',

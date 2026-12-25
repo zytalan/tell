@@ -48,6 +48,18 @@ SignList.load(data).glyph(id, year, tool);                      // reading only;
 Conventions: under the reed every stroke of two points is one wedge with its head at the first point, a `dot` below 0.13 is a corner
 wedge. `outline(glyph, renderHints(tool).nib)` draws all tools alike. Knife, chisel and brush strokes come in the order they are made.
 
+## Pictures that go on showing their thing
+
+A clerk who draws a cow beside a figure knows what a cow looks like, so his cow does not wear down as a letter does. For such signs
+`add(id, glyph, year, frequency, thing)` takes a last argument: the thing as it was drawn at first.
+
+- They take a quarter of the shortcuts, stop at 1.8 times the strokes, and a form further than 0.2 from the thing is refused (`PICTURED` in `wear.ts`).
+  The comparison is made with the thing drawn afresh with the same tool, not with the old form, because the tool changes much by itself.
+- When a tool is taken up with which the old form no longer shows the thing, the thing is drawn anew (`faithful`).
+- They are made slowly: a tool has 1.8 times its usual room (`SLOWLY` in `tools.ts`). `pictureWith(thing, tool, style, strict)` gives such a drawing.
+- `picturesWith(tool)` in `shapes.ts` tells what they are made with. Beside the reed on clay it is the point: wedges cannot make a cow.
+- `thing(id)` gives back what a sign has to show, so that borrowers start from it as well; `mirror` turns it with the rest.
+
 ## How a sign wears
 
 1. The picture is read as limbs (a line that is the same from both ends is cut the same from both ends, so that its halves wear

@@ -1,6 +1,7 @@
 /** Which evening it is. */
 import type { Asked } from './types.ts';
 import type { Telling } from './talk.ts';
+import { book } from './book.ts';
 import { names } from './naming.ts';
 import { words } from './scenes.ts';
 import { sentence } from './saying.ts';
@@ -23,6 +24,8 @@ export function perform(t: Telling, asked: Asked): void {
       return story(t, asked);
     case 'write':
       return write(t, asked);
+    case 'book':
+      return book(t);
     case 'sit':
       return sit(t);
   }

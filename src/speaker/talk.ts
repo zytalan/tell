@@ -80,6 +80,13 @@ export class Memory {
   sits = 0;
   readings = 0;
   lessons = 0;
+  /** The evening on which the school notebook was left here, and how often it has been handed back since. */
+  book?: When;
+  handed = 0;
+  /** What stands in it. */
+  jotted = new Set<ConceptId>();
+  /** Sentences that have been given. */
+  phrases = 0;
   evenings: Evening[] = [];
 
   copy(): Memory {
@@ -99,6 +106,10 @@ export class Memory {
     m.sits = this.sits;
     m.readings = this.readings;
     m.lessons = this.lessons;
+    if (this.book) m.book = this.book;
+    m.handed = this.handed;
+    m.jotted = new Set(this.jotted);
+    m.phrases = this.phrases;
     m.evenings = this.evenings.slice();
     return m;
   }
@@ -139,9 +150,9 @@ export class X {
     return this.me.temper === t || this.me.under === t;
   }
 
-  /** A word of the language, to stand in a line. */
+  /** A word of the language, to stand in a line; where there is none, what one says instead. */
   w(c: ConceptId): string {
-    return mark(c, this.own.form(c));
+    return this.own.has(c) ? mark(c, this.own.form(c)) : this.around(c);
   }
   /** Whether there is a word for all of these. */
   has(...cs: ConceptId[]): boolean {
@@ -362,8 +373,17 @@ export class Telling {
       if (!this.told.sentences.some((q) => q.en === p.en)) this.told.sentences.push(p);
       return;
     }
-    if (concept === '' || form !== this.x.own.form(concept)) return;
+    if (concept === '' || form === '' || form !== this.x.own.form(concept)) return;
     if (!this.told.words.some((w) => w.concept === concept)) this.told.words.push({ concept, form });
+    if (!this.mem.words.has(concept)) this.mem.words.set(concept, this.x.when);
+    this.mem.missing = this.mem.missing.filter((m) => m.concept !== concept);
+  }
+
+  /** A word that stands on paper instead of having been said for the first time. */
+  jotted(concept: ConceptId, form: Form, note: string): void {
+    const w = this.told.words.find((v) => v.concept === concept);
+    if (!w) this.told.words.push({ concept, form, note });
+    else w.note ??= note;
     if (!this.mem.words.has(concept)) this.mem.words.set(concept, this.x.when);
     this.mem.missing = this.mem.missing.filter((m) => m.concept !== concept);
   }

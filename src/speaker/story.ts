@@ -3,7 +3,6 @@ import { lastStory, translate, type LastStory } from '../text/index.ts';
 import { Economy } from '../text/economy.ts';
 import { Lore } from '../text/lore.ts';
 import { sayings } from '../text/sayings.ts';
-import { hasConcept } from '../tongue/concepts/index.ts';
 import type { World } from '../world.ts';
 import type { EventId } from '../history/types.ts';
 import type { Utterance } from '../tongue/meaning.ts';
@@ -39,10 +38,9 @@ export class Story {
     const lore = new Lore(planet, h);
     const year = h.options.endYear;
     const town = h.settlements.filter((s) => lore.ch.peopleOf(s.id, year) === h.last).at(-1) ?? h.settlements[0]!;
-    const known = (x: unknown): boolean => (typeof x === 'string' ? !hasConcept(x) || this.own.has(x) || x === 'be' : x === null || typeof x !== 'object' || Object.values(x).every(known));
     this.stock = sayings(lore, new Economy(lore, town.id), h.last, year)
       .map((s) => s.say().map((l) => (l.t === 'clause' ? { t: 's' as const, cs: [l] } : l)))
-      .filter((us) => us.length <= 4 && us.every(known));
+      .filter((us) => us.length <= 4 && us.every((u) => this.own.knows(u)));
     this.common = this.stock
       .map((us, i) => ({ en: translate(us, (ref) => nameCase(this.own.name(ref)), true).join(' '), words: this.own.say(us, `saying/${i}`).flat() }));
     return this.common;

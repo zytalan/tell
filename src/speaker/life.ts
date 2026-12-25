@@ -61,8 +61,11 @@ export interface Life {
   lastTalk: Soul;
   /** Year in which the visitor with the pencil came, and whether that visitor's book has come down to us. */
   visit: { year: number; kept: boolean };
-  /** Last winter and last evening of it, and the winter with the cough. */
-  end: { year: number; evening: number };
+  /**
+   * Last winter and last evening of it, and the winter with the cough. How it was, and in which part of the year if the
+   * last evening was also the last of its winter; otherwise it was within a few days.
+   */
+  end: { year: number; evening: number; how: Death; season: 'winter' | 'spring' | 'summer' | 'autumn' };
   cough: number;
 }
 
@@ -245,6 +248,13 @@ export function makeLife(key: string, own: Own, land: Land, numbers: Numbers, go
   // The older, the sooner.
   const e = rng.fork('end');
   const last = Math.max(3, Math.min(7, 3 + e.weighted(age > 78 ? [0.3, 0.28, 0.2, 0.14, 0.08] : [0.1, 0.2, 0.27, 0.24, 0.19])));
+  const evening = e.weighted([0.1, 0.2, 0.22, 0.2, 0.14, 0.14]);
+  const cough = e.between(2, last - 1);
+  const ways: readonly (readonly [Death, number])[] = [['age', 3], ['heart', 2], ['fever', 1.6], ['fall', 1], ['cold', land.snow ? 1 : 0]];
+  const how = ways[Math.max(0, e.fork('how').weighted(ways.map((w) => w[1])))]![0];
+  const seasons = ['winter', 'spring', 'summer', 'autumn'] as const;
+  // Nobody goes out to the shed in the snow in June.
+  const season = evening < 5 || how === 'cold' ? 'winter' : seasons[e.fork('season').weighted([0.2, 0.25, 0.3, 0.25])]!;
   return {
     key: `${own.tongues.planet.seed}/${key}`,
     sex,
@@ -257,7 +267,7 @@ export function makeLife(key: string, own: Own, land: Land, numbers: Numbers, go
     souls,
     lastTalk,
     visit: { year: kept ?? born + rng.fork('visit').between(6, 12), kept: kept !== undefined },
-    end: { year: last, evening: e.weighted([0.1, 0.2, 0.22, 0.2, 0.14, 0.14]) },
-    cough: e.between(2, last - 1),
+    end: { year: last, evening, how, season },
+    cough,
   };
 }

@@ -7,6 +7,7 @@ import type { ConceptId } from '../history/types.ts';
 import type { Speech } from '../tongue/speech.ts';
 import type { Form, LectId } from '../tongue/types.ts';
 import { aliveIn, kindIn, readingsIn, type Draft, type Maker } from './draft.ts';
+import { isCounted } from './goods.ts';
 import { classSigns, type Purpose, type Wish } from './pictures.ts';
 import { codaHabit, heft, labour, offers, Rebus, smallHabits, wants } from './rebus.ts';
 import { frequency, hear, misfit, needsOf, plainForm, wordFor, type Needs } from './sounds.ts';
@@ -139,11 +140,12 @@ export function borrowWords(loan: Loan, list: readonly Wish[]): void {
   draft.setKind(m.year, 'logosyllabic');
 }
 
-/** Word signs that even people who spell everything out like to keep: those that stand in every account. */
+/** Word signs that even people who spell everything out like to keep. For what is counted there will be pictures anyway. */
 function shorthand(loan: Loan, list: readonly Wish[], most: number): void {
   let n = 0;
   for (const { id } of list) {
     if (n >= most) return;
+    if (isCounted(id)) continue;
     const s = loan.from.find((x) => readingsIn(x, loan.m.year).some((r) => r.reading.t === 'word' && r.reading.concept === id));
     if (!s) continue;
     loan.word(s, id, 2 * Math.sqrt(frequency(id)));

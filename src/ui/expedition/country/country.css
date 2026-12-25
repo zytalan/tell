@@ -1,0 +1,344 @@
+/* The map lies under everything; list and card lie on it, on paper that lets nothing shine through. */
+
+.country {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.map,
+.map .land,
+.on-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.map .land:focus-visible {
+  outline-offset: -3px;
+}
+
+.map.flat .land {
+  display: none;
+}
+
+.on-map {
+  pointer-events: none;
+}
+
+.mark {
+  pointer-events: auto;
+}
+
+.mark[data-mark='-1'] {
+  pointer-events: none;
+}
+
+.mark .reach {
+  fill: transparent;
+}
+
+.mark:not([data-mark='-1']) {
+  cursor: pointer;
+}
+
+.mark .strokes {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.95;
+  stroke-linecap: round;
+}
+
+.mark .tie {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 0.7;
+}
+
+.mark .house {
+  fill: var(--sheet);
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.on-map text {
+  font: 500 13px/1 var(--letter);
+  font-variant-numeric: lining-nums;
+  fill: var(--ink);
+  stroke: var(--sheet);
+  stroke-width: 3.2px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.on-map .no {
+  font-weight: 400;
+  fill: var(--ink-2);
+}
+
+.mark.on .strokes {
+  stroke: var(--accent);
+}
+
+.name:not(.of-house) {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.on-map .name.on,
+.name.on .no {
+  fill: var(--accent);
+}
+
+.on-map .road path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+}
+
+.on-map .road text {
+  font-weight: 400;
+  font-size: 12px;
+  fill: var(--accent);
+}
+
+.on-map .flag path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+
+.on-map .flag .cloth {
+  fill: var(--cinnabar);
+  stroke: var(--paper);
+  stroke-width: 0.6;
+}
+
+.on-map .flag.idle .cloth {
+  fill: var(--ink-3);
+}
+
+.on-map .flag.coming {
+  opacity: 0.6;
+}
+
+.on-map .flag text {
+  font-size: 8.5px;
+  font-weight: 700;
+  fill: #fff;
+  stroke: none;
+}
+
+:root[data-paper='night'] .on-map .flag text {
+  fill: #161b19;
+}
+
+.on-map .bar .white {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+
+.on-map .bar .black {
+  fill: var(--ink);
+}
+
+.on-map .bar text {
+  font-weight: 400;
+  font-size: 11px;
+}
+
+/* ----------------------------------------------------------------------------------------------- list and card --- */
+
+.country .side {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 312px;
+  overflow-y: auto;
+  padding: 24px 20px 40px 34px;
+  background: var(--paper);
+  border-right: 1px solid var(--rule);
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.country h2 {
+  font-size: 19px;
+  line-height: 26px;
+}
+
+.country h2 small {
+  float: right;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.mounds {
+  margin-top: 28px;
+}
+
+.mounds ol {
+  margin-top: 4px;
+}
+
+.mounds li a {
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1fr) auto;
+  gap: 0 6px;
+  align-items: baseline;
+  padding: 3px 0 4px;
+  border-top: 1px solid var(--rule);
+  text-decoration: none;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.mounds li:last-child a {
+  border-bottom: 1px solid var(--rule);
+}
+
+.mounds li b {
+  font: 500 12px/1 var(--letter);
+  font-variant-numeric: lining-nums;
+  color: var(--ink-2);
+}
+
+.mounds li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mounds li small {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.mounds li.on span {
+  color: var(--accent);
+}
+
+.card {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 392px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 28px 26px;
+  background: var(--sheet);
+  box-shadow: var(--lift);
+  animation: lay-card var(--calm) var(--laid);
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+@keyframes lay-card {
+  from {
+    transform: translateX(26px);
+    opacity: 0;
+  }
+}
+
+.card .back {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.card h1 {
+  margin-top: 8px;
+  font-size: 34px;
+  line-height: 40px;
+  letter-spacing: -0.008em;
+}
+
+.card > .quiet {
+  font-size: 15.5px;
+  line-height: 22px;
+}
+
+.walked p {
+  font-size: 16px;
+  line-height: 24px;
+  margin-top: 2px;
+  text-wrap: pretty;
+}
+
+.card .walked {
+  margin-top: 12px;
+}
+
+.notes .walked {
+  margin-top: 26px;
+}
+
+.card .walked h2,
+.notes .walked h2 {
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.card .plan {
+  flex: 1 0 240px;
+  margin: 8px -6px 0 -24px;
+  max-height: 420px;
+}
+
+.card .marks .whole,
+.card .marks .around {
+  fill: var(--paper);
+}
+
+.card .order {
+  flex: none;
+}
+
+@media (max-width: 1240px) {
+  .card {
+    width: 336px;
+    padding: 14px 20px 22px;
+  }
+  .country .side {
+    width: 290px;
+    padding-left: 24px;
+  }
+}
+
+@media (max-width: 760px) {
+  .country {
+    display: block;
+    overflow-y: auto;
+  }
+  .map {
+    position: relative;
+    height: 58vh;
+    border-bottom: 1px solid var(--rule);
+  }
+  .country .side {
+    position: static;
+    width: auto;
+    padding: 18px 16px 50px;
+    border: 0;
+    overflow: visible;
+  }
+  .card {
+    position: fixed;
+    inset: auto 0 0;
+    top: 86px;
+    width: auto;
+    z-index: 4;
+    padding: 12px 16px 30px;
+  }
+  .card .plan {
+    margin: 6px -10px 0;
+  }
+}

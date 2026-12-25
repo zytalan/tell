@@ -5,6 +5,7 @@
 import { clamp, type Rng } from '../kernel/index.ts';
 import { BIOMES } from '../planet/types.ts';
 import type { Good, SettlementId } from '../history/types.ts';
+import { stapleAt } from '../script/goods.ts';
 import { concept } from '../tongue/concepts/index.ts';
 import type { Lore } from './lore.ts';
 import type { ConceptId, NP } from './say.ts';
@@ -48,7 +49,7 @@ export class Economy {
     const { temp, rain, biome } = lore.planet;
     const t = temp[cell]!;
     const wet = rain[cell]!;
-    this.staple = t > 21 && wet > 1300 ? 'rice' : t > 20 && wet > 600 ? 'millet' : wet > 550 && t > 7 ? 'wheat' : 'barley';
+    this.staple = stapleAt(t, wet);
     const land = BIOMES[biome[cell]!]!;
     this.beast = t > 13 ? 'lion' : t > 5 ? (lore.rng.fork('beast', cell).chance(0.5) ? 'wild-bull' : 'bear') : 'bear';
     this.fruit = land === 'mediterranean' || (t > 13 && t < 21 && wet < 900) ? ['fig', 'olive', 'pomegranate'] : t >= 21 && wet < 500 ? ['date', 'fig'] : t >= 21 ? ['fig', 'date'] : ['apple', 'nut'];

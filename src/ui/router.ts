@@ -6,6 +6,9 @@
  *   #/observe/a                        the Observatory of the world "a"
  *   #/observe/a/town/170?year=4816     a sheet in it, and the year of the map
  *   #/observe/a?year=4816&show=states  what the map shows
+ *   #/dig/a/country                    the expedition into the same world: the map
+ *   #/dig/a/mound/6?line=r34           a mound by its number on the map, and the row or column its section runs along
+ *   #/dig/a/desk/piece/12?game=2       a piece on the desk, in the second game begun in this world
  */
 import { signal } from '@preact/signals';
 import type { Kind } from '../worker/queries/rich.ts';
@@ -19,15 +22,42 @@ export type SheetKind = (typeof SHEETS)[number];
 
 export const hasSheet = (kind: string): kind is SheetKind => (SHEETS as readonly string[]).includes(kind);
 
+/** The pages of an expedition. Which of them exist depends on the season: `src/ui/expedition/frame.tsx`. */
+export const DIG_PLACES = ['country', 'mound', 'desk', 'house', 'letters', 'questions', 'end'] as const;
+export type DigPlace = (typeof DIG_PLACES)[number];
+
+/** A line across a plan, along which a section is drawn: a row, looking north, or a column, looking west. Counted from 0. */
+export interface Line {
+  along: 'row' | 'column';
+  at: number;
+}
+
+export interface Digging {
+  page: 'dig';
+  seed: string;
+  place: DigPlace;
+  /** Number of the mound on the map, for `mound`. */
+  mound?: number;
+  /** What lies on the desk: `piece/12`, `sign/7`, `word/3.4.5`; whatever follows the place and is not a mound. */
+  thing?: string[];
+  /** Which of the games begun in this world, when it is not the one played last. */
+  game?: number;
+  line?: Line;
+  /** The square one points at, as `y * w + x`. */
+  square?: number;
+}
+
 export type Address =
   | { page: 'title' }
+  | Digging
   | { page: 'observe'; seed: string; sheet?: { kind: SheetKind; id: number }; year?: number; show?: Layer };
 
 export type Observing = Extract<Address, { page: 'observe' }>;
 
 export function parse(hash: string): Address {
   const [path = '', query = ''] = hash.replace(/^#/, '').split('?');
-  const [page, seed, kind, id] = path.split('/').filter(Boolean).map(decode);
+  const [page, seed, kind, id, ...rest] = path.split('/').filter(Boolean).map(decode);
+  if (page === 'dig' && seed) return digging(seed, kind, id === undefined ? [] : [id, ...rest], new URLSearchParams(query));
   if (page !== 'observe' || !seed) return { page: 'title' };
   const q = new URLSearchParams(query);
   const out: Observing = { page: 'observe', seed };
@@ -42,6 +72,38 @@ export function parse(hash: string): Address {
   return out;
 }
 
+const whole = (s: string | null | undefined): number | undefined => (s !== null && s !== undefined && /^\d+$/.test(s) ? Number(s) : undefined);
+
+function digging(seed: string, place: string | undefined, rest: string[], q: URLSearchParams): Digging {
+  const out: Digging = { page: 'dig', seed, place: 'country' };
+  if (place && (DIG_PLACES as readonly string[]).includes(place)) out.place = place as DigPlace;
+  if (out.place === 'mound') {
+    const no = whole(rest[0]);
+    // A mound without a number is no place: the map shows them all.
+    if (no === undefined || no < 1) out.place = 'country';
+    else out.mound = no;
+  } else if (rest.length > 0) out.thing = rest;
+  const game = whole(q.get('game'));
+  if (game !== undefined) out.game = game;
+  const line = /^([rc])(\d+)$/.exec(q.get('line') ?? '');
+  if (line) out.line = { along: line[1] === 'r' ? 'row' : 'column', at: Number(line[2]) };
+  const square = whole(q.get('square'));
+  if (square !== undefined) out.square = square;
+  return out;
+}
+
+function formatDig(a: Digging): string {
+  const parts = ['#', 'dig', encodeURIComponent(a.seed), a.place];
+  if (a.place === 'mound') parts.push(String(a.mound ?? 1));
+  else parts.push(...(a.thing ?? []).map(encodeURIComponent));
+  const q = new URLSearchParams();
+  if (a.game !== undefined) q.set('game', String(a.game));
+  if (a.line) q.set('line', `${a.line.along === 'row' ? 'r' : 'c'}${a.line.at}`);
+  if (a.square !== undefined) q.set('square', String(a.square));
+  const query = q.toString();
+  return parts.join('/') + (query ? `?${query}` : '');
+}
+
 /** A seed is whatever somebody typed: half an escape in it must not break the page. */
 function decode(s: string): string {
   try {
@@ -53,6 +115,7 @@ function decode(s: string): string {
 
 export function format(a: Address): string {
   if (a.page === 'title') return '#/';
+  if (a.page === 'dig') return formatDig(a);
   let path = `#/observe/${encodeURIComponent(a.seed)}`;
   if (a.sheet) path += a.sheet.kind === 'world' ? '/world' : `/${a.sheet.kind}/${a.sheet.id}`;
   const q = new URLSearchParams();
@@ -82,8 +145,16 @@ export function go(to: Address): void {
 /** Change the address without a new step in the history: for the year, which runs through a hundred values. */
 export function amend(change: Partial<Observing>): void {
   const now = address.peek();
-  if (now.page !== 'observe') return;
-  const next = { ...now, ...change };
+  if (now.page === 'observe') replace({ ...now, ...change });
+}
+
+/** The same in an expedition: for the square one points at, and the line of the section. */
+export function point(change: Partial<Omit<Digging, 'page' | 'seed'>>): void {
+  const now = address.peek();
+  if (now.page === 'dig') replace({ ...now, ...change });
+}
+
+function replace(next: Address): void {
   history.replaceState(history.state, '', format(next));
   address.value = next;
 }

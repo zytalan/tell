@@ -2,8 +2,6 @@
  * Worlds that were made before, in the browser's own database. A world is only good for the code that made it, so its key
  * holds the fingerprint of the build. Without a database (private windows, a full disk) everything works, only slower.
  */
-import type { Stage } from '../world.ts';
-
 const NAME = 'tell';
 /** Worlds kept; each takes some 45 MB. */
 const KEEP = 3;
@@ -49,14 +47,14 @@ export class Store {
     return `${this.build}/${seed}`;
   }
 
-  /** A stage put away earlier, or undefined. */
-  async fetch(seed: string, stage: Stage): Promise<ArrayBuffer | undefined> {
+  /** A stage put away earlier, or undefined. Besides those of a world there is the table of its expedition. */
+  async fetch(seed: string, stage: string): Promise<ArrayBuffer | undefined> {
     const db = await this.db;
     if (!db) return undefined;
     return wish(db.transaction('stages').objectStore('stages').get(`${this.key(seed)}/${stage}`) as IDBRequest<ArrayBuffer | undefined>).catch(() => undefined);
   }
 
-  async put(seed: string, stage: Stage, bytes: ArrayBuffer): Promise<void> {
+  async put(seed: string, stage: string, bytes: ArrayBuffer): Promise<void> {
     const db = await this.db;
     if (!db) return;
     const t = db.transaction('stages', 'readwrite');

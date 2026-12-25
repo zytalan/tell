@@ -18,7 +18,7 @@
  * what any one word can take is shared among all that claim it. That two signs seldom have the same value is a constraint
  * on the whole sign list (`balance`), as an alphabet is.
  */
-import { dexp, dlog } from '../kernel/index.ts';
+import { dexp, dlog, Rng } from '../kernel/index.ts';
 import { distance, has, segs, SEG_MASK } from '../tongue/phon/index.ts';
 import type { Form } from '../tongue/types.ts';
 
@@ -31,6 +31,14 @@ export interface PuzzleWord {
   count: number;
   /** Share of its uses found at each mound. */
   at: Map<number, number>;
+  /** How many of its uses stand beside a figure. */
+  counted?: number;
+  /**
+   * What is known of it from elsewhere, from the picture beside it for instance: the known words it may be and the chance of
+   * each, all things weighed (that the picture means this, and that the word lived on in that language). What is missing to 1
+   * is the chance that it is on no list.
+   */
+  meant?: readonly { known: number; p: number }[];
 }
 
 export interface PuzzleKnown {
@@ -40,6 +48,8 @@ export interface PuzzleKnown {
   share: number;
   /** For names of mounds: where. */
   mound?: number;
+  /** How often a word of this meaning stands beside a figure, among its uses in archives: sheep and years do, "he" and "say" do not. */
+  counted?: number;
   /** Words of the same meaning in several lists have the same number. */
   means?: number;
 }
@@ -52,6 +62,8 @@ export interface Puzzle {
   kind: ScriptGuess;
   /** What somebody is sure of: this word is that known one. */
   anchors?: { word: number; known: number }[];
+  /** What signs are said to say, in ink. */
+  fixed?: { sign: number; form: Form }[];
 }
 
 export interface SolveOptions {
@@ -64,6 +76,10 @@ export interface SolveOptions {
   steps?: number;
   starts?: number;
   rounds?: number;
+  /** How certain a word must be before it says anything about its signs. */
+  need?: number;
+  /** Matches to begin with. They are held for the first rounds and then have to stand by themselves. */
+  start?: readonly Seed[];
 }
 
 export interface Solution {
@@ -108,15 +124,19 @@ function lists(known: readonly PuzzleKnown[]): Lists {
   return { cons, vows, conOf: new Map(cons.map((x, i) => [x, i])), vowOf: new Map(vows.map((x, i) => [x, i])) };
 }
 
-/** What becomes of sounds when nothing is known of a language: they stay, or go to a neighbour, or fall. */
-function drift(ids: readonly number[], spread: number, lost: (id: number) => number): Float64Array {
+/**
+ * What becomes of sounds when nothing is known of a language: they stay, or go to a neighbour, or fall. The shares are those
+ * of four pairs of an old language and its descendant, 536 words (docs/notes/desk.md).
+ */
+function drift(ids: readonly number[], same: number, spread: number, lost: (id: number) => number): Float64Array {
   const n = ids.length;
   const t = new Float64Array(n * (n + 1));
   for (let a = 0; a < n; a++) {
     const gone = lost(ids[a]!);
     let sum = 0;
-    for (let b = 0; b < n; b++) sum += t[a * (n + 1) + b] = dexp(-distance(ids[a]!, ids[b]!) / spread) + 0.004;
-    for (let b = 0; b < n; b++) t[a * (n + 1) + b]! *= (1 - gone) / sum;
+    for (let b = 0; b < n; b++) if (b !== a) sum += t[a * (n + 1) + b] = dexp(-distance(ids[a]!, ids[b]!) / spread) + 0.01;
+    for (let b = 0; b < n; b++) t[a * (n + 1) + b]! *= (1 - gone - same * (1 - gone)) / sum;
+    t[a * (n + 1) + a] = same * (1 - gone);
     t[a * (n + 1) + n] = gone;
   }
   return t;
@@ -128,7 +148,7 @@ const SHAPES: Record<ScriptGuess, readonly [cv: number, vc: number, v: number, c
   consonants: [0.01, 0.005, 0.06, 0.925],
   letters: [0.02, 0.01, 0.3, 0.67],
   marked: [0.5, 0.01, 0.25, 0.24],
-  'words-and-syllables': [0.6, 0.12, 0.08, 0.2],
+  'words-and-syllables': [0.72, 0.13, 0.08, 0.07],
 };
 
 /** How a known word is cut up for writing: chances at a consonant before a vowel, at one that closes a syllable, at a vowel. */
@@ -146,25 +166,52 @@ interface Cuts {
   echo: number;
 }
 const CUTS: Record<ScriptGuess, Cuts> = {
-  syllabary: { cv: 0.78, c: 0.04, skipC: 0.12, codaC: 0.42, skipCoda: 0.45, v: 0.68, vc: 0.12, skipV: 0.12, extra: 0.025, echo: 0.04 },
+  syllabary: { cv: 0.8, c: 0.06, skipC: 0.09, codaC: 0.56, skipCoda: 0.24, v: 0.74, vc: 0.12, skipV: 0.06, extra: 0.016, echo: 0.03 },
   consonants: { cv: 0.01, c: 0.86, skipC: 0.1, codaC: 0.85, skipCoda: 0.12, v: 0.12, vc: 0.005, skipV: 0.86, extra: 0.02, echo: 0.002 },
   letters: { cv: 0.02, c: 0.84, skipC: 0.11, codaC: 0.82, skipCoda: 0.13, v: 0.8, vc: 0.01, skipV: 0.13, extra: 0.03, echo: 0.02 },
   marked: { cv: 0.45, c: 0.38, skipC: 0.12, codaC: 0.7, skipCoda: 0.22, v: 0.7, vc: 0.01, skipV: 0.24, extra: 0.03, echo: 0.02 },
-  'words-and-syllables': { cv: 0.74, c: 0.06, skipC: 0.14, codaC: 0.4, skipCoda: 0.45, v: 0.62, vc: 0.12, skipV: 0.18, extra: 0.04, echo: 0.04 },
+  'words-and-syllables': { cv: 0.79, c: 0.07, skipC: 0.09, codaC: 0.56, skipCoda: 0.22, v: 0.74, vc: 0.13, skipV: 0.06, extra: 0.018, echo: 0.035 },
 };
 
-/** What stands before and after the word one knows: chances of 0, 1, 2 ... signs. */
-const BEFORE = [0.86, 0.1, 0.04];
-const AFTER = [0.52, 0.26, 0.13, 0.06, 0.03];
+/** The chance of `c` uses out of `n` beside a figure for a word that has it so in `rate` of its uses, give or take: texts differ. */
+function among(c: number, n: number, rate: number): number {
+  const a = 2.5 * rate, b = 2.5 * (1 - rate);
+  let x = 1;
+  for (let i = 0; i < n; i++) x *= (i < c ? a + i : b + i - c) / (a + b + i) * (i < c ? n / (i + 1) : 1);
+  // The number of ways is the same for all rates and only keeps the product from vanishing.
+  return Math.max(1e-4, x);
+}
+
+/** What stands before and after the word one knows: chances of 0, 1, 2 ... signs, for a word as it stands in the table, however often it is used. */
+const BEFORE = [0.87, 0.11, 0.02];
+const AFTER = [0.74, 0.18, 0.06, 0.015, 0.005];
+/**
+ * In scripts with word signs a sign may stand before a word only to say what kind of thing it is. Such a sign begins many words
+ * and stands nowhere else; it is then as likely silent as read.
+ */
+const SILENT = 0.55;
+/** The word of today may have grown in its turn: chances of 0, 1, 2 ... sounds in front and behind that the old one had not. */
+const FRONT = [0.87, 0.1, 0.03];
+const TAIL = [0.85, 0.1, 0.04, 0.01];
 
 /** How often a match or its alignment is wrong, for the weight of what it says about a sign. */
-const DOUBT = 0.25;
+const DOUBT = 0.2;
 /** Logs of a stretch of the wrong shape, of a vowel that is not read, and of one said again. */
 const NONE = dlog(0.004);
 const MUTE = dlog(0.12);
 const AGAIN = dlog(0.45);
 /** So much of a claim on a known word passes unnoticed. */
 const SLACK = 0.5;
+/** What is written in ink is held against so many nats of doubt for each step away from it. */
+const INK = 14;
+/** The share of words that lives on in a list, where nothing is known yet: what `meant` is reckoned with. */
+export const LIVED = 0.35;
+/** So many walks set out separately. */
+const WALKS = 3;
+/** For so many rounds a beginning is held. */
+const HELD = 6;
+/** So often the words of known meaning are gone through before any other is looked at. */
+const SHOWN = 8;
 /** Rows for the signs of the word in hand, as they are without that word. */
 const SPARE = 16;
 
@@ -183,14 +230,21 @@ export interface Seed {
  */
 export function solve(p: Puzzle, o: SolveOptions): Solution {
   const run = new Search(p, o);
+  if (p.words.some((w) => w.meant)) {
+    if (o.need !== undefined) {
+      run.grow([], 0);
+      run.spread(o.rounds ?? 12, o.need);
+    } else run.wander(o.rounds ?? 75, o.seed, o.start);
+    return run.solution();
+  }
   const seeds = run.seeds(o.seeds ?? 700);
   const steps = o.steps ?? 5;
   const top = (list: { s: Seed; gain: number }[], n: number): { s: Seed; gain: number }[] => list.sort((a, b) => b.gain - a.gain || a.s.word - b.s.word || a.s.known - b.s.known).slice(0, n);
   const tried = top(seeds.map((s) => ({ s, gain: run.sprout(s) })), o.sprouts ?? 50);
   const grown = top(tried.map(({ s }) => ({ s, gain: run.grow([s], steps) })), o.starts ?? 3);
   let best: Solution | undefined;
-  // Where something is certain already, that is a beginning too.
-  for (const s of [...((p.anchors?.length ?? 0) > 0 || grown.length === 0 ? [[]] : []), ...grown.map((g) => [g.s])]) {
+  // Where something is certain already, or known from pictures, that is a beginning too.
+  for (const s of [...((p.anchors?.length ?? 0) > 0 || p.words.some((w) => w.meant) || grown.length === 0 ? [[]] : []), ...grown.map((g) => [g.s])]) {
     run.grow(s, steps);
     run.ripen(o.rounds ?? 16);
     const x = run.solution();
@@ -252,6 +306,21 @@ export class Search {
   private readonly mix: Float64Array;
   private readonly stats: Float64Array;
   private readonly own: Float64Array[];
+  /** What all signs together claim of each stretch before anything is known, by list: about how often it is to be written at all. */
+  private readonly usual2: Float64Array[];
+  private readonly usual1: Float64Array[];
+  /** How often the words of a list really have each stretch, and that against the former: what a sign is worth less once its sound is known. */
+  private readonly real2: Float64Array[];
+  private readonly real1: Float64Array[];
+  private readonly less2: Float64Array[];
+  private readonly less1: Float64Array[];
+  /** How much is known of a sign, 0..1, by what it was last judged by. */
+  private knows = 0;
+  /** The chance that a sign that begins a word is not read. */
+  private readonly silent: Float64Array;
+  private lead = BEFORE.slice();
+  /** Words of which something is known beforehand. */
+  private readonly shown: number[];
   /** Words that have said nothing about their signs. */
   private readonly quiet: Uint8Array;
   private readonly room: Float64Array;
@@ -306,8 +375,8 @@ export class Search {
     const D = (this.D = 3 * (C + V));
     const T2 = (this.T2 = 2 * C * V), T1 = (this.T1 = C + V);
     const S = p.signs, L = p.sources, K = p.known.length, W = p.words.length;
-    this.tc0 = drift(cons, 0.13, (id) => (WEAK.has(id) ? 0.22 : 0.05));
-    this.tv0 = drift(vows, 0.16, () => 0.08);
+    this.tc0 = drift(cons, 0.63, 0.2, (id) => (WEAK.has(id) ? 0.2 : 0.04));
+    this.tv0 = drift(vows, 0.58, 0.15, () => 0.14);
     this.grownC = dlog(0.05 / C);
     this.grownV = dlog(0.1 / V);
 
@@ -359,6 +428,26 @@ export class Search {
         if (b > 0 && vowel(b - 1)) this.ie[q] = C + at(b - 1);
       }
     });
+    this.usual2 = Array.from({ length: L }, () => new Float64Array(T2));
+    this.usual1 = Array.from({ length: L }, () => new Float64Array(T1));
+    this.less2 = Array.from({ length: L }, () => new Float64Array(T2).fill(1));
+    this.less1 = Array.from({ length: L }, () => new Float64Array(T1).fill(1));
+    this.real2 = Array.from({ length: L }, () => new Float64Array(T2).fill(0.03));
+    this.real1 = Array.from({ length: L }, () => new Float64Array(T1).fill(0.03));
+    p.known.forEach(({ form, source }, j) => {
+      const u2 = this.real2[source]!, u1 = this.real1[source]!;
+      for (let b = 0; b < form.length; b++) {
+        const q = this.from[j]! + b;
+        if (this.i2[q]! >= 0) u2[this.i2[q]!]! += this.c2[q]!;
+        // A vowel after a consonant is written alone only where the consonant was.
+        const after = b > 0 && this.i1[q]! >= C && this.i1[q - 1]! < C;
+        u1[this.i1[q]!]! += this.c1[q]! * (after ? this.c1[q - 1]! + this.skip[q - 1]! : 1);
+      }
+    });
+    for (let l = 0; l < L; l++) {
+      const all = this.real2[l]!.reduce((a, b) => a + b, 0) + this.real1[l]!.reduce((a, b) => a + b, 0);
+      for (const u of [this.real2[l]!, this.real1[l]!]) for (let k = 0; k < u.length; k++) u[k]! /= all;
+    }
     const cs = cf.reduce((a, b) => a + b, 0), vs = vf.reduce((a, b) => a + b, 0);
     this.usualC = cf.map((x) => x / cs);
     this.usualV = vf.map((x) => x / vs);
@@ -376,15 +465,27 @@ export class Search {
     this.kin = families(p.words);
     this.users = Array.from({ length: S }, () => []);
     p.words.forEach((w, i) => new Set(w.signs).forEach((x) => this.users[x]!.push(i)));
+    this.silent = new Float64Array(S).fill(BEFORE[1]!);
+    if (p.kind === 'words-and-syllables') {
+      const firsts = Array.from({ length: S }, () => new Set<number>()), all = new Float64Array(S), first = new Float64Array(S);
+      for (const { signs: w } of p.words)
+        w.forEach((s, a) => {
+          all[s]!++;
+          if (a === 0 && w.length > 1) [first[s], firsts[s]] = [first[s]! + 1, firsts[s]!.add(w[1]!)];
+        });
+      for (let s = 0; s < S; s++) if (firsts[s]!.size >= 4 && first[s]! > 0.8 * all[s]!) this.silent[s] = SILENT;
+    }
     this.long = new Float64Array(24).fill(0.004);
     for (const w of p.words) this.long[w.signs.length]! += 1 / W;
     this.freq = new Float64Array(S).fill(0.5);
     for (const w of p.words) for (const s of w.signs) this.freq[s]! += 1;
     const all = this.freq.reduce((a, b) => a + b, 0);
     for (let s = 0; s < S; s++) this.freq[s]! /= all;
-    const hope = o.hope ?? 0.3;
-    // What is said often is more likely to be on a list than what is said once.
-    this.hope = Float64Array.from(p.words, (w) => Math.min(0.85, hope + 0.12 * dlog(w.count)));
+    // How many of the words are on a list at all depends on how long the lists are: about every fourth listed word turns up
+    // in the texts, in one spelling or another. Measured on four languages: of rare words one in ten, of the commonest one in
+    // three. This number is the keel of the whole: words lend each other weight, so an error in it counts squared.
+    const base = Math.min(0.3, (0.28 * K) / Math.max(1, W)) * ((o.hope ?? 0.3) / 0.3);
+    this.hope = Float64Array.from(p.words, (w) => Math.min(0.5, base * (1 + 0.9 * dlog(Math.max(1, w.count / 9)))));
 
     // Before any sound is known: does it occur as often as its meaning lets one expect, and is it at home on the mound?
     const tokens = p.words.reduce((n, w) => n + w.count, 0);
@@ -401,15 +502,37 @@ export class Search {
         } else {
           const share = w.at.get(k.mound) ?? 0;
           // Half of the mounds are named in their own texts; which of the words that are at home there it is, nobody knows.
-          this.pair[i * K + j] = share === 0 || w.signs.length < 2 ? 1e-5 : 0.001 + (0.5 * w.count * share * share * share) / byMound.get(k.mound)!;
+          // Oftener still a town is spoken of elsewhere, in letters and lists: a long word anywhere may be its name.
+          this.pair[i * K + j] = w.signs.length < 2 ? 1e-5 : (w.signs.length < 4 ? 0.004 : 0.02) + (share === 0 ? 0 : (0.3 * w.count * share * share * share) / byMound.get(k.mound)!);
         }
       });
+      // Where it stands says something of what it means: figures stand beside what is counted, and beside years and days.
+      if (w.counted !== undefined && w.count >= 2) {
+        const n = Math.min(12, w.count), c = Math.round((n * w.counted) / w.count);
+        sum = 0;
+        p.known.forEach((k, j) => {
+          if (k.mound !== undefined) return;
+          sum += this.pair[i * K + j]! *= among(c, n, k.counted ?? 0.06);
+        });
+      }
       p.known.forEach((k, j) => {
         if (k.mound === undefined) this.pair[i * K + j]! /= sum;
       });
     });
+    // Where the meaning is known, that is worth more than all guesses from how often it is said. A picture may deceive, though.
+    p.words.forEach((w, i) => {
+      if (!w.meant) return;
+      const all = w.meant.reduce((n, m) => n + m.p, 0);
+      const free = 0.03;
+      const was = this.hope[i]!;
+      this.hope[i] = Math.min(0.9, all + free * was);
+      for (let j = 0; j < K; j++) this.pair[i * K + j]! *= (free * was) / this.hope[i]!;
+      for (const m of w.meant) this.pair[i * K + m.known]! += m.p / this.hope[i]!;
+    });
+    this.shown = p.words.flatMap((w, i) => (w.meant && w.meant.length > 0 && w.signs.length > 1 ? [i] : []));
     this.often = Float64Array.from(p.words, (w, i) => Math.min(3, Math.sqrt(w.count)) / Math.sqrt(1 + this.kin[i]!.length));
     this.habit = this.habits();
+    for (const { sign, form } of p.fixed ?? []) this.write(sign, form);
     // Three signs do not write twelve sounds, nor eight signs two.
     this.fits = Array.from({ length: 24 }, (_, n) => Int32Array.from(p.known.flatMap((k, j) => (k.form.length > 0 && n <= k.form.length + 5 && k.form.length <= 2.6 * n + 2.5 ? [j] : []))));
 
@@ -439,6 +562,25 @@ export class Search {
     this.gv = new Float64Array(2 * V);
     this.tmp = new Float64Array(V);
     this.odd = new Float64Array(K);
+  }
+
+  /** Holds a sign to what is written in ink, or to what of the sounds of the lists comes nearest to it. */
+  private write(s: number, form: Form): void {
+    const { C, V, N, cons, vows, habit } = this;
+    const ids = [...form].map((x) => x.charCodeAt(0) & SEG_MASK);
+    const at = ids.findIndex((id) => has(id, 'syllabic'));
+    const v = at < 0 ? undefined : quality(ids[at]!);
+    const c = ids.find((id) => !has(id, 'syllabic'));
+    const back = at === 0 && c !== undefined;
+    const off = (x: number | undefined, y: number): number => (x === undefined ? 1 : distance(x, y));
+    for (let k = 0; k < N; k++) {
+      const pair = k - C - V;
+      let d: number;
+      if (k < C) d = off(c, cons[k]!) + (v === undefined ? 0 : 1);
+      else if (k < C + V) d = off(v, vows[k - C]!) + (c === undefined ? 0 : 1);
+      else d = off(c, cons[Math.floor((pair % (C * V)) / V)]!) + off(v, vows[pair % V]!) + (pair >= C * V === back ? 0 : 1);
+      habit[s * N + k] = -INK * d;
+    }
   }
 
   /**
@@ -625,6 +767,7 @@ export class Search {
   private believe(s: number, stats: Float64Array, at: number, out: Float64Array, to: number): void {
     const { N, score, logPrior, habit, room } = this;
     this.explain(stats, at);
+    this.knows = this.told(stats, at);
     let most = -Infinity;
     for (let k = 0; k < N; k++) {
       score[k] = score[k]! + logPrior[k]! + habit[s * N + k]!;
@@ -633,6 +776,37 @@ export class Search {
     let sum = 0;
     for (let k = 0; k < N; k++) sum += out[to + k] = score[k]! - most > -30 ? dexp(score[k]! - most) * room[k]! : 0;
     for (let k = 0; k < N; k++) out[to + k]! /= sum;
+  }
+
+  /** How much has been said about a sign, from nothing to everything one could wish. */
+  private told(stats: Float64Array, at: number): number {
+    const { C, V, D } = this;
+    let sum = 0;
+    for (let l = 0; l < this.p.sources; l++) {
+      const q = at + l * D;
+      for (let d = 0; d < C; d++) sum += stats[q + d]! + stats[q + C + V + d]! + stats[q + 2 * (C + V) + d]!;
+      for (let d = 0; d < V; d++) sum += stats[q + 3 * C + 2 * V + d]!;
+    }
+    return sum / (sum + 0.35);
+  }
+
+  /**
+   * Of a sign nobody knows nothing follows, whatever stands in its place. One that is known tells as much as its sound is rare
+   * among the words of the list: a common syllable in the right place is no wonder. This is by how much that is less (or more)
+   * than what `price` pays.
+   */
+  private floors(): void {
+    for (let l = 0; l < this.p.sources; l++)
+      for (const [x, den, blank, real] of [[this.less2[l]!, this.den2[l]!, this.usual2[l]!, this.real2[l]!], [this.less1[l]!, this.den1[l]!, this.usual1[l]!, this.real1[l]!]] as const)
+        for (let k = 0; k < x.length; k++) x[k] = Math.min(1.6, Math.max(den[k]!, blank[k]!) / Math.max(den[k]!, real[k]!));
+  }
+
+  /** What a sign is worth in each place, as far as it is known. */
+  private temper(l: number, row: number, knows: number): void {
+    const { T2, T1 } = this;
+    const two = this.two[l]!, one = this.one[l]!, x2 = this.less2[l]!, x1 = this.less1[l]!;
+    for (let k = 0; k < T2; k++) two[row * T2 + k]! *= 1 - knows + knows * x2[k]!;
+    for (let k = 0; k < T1; k++) one[row * T1 + k]! *= 1 - knows + knows * x1[k]!;
   }
 
   /** What a sign with this distribution over values says about the sounds of today, into a row. */
@@ -706,6 +880,7 @@ export class Search {
         const x = one[row * T1 + k]!;
         one[row * T1 + k] = (x * d1[k]!) / (d1[k]! + f * (x - z1[s * T1 + k]!));
       }
+      this.temper(l, row, this.knows);
     }
   }
 
@@ -724,11 +899,11 @@ export class Search {
     const { p, i1, i2, ie, c1, c2, w1, w2, we } = this;
     for (let j = 0; j < p.known.length; j++) {
       const l = p.known[j]!.source;
-      const d2 = this.den2[l]!, d1 = this.den1[l]!;
+      const d2 = this.den2[l]!, d1 = this.den1[l]!, u2 = this.usual2[l]!, u1 = this.usual1[l]!;
       for (let q = this.from[j]!, end = q + this.size[j]!; q < end; q++) {
-        if (i2[q]! >= 0) w2[q] = c2[q]! / d2[i2[q]!]!;
-        w1[q] = c1[q]! / d1[i1[q]!]!;
-        if (ie[q]! >= 0) we[q] = this.echo / d1[ie[q]!]!;
+        if (i2[q]! >= 0) w2[q] = c2[q]! / Math.max(u2[i2[q]!]!, d2[i2[q]!]!);
+        w1[q] = c1[q]! / Math.max(u1[i1[q]!]!, d1[i1[q]!]!);
+        if (ie[q]! >= 0) we[q] = this.echo / Math.max(u1[ie[q]!]!, d1[ie[q]!]!);
       }
     }
   }
@@ -737,10 +912,10 @@ export class Search {
 
   /** Odds of `n` signs (rows in `row`) if the known word `j` was meant; the table stays in `F`, by signs and sounds used. */
   private forward(n: number, j: number, two: Float64Array, one: Float64Array): number {
-    const { F, row, now, i1, i2, ie, w1, w2, we, skip, T2, T1, extra } = this;
+    const { F, row, now, i1, i2, ie, w1, w2, we, skip, T2, T1, extra, lead } = this;
     const m = this.size[j]!, M = m + 1, base = this.from[j]!;
     F.fill(0, 0, (n + 1) * M);
-    for (let a = 0; a < BEFORE.length && a < n; a++) F[a * M] = BEFORE[a]!;
+    for (let a = 0; a < lead.length && a < n; a++) for (let b = 0; b < FRONT.length && 2 * b < m; b++) F[a * M + b] = lead[a]! * FRONT[b]!;
     let total = 0;
     for (let a = 0; a <= n; a++) {
       const r2 = a < n ? row[a]! * T2 : 0, r1 = a < n ? row[a]! * T1 : 0;
@@ -757,7 +932,7 @@ export class Search {
         if (a > 0 && b > 0) F[o + M + b]! += at * g * (ie[q]! >= 0 ? extra + we[q]! * one[r1 + ie[q]!]! : extra);
       }
       const rest = n - a;
-      if (rest < AFTER.length) total += F[o + m]! * AFTER[rest]!;
+      if (rest < AFTER.length) for (let t = 0; t < TAIL.length && 2 * t < m; t++) total += F[o + m - t]! * AFTER[rest]! * TAIL[t]!;
     }
     return total;
   }
@@ -771,7 +946,8 @@ export class Search {
       const r2 = a < n ? row[a]! * T2 : 0, r1 = a < n ? row[a]! * T1 : 0;
       const o = a * M;
       const rest = n - a;
-      B[o + m] = rest < AFTER.length ? AFTER[rest]! : 0;
+      const end = rest < AFTER.length ? AFTER[rest]! : 0;
+      B[o + m] = end * TAIL[0]!;
       for (let b = m - 1; b >= 0; b--) {
         const q = base + b;
         let sum = B[o + b + 1]! * skip[q]!;
@@ -781,17 +957,17 @@ export class Search {
           if (a > 0 && b > 0) on += B[o + M + b]! * (ie[q]! >= 0 ? extra + we[q]! * one[r1 + ie[q]!]! : extra);
           sum += on * now[a]!;
         }
-        B[o + b] = sum;
+        const t = m - b;
+        B[o + b] = t < TAIL.length && 2 * t < m ? sum + end * TAIL[t]! : sum;
       }
     }
   }
 
   /** Rows for the signs of a word as they are without what the word itself (if `self`) and its kin have said. */
-  private hear(i: number, self: boolean): void {
+  private hear(i: number, self: boolean, kin: readonly number[] = this.kin[i]!): void {
     const { p, D, stats, rest, row } = this;
     const { signs: w } = p.words[i]!;
     const size = p.sources * D;
-    const kin = this.kin[i]!;
     for (let a = 0; a < w.length; a++) {
       const s = w[a]!;
       const again = w.indexOf(s);
@@ -826,6 +1002,8 @@ export class Search {
     const K = p.known.length;
     const n = p.words[i]!.signs.length;
     this.now = this.news[i]!;
+    const mute = this.silent[p.words[i]!.signs[0]!]!;
+    [this.lead[0], this.lead[1]] = [1 - mute - BEFORE[2]!, mute];
     // A word of today goes back to one word of the past. What this word and its kin claim is theirs as far as nobody else does.
     const kin = this.kin[i]!;
     for (let x = -1; x < kin.length; x++) {
@@ -854,8 +1032,7 @@ export class Search {
 
   /** Looks at a word in the light of all others, and lets it say what it has to say about its signs. */
   private look(i: number): number {
-    const { p, C, V, D, F, B, row, odd, i1, i2, w1, w2, T2, T1 } = this;
-    const L = p.sources;
+    const { p, odd } = this;
     const { signs: w, count } = p.words[i]!;
     const n = w.length;
     this.unsay(i);
@@ -871,8 +1048,17 @@ export class Search {
     }
     this.post[i] = list;
     if (list.length === 0) return gain;
+    this.say(i, list, fixed !== undefined ? 3 : Math.min(1.8, 0.7 + 0.3 * Math.sqrt(count)));
+    return gain;
+  }
+
+  /** What a word says about its signs if it is one of these known words. The rows for its signs must be in place. */
+  private say(i: number, list: readonly { known: number; p: number }[], weight: number): void {
+    const { p, C, V, D, F, B, row, i1, i2, w1, w2, T2, T1 } = this;
+    const L = p.sources;
+    const w = p.words[i]!.signs;
+    const n = w.length;
     const own = this.own[i]!;
-    const weight = fixed !== undefined ? 3 : Math.min(1.8, 0.7 + 0.3 * Math.sqrt(count));
     for (const { known: j, p: q } of list) {
       const { source } = p.known[j]!;
       const two = this.two[source]!, one = this.one[source]!;
@@ -909,7 +1095,6 @@ export class Search {
       for (let k = 0; k < size; k++) this.stats[s * size + k]! += own[a * size + k]!;
       this.fresh[s] = 0;
     }
-    return gain;
   }
 
   /** Takes back what a word has said about its signs. */
@@ -943,7 +1128,8 @@ export class Search {
       });
       // Lists of related languages explain more than others.
       for (const k of p.known) count[k.source]! += 1;
-      if (L > 1) for (let l = 0; l < L; l++) this.mix[l] = Math.min(2, Math.max(0.35, 0.5 * this.mix[l]! + (0.5 * (byList[l]! + 4)) / (0.15 * W * (count[l]! / K) + 4)));
+      if (this.shown.length > 0) this.living();
+      else if (L > 1) for (let l = 0; l < L; l++) this.mix[l] = Math.min(2, Math.max(0.35, 0.5 * this.mix[l]! + (0.5 * (byList[l]! + 4)) / (0.15 * W * (count[l]! / K) + 4)));
       this.fates();
     }
     // A match may be a wrong one, and then its sounds are any sounds. So no single match can prove or rule out a value.
@@ -975,8 +1161,32 @@ export class Search {
       this.two0[l]!.set(two.subarray(0, S * T2));
       this.one0[l]!.set(one.subarray(0, S * T1));
     }
+    this.floors();
+    for (let l = 0; l < L; l++) for (let s = 0; s < S; s++) this.temper(l, s, this.told(this.stats, s * L * D));
     this.fresh.fill(1);
     this.price();
+  }
+
+  /**
+   * How much of the old language lives on in each list. The words beside pictures tell: their meaning is known, and either the
+   * word of the list for it fits or it does not. A list that has hardly any of them will hardly have the others.
+   */
+  private living(): void {
+    const { p } = this;
+    const L = p.sources;
+    const tried = new Float64Array(L), found = new Float64Array(L);
+    for (const i of this.shown) {
+      const w = p.words[i]!;
+      // Spellings of one word are one witness.
+      const u = 1 / (1 + this.kin[i]!.filter((k) => p.words[k]!.meant).length);
+      const at = new Float64Array(L);
+      for (const m of w.meant!) at[p.known[m.known]!.source]! += m.p;
+      for (let l = 0; l < L; l++) tried[l]! += u * Math.min(1, at[l]! / LIVED);
+      const got = new Float64Array(L);
+      for (const c of this.post[i]!) got[p.known[c.known]!.source]! += c.p;
+      for (let l = 0; l < L; l++) found[l]! += u * got[l]!;
+    }
+    for (let l = 0; l < L; l++) this.mix[l] = Math.min(2.2, Math.max(0.15, (3 + found[l]! / LIVED) / (3 + tried[l]!)));
   }
 
   /** What became of the old sounds in the language of each list, from the matches as they stand, held near what is likely. */
@@ -1041,7 +1251,13 @@ export class Search {
     this.claimed.fill(0);
     this.mix.fill(1);
     this.post = p.words.map(() => []);
+    for (const u of [...this.usual2, ...this.usual1]) u.fill(0);
     this.settle(false);
+    // A match cannot tell more than the sounds of the listed word are worth. Without this floor a rare sign that lays claim to
+    // a common syllable would be paid as if nobody else could ever have written it.
+    this.usual2.forEach((u, l) => u.set(this.den2[l]!));
+    this.usual1.forEach((u, l) => u.set(this.den1[l]!));
+    this.price();
     if (this.anchor.size === 0) return;
     // Twice, so that the signs of one help to divide up the other.
     for (let r = 0; r < 2; r++) {
@@ -1177,6 +1393,12 @@ export class Search {
     for (const s of seeds) this.plant(s);
     this.settle(true);
     const planted = new Set(seeds.map((s) => s.word));
+    // The words of known meaning speak first and among themselves, until they agree on what their signs say.
+    if (this.shown.length > 0)
+      for (let r = 0; r < SHOWN; r++) {
+        for (const i of this.shown) if (!planted.has(i) || r > 1) this.look(i);
+        this.settle(true);
+      }
     for (let r = 0; r < steps; r++) {
       const heard = Uint8Array.from({ length: p.signs }, (_, x) => (this.said(x) > 0.5 ? 1 : 0));
       p.words.forEach((w, i) => {
@@ -1209,6 +1431,131 @@ export class Search {
     const { words } = this.p;
     for (let r = 0; r < rounds; r++) {
       for (let i = 0; i < words.length; i++) this.look(i);
+      this.settle(true);
+    }
+    let gain = 0;
+    for (let i = 0; i < words.length; i++) gain += this.judge(i);
+    this.gain = (gain + this.fitting()) / Math.max(1, words.length);
+  }
+
+  /**
+   * Wanders through the possible states and counts. In each state every word either is one of the known words or is none, drawn
+   * by how well it goes with what all others are at that moment. Right matches need the same sounds of their signs and hold each
+   * other for good, wrong ones come and go; the share of states in which a word is matched so is how sure one may be of it.
+   * Letting all words be a little of everything at once is faster, and counts every circle of favours twice.
+   */
+  wander(rounds: number, seed: string, start: readonly Seed[] = []): void {
+    const { p } = this;
+    const { words } = p;
+    const seen = words.map(() => new Map<number, number>()), visits = new Float64Array(words.length);
+    const sum = new Float64Array(this.theta.length);
+    let kept = 0;
+    // One walk may lose itself in a wrong place for good. What several find that set out separately is another matter.
+    for (let walk = 0; walk < WALKS; walk++) {
+      const rng = Rng.of('wander', seed, walk);
+      this.grow([], 0);
+      const idle = new Float64Array(words.length).fill(1);
+      const order = words.map((_, i) => i);
+      const held = new Map(start.map((x) => [x.word, x.known]));
+      /** Who is matched with each known word at the moment. */
+      const claims = new Map<number, Set<number>>();
+      this.post.forEach((list, i) => {
+        this.unsay(i);
+        this.post[i] = [];
+        void list;
+      });
+      const each = Math.ceil(rounds / WALKS), burn = Math.max(HELD + 2, Math.floor(0.4 * each));
+      for (let r = 0; r < each; r++) {
+        const on = rng.fork(r);
+        if (r === HELD) held.clear();
+        for (const i of on.shuffle(order)) {
+          // What has never come into question is looked at now and then only.
+          if (idle[i]! < 0.03 && !held.has(i) && !on.chance(0.25)) continue;
+          const was = this.post[i]![0]?.known;
+          if (was !== undefined) claims.get(was)?.delete(i);
+          const known = this.draw(i, on.float(), claims, idle, r < burn ? undefined : seen[i]!);
+          if (r >= burn) visits[i]!++;
+          const now = this.anchor.get(i) ?? held.get(i) ?? known;
+          this.post[i] = now < 0 ? [] : [{ known: now, p: 1 }];
+          if (now < 0) continue;
+          const others = claims.get(now) ?? claims.set(now, new Set()).get(now)!;
+          // Spellings and forms of one word are not so many witnesses.
+          this.say(i, this.post[i]!, this.anchor.has(i) ? 3 : 1.2 / (1 + 0.6 * others.size));
+          others.add(i);
+        }
+        this.settle(true);
+        if (r < burn) continue;
+        kept++;
+        for (let k = 0; k < sum.length; k++) sum[k]! += this.theta[k]!;
+      }
+    }
+    // The state that remains is the mean of all that were visited.
+    for (let k = 0; k < sum.length; k++) this.theta[k] = sum[k]! / kept;
+    this.post = seen.map((m, i) => (this.anchor.has(i) ? [{ known: this.anchor.get(i)!, p: 1 }] : [...m].map(([known, q]) => ({ known, p: q / visits[i]! })).filter((c) => c.p > 0.01)));
+    this.gain = this.post.reduce((n, list) => n + list.reduce((a, c) => Math.max(a, c.p), 0), 0) / Math.max(1, words.length);
+  }
+
+  /** Draws what a word is in the light of all others: a known word, or -1 for none. */
+  private draw(i: number, luck: number, claims: ReadonlyMap<number, ReadonlySet<number>>, idle: Float64Array, seen?: Map<number, number>): number {
+    const { p, odd } = this;
+    const { signs: w } = p.words[i]!;
+    this.unsay(i);
+    this.hear(i, false);
+    let all = this.weigh(i);
+    const list = Array.from(this.fits[w.length]!).filter((j) => odd[j]! > 0.01 * all).map((j) => ({ j, q: odd[j]! }));
+    // An equation is supported by other equations. Words that are matched with the same known word stand or fall with this
+    // one, however they are spelled, so what they say of its signs does not count.
+    for (const c of list) {
+      const same = [...(claims.get(c.j) ?? [])].filter((k) => !this.kin[i]!.includes(k) && p.words[k]!.signs.some((s) => w.includes(s)));
+      if (same.length === 0) continue;
+      this.hear(i, false, [...this.kin[i]!, ...same]);
+      const { source } = p.known[c.j]!;
+      const plain = this.forward(w.length, c.j, this.two[source]!, this.one[source]!);
+      this.hear(i, false);
+      const with_ = this.forward(w.length, c.j, this.two[source]!, this.one[source]!);
+      const q = with_ > 0 ? c.q * Math.min(1, plain / with_) : c.q;
+      all += q - c.q;
+      c.q = q;
+    }
+    let x = luck * all, known = -1, top = 0;
+    for (const { j, q } of list) {
+      if (q > top) top = q;
+      if (known < 0 && (x -= q) < 0) known = j;
+      seen?.set(j, (seen.get(j) ?? 0) + q / all);
+    }
+    idle[i] = top / all;
+    return known;
+  }
+
+  /**
+   * From what is certain to what follows from it. The words of known meaning are gone through again and again; any other
+   * word speaks about its signs only once the rest make it nearly certain, and falls silent when they no longer do. A guess
+   * that may prove itself will: let all words speak at once and they agree on something, and it is wrong.
+   */
+  spread(rounds: number, need: number): void {
+    const { words } = this.p;
+    const first = new Set([...this.shown, ...this.anchor.keys()]);
+    for (let r = 0; r < rounds; r++) {
+      for (let i = 0; i < words.length; i++) {
+        if (first.has(i)) {
+          this.look(i);
+          continue;
+        }
+        this.hear(i, true);
+        const sum = this.weigh(i);
+        const list: { known: number; p: number }[] = [];
+        let top = 0;
+        for (const j of this.fits[words[i]!.signs.length]!) {
+          const q = this.odd[j]! / sum;
+          if (q > 0.02) list.push({ known: j, p: q });
+          if (q > top) top = q;
+        }
+        if (top >= need) this.look(i);
+        else {
+          this.unsay(i);
+          this.post[i] = list;
+        }
+      }
       this.settle(true);
     }
     let gain = 0;
@@ -1253,32 +1600,44 @@ export class Search {
   }
 }
 
-/** Two words are kin when they share a run of signs that makes up most of both. */
+/**
+ * Two words are kin when they have most of their signs in common in the same order, or when they stand beside pictures of the
+ * same thing: forms and spellings of one word, right or wrong together. They must not vouch for each other.
+ */
 function families(words: readonly PuzzleWord[]): number[][] {
-  const byPair = new Map<number, number[]>();
-  words.forEach((w, i) => {
-    for (let a = 0; a + 1 < w.signs.length; a++) {
-      const k = w.signs[a]! * 4096 + w.signs[a + 1]!;
-      const list = byPair.get(k);
-      if (!list) byPair.set(k, [i]);
-      else if (list[list.length - 1] !== i) list.push(i);
-    }
-  });
+  const users = new Map<number, number[]>();
+  words.forEach((w, i) => { for (const s of new Set(w.signs)) (users.get(s) ?? users.set(s, []).get(s)!).push(i); });
+  const about = new Map<number, number[]>();
+  words.forEach((w, i) => { for (const m of w.meant ?? []) if (m.p > 0.04) (about.get(m.known) ?? about.set(m.known, []).get(m.known)!).push(i); });
+  const met = new Uint8Array(words.length);
+  const row = new Uint8Array(24);
   return words.map((w, i) => {
-    const near = new Set<number>();
-    for (let a = 0; a + 1 < w.signs.length; a++) for (const j of byPair.get(w.signs[a]! * 4096 + w.signs[a + 1]!)!) if (j !== i) near.add(j);
-    return [...near]
-      .filter((j) => {
-        const u = words[j]!.signs;
-        let run = 0;
-        for (let a = 0; a < w.signs.length; a++)
-          for (let b = 0; b < u.length; b++) {
-            let k = 0;
-            while (a + k < w.signs.length && b + k < u.length && w.signs[a + k] === u[b + k]) k++;
-            run = Math.max(run, k);
-          }
-        return run >= 2 && run >= 0.6 * Math.min(w.signs.length, u.length);
-      })
-      .sort((a, b) => a - b);
+    met.fill(0);
+    const n = w.signs.length;
+    for (const s of new Set(w.signs)) for (const j of users.get(s)!) met[j]!++;
+    const near: number[] = [];
+    const same = new Set((w.meant ?? []).filter((m) => m.p > 0.04).flatMap((m) => about.get(m.known)!));
+    for (let j = 0; j < words.length; j++) {
+      if (j === i) continue;
+      if (same.has(j)) {
+        near.push(j);
+        continue;
+      }
+      const u = words[j]!.signs;
+      const need = Math.max(2, Math.ceil(0.31 * (n + u.length)));
+      if (met[j]! < 2 || Math.min(n, u.length) < need) continue;
+      // The longest row of signs they have in common, in the same order, others in between allowed.
+      row.fill(0);
+      for (let a = 0; a < n; a++) {
+        let last = 0;
+        for (let b = 0; b < u.length; b++) {
+          const was = row[b + 1]!;
+          row[b + 1] = w.signs[a] === u[b] ? last + 1 : Math.max(was, row[b]!);
+          last = was;
+        }
+      }
+      if (row[u.length]! >= need) near.push(j);
+    }
+    return near;
   });
 }

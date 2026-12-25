@@ -110,6 +110,8 @@ export function spending(s: State): number {
   return s.teams.filter((x) => x.busy).length;
 }
 
+export const OUTSIDE = 'That is outside the mound.';
+
 /** Why a team cannot be sent there, or nothing. */
 export function refusal(t: Table, s: State, team: number, mound: number, how: TeamState['how'], square: number | undefined, to: Target): string | undefined {
   const m = t.mounds[mound];
@@ -117,9 +119,9 @@ export function refusal(t: Table, s: State, team: number, mound: number, how: Te
   if (!s.teams[team]) return 'There is no such team.';
   if (how === 'walk') return s.walked[mound]! >= 3 ? 'It has been walked three times. There is nothing more to see from above.' : undefined;
   const { w, h } = m.at.plan;
-  if (square === undefined || square < 0 || square >= w * h) return 'That is outside the plan.';
+  if (square === undefined || square < 0 || square >= w * h) return OUTSIDE;
   const { trench } = t.square(mound, square);
-  if (trench.layers.length === 0) return 'That is outside the mound.';
+  if (trench.layers.length === 0) return OUTSIDE;
   if (s.teams.some((x) => x.team !== team && x.busy && x.mound === mound && x.square === square && x.how !== 'walk')) return 'Another team is at work in that square.';
   const pit = pitOf(s, mound, square);
   if (pit?.ground && (how === 'sounding' || pit.whole >= trench.layers.at(-1)!.bottom - 0.01)) return 'That square has been dug down to the untouched ground.';
@@ -127,12 +129,21 @@ export function refusal(t: Table, s: State, team: number, mound: number, how: Te
   return undefined;
 }
 
-export function send(t: Table, s: State, team: number, mound: number, how: TeamState['how'], square: number, to: Target): void {
+export function send(t: Table, s: State, team: number, mound: number, how: TeamState['how'], square: number, to: Target, then: readonly SquareNo[] = []): void {
   const x = s.teams[team]!;
-  const road = s.week === 0 || x.mound < 0 || (x.mound === mound && x.square === square && x.how !== 'walk') ? 0 : x.mound === mound ? WITHIN_MOUND : t.roads[x.mound]![mound]!;
-  const fresh_ = how !== 'walk' && pitOf(s, mound, square) === undefined;
-  Object.assign(x, { mound, square: how === 'walk' ? -1 : square, how, to, road, clearing: how === 'walk' ? 1 : fresh_ && wooded(t.mound(mound).at) ? CLEARING[how] : 0, busy: true });
+  const road = s.week === 0 || x.mound < 0 ? 0 : x.mound === mound ? within(t, x, how, square) : t.roads[x.mound]![mound]!;
+  Object.assign(x, { mound, square: how === 'walk' ? -1 : square, how, to, road, clearing: how === 'walk' ? 1 : clearing(t, s, mound, how, square), busy: true, then: how === 'walk' ? [] : [...then] });
 }
+
+/** Weeks from where a team is to another place on the same mound. */
+function within(t: Table, x: TeamState, how: TeamState['how'], square: number): number {
+  if (how === 'walk' || x.square < 0) return WITHIN_MOUND[how];
+  const { w } = t.mound(x.mound).at.plan;
+  const [dx, dy] = [Math.abs((square % w) - (x.square % w)), Math.abs(Math.floor(square / w) - Math.floor(x.square / w))];
+  return Math.max(dx, dy) <= 1 ? 0 : WITHIN_MOUND[how];
+}
+
+const clearing = (t: Table, s: State, mound: number, how: 'sounding' | 'square', square: number): number => (pitOf(s, mound, square) === undefined && wooded(t.mound(mound).at) ? CLEARING[how] : 0);
 
 // ---------------------------------------------------------------------------------------------------------------
 // The week
@@ -143,29 +154,55 @@ export function week(t: Table, s: State): News[] {
   const news: News[] = [];
   s.money -= spending(s);
   s.week++;
-  for (const team of s.teams) if (team.busy) news.push({ t: 'team', report: work(t, s, team) });
+  for (const team of s.teams) {
+    if (team.busy) news.push({ t: 'team', report: work(t, s, team) });
+    else team.left = 0;
+  }
   return news;
 }
 
 function work(t: Table, s: State, team: TeamState): TeamReport {
-  let effort = 1;
-  const road = Math.min(effort, team.road);
-  team.road -= road;
-  effort -= road;
+  // Whoever was done on Wednesday, and knew by the evening where to go next, has begun there on Thursday.
+  let effort = 1 + team.left;
+  team.left = 0;
   const report: TeamReport = { team: team.team, mound: team.mound, contexts: [], pieces: [], foreman: '', done: false };
-  if (team.square >= 0) report.square = team.square;
-  if (effort > 0) {
+  const squares: SquareNo[] = [];
+  while (effort > 0) {
+    const road = Math.min(effort, team.road);
+    team.road -= road;
+    effort -= road;
     const cut = Math.min(effort, team.clearing);
     team.clearing -= cut;
     effort -= cut;
     if (team.how === 'walk') {
       // A mound is walked for a full week, however the week was cut up by the road.
-      if (team.clearing <= 0) walk(t, s, team, report);
-    } else if (effort > 0) digOn(t, s, team, effort, report);
+      if (team.clearing <= 0 && team.road <= 0) walk(t, s, team, report);
+    } else if (effort > 0) {
+      squares.push(team.square);
+      effort = digOn(t, s, team, effort, report);
+    }
+    if (!report.done) break;
+    const next = onward(t, s, team);
+    if (next === undefined) break;
+    const from = { ...team };
+    Object.assign(team, { square: next, road: within(t, from, team.how, next), clearing: clearing(t, s, team.mound, team.how as 'square', next) });
+    report.done = false;
   }
+  if (team.square >= 0) report.square = team.square;
+  if (squares.length > 1) report.squares = squares;
+  if (report.done) team.left = Math.max(0, Math.min(1, effort));
   if (report.done || s.week >= WEEKS) team.busy = false;
   report.foreman = foremanSays(t, s, team, report);
   return report;
+}
+
+/** The next square on the order in which there is still something to do. */
+function onward(t: Table, s: State, team: TeamState): SquareNo | undefined {
+  while (team.then.length > 0) {
+    const q = team.then.shift()!;
+    if (refusal(t, s, team.team, team.mound, team.how, q, team.to) === undefined) return q;
+  }
+  return undefined;
 }
 
 function walk(t: Table, s: State, team: TeamState, report: TeamReport): void {
@@ -201,8 +238,8 @@ function take(s: State, find: number, mound: number, square: number, context: nu
   return s.pieces.length - 1;
 }
 
-/** Down, layer by layer and piece by piece, until the week is over or the goal is reached. */
-function digOn(t: Table, s: State, team: TeamState, effort: number, report: TeamReport): void {
+/** Down, layer by layer and piece by piece, until the week is over or the goal is reached. What is left of the week comes back. */
+function digOn(t: Table, s: State, team: TeamState, effort: number, report: TeamReport): number {
   const { mound, square } = team;
   const how = team.how as 'sounding' | 'square';
   const { trench, pieces } = t.square(mound, square);
@@ -250,6 +287,7 @@ function digOn(t: Table, s: State, team: TeamState, effort: number, report: Team
   report.to = depth;
   const bottom = trench.layers.at(-1)!.bottom;
   if (Math.max(pit.whole, pit.sounding) >= bottom - 1e-6) pit.ground = true;
-  linkUp(t, s, pit, report.contexts);
+  linkUp(t, s, pit, report.contexts.filter((c) => s.contexts[c]!.square === square));
   report.done = depth >= goalOf(t, s, team) - 1e-6;
+  return effort;
 }

@@ -83,7 +83,7 @@ function pair(draft: Draft, id: ConceptId, year: number): [Sign, Sign] | undefin
 }
 
 /** The thing a picture shows, if it is known under the name of the picture, or else what it is drawn for. */
-const shown = (pict: string, id: ConceptId): ConceptId => (hasConcept(pict) && concept(pict).pict === pict ? pict : id);
+export const shown = (pict: string, id: ConceptId): ConceptId => (hasConcept(pict) && concept(pict).pict === pict ? pict : id);
 
 /**
  * Draws signs for the wishes in turn until there are `total` in use. What shares its picture with an older sign is read off

@@ -31,6 +31,11 @@ export function tallies(draft: Draft, base: number, year: number, order: Numeral
   return system(base, 'additive', values.map((n) => figure(draft, n, year)), order);
 }
 
+/** The mark at the foot of an account, before the sum. Those who take over the figures take it over with them. */
+export function totalSign(draft: Draft, year: number, lender?: Sign): void {
+  draft.read(draft.sign(year, lender ? { t: 'borrowed', of: lender.id } : { t: 'tally' }), year, { t: 'mark', what: 'total' }, 1, { t: 'set' });
+}
+
 /** Figures thought out by somebody who has seen others count with signs: one for each digit, by place or with a sign for each power. */
 export function digits(draft: Draft, base: number, year: number, order: NumeralSystem['order']): NumeralSystem {
   const place = draft.rng.fork('digits').chance(0.35);

@@ -11,8 +11,9 @@ import { borrowPictures, borrowSyllables, borrowWords, Loan, reformAll, type Len
 import { inForce, isAlive, kindIn, readingsIn, type Draft, type Maker } from './draft.ts';
 import { borrowLetters, fill, isLetters, lettersFromPictures, lettersFromSyllables, lettersInOrder, thinkUp, type Letter } from './letters.ts';
 import { onClay, toolFor, withInk, type Media } from './medium.ts';
+import { drawGoods, firstGoods, goodsIn, newGoods, wares, type Store } from './goods.ts';
 import { classSigns, drawPictures, wishes, type Purpose, type Wish } from './pictures.ts';
-import { digits, lettersAsFigures, newBundles, takenOver, tallies } from './numerals.ts';
+import { digits, lettersAsFigures, newBundles, takenOver, tallies, totalSign } from './numerals.ts';
 import { firstSounds, offers, Rebus, wants } from './rebus.ts';
 import { isVowel, needsOf } from './sounds.ts';
 import { styleFor, type Style } from './style.ts';
@@ -30,6 +31,8 @@ export interface Setting {
   media: Media;
   base: number;
   goods: ReadonlySet<ConceptId>;
+  /** What bread is made of there. */
+  staple: ConceptId;
   users: Users;
   /** Years in which a ruler had the writing set right, with the speech of his court. */
   decrees: { year: number; lect: LectId }[];
@@ -75,6 +78,7 @@ export class Life {
     this.surfaces();
     if (kindIn(draft.script, t.year) !== 'proto') this.fix({ from: t.year, lect: m.lect, soundsOf: t.year }, true);
     this.grow();
+    this.restock();
     draft.script.standards.sort((a, b) => a.from - b.from || a.lect - b.lect);
     return draft.close(s.end);
   }
@@ -86,8 +90,11 @@ export class Life {
     const { draft, s } = this;
     const accounts = s.tradition.purpose === 'accounts';
     draft.script.numerals = tallies(draft, s.base, m.year, m.speech.grammar.typ.sums);
+    if (accounts) totalSign(draft, m.year);
     drawPictures(draft, this.wishes(m), draft.script.signs.length + this.rng.fork('size').between(accounts ? 95 : 85, accounts ? 185 : 150), m.year);
     draft.setKind(m.year, 'proto');
+    // Whoever has figures counts something, also in a temple.
+    firstGoods(this.store(m));
   }
 
   private lender(parent: Script, year: number): Lender {
@@ -140,22 +147,61 @@ export class Life {
         default:
           borrowLetters(loan, pick.chance(leaf));
       }
-    this.figures(loan, parent);
+    const theirs = this.figures(loan, parent);
+    this.goods(loan, parent, theirs);
     loan.order();
   }
 
-  private figures(loan: Loan, parent: Script): void {
+  /**
+   * With the figures come the pictures of what is counted, also those that are of no use to anybody but a storekeeper. Who
+   * has figures of his own invention draws such pictures too, having seen that others do, but out of his own head.
+   */
+  private goods(loan: Loan, parent: Script, theirs: boolean): void {
+    const { draft, s } = this;
+    const { year } = loan.m;
+    const lender = theirs ? parent : undefined;
+    const total = lender?.signs.find((x) => isAlive(x, year) && x.readings.some((r) => r.reading.t === 'mark' && r.reading.what === 'total'));
+    if (total || draft.rng.fork('total').chance(0.4)) totalSign(draft, year, total);
+    const store = { ...this.store(loan.m, lender), taken: loan.taken };
+    // Those who only set their script right go on with the pictures that they have.
+    if (lender && s.tradition.how === 'reformed' && goodsIn(lender, year).size > 0) drawGoods(store, [...goodsIn(lender, year).keys()].map((id) => ({ id, w: 1 })), Infinity);
+    else firstGoods(store);
+  }
+
+  private store(m: Maker, lender?: Script): Store {
+    return { draft: this.draft, m, purpose: this.s.tradition.purpose as Purpose, trade: this.s.goods, staple: this.s.staple, ...(lender ? { lender } : {}) };
+  }
+
+  /** Every few generations somebody has to enter a ware for which there is no picture yet. */
+  private restock(): void {
+    const { draft, s } = this;
+    // The pictures of the first clerks were gone over when they began to write sounds.
+    const born = kindIn(draft.script, s.tradition.year) === 'proto' && s.sounds < s.end - 10 ? s.sounds : s.tradition.year;
+    const step = 120;
+    let known = wares(this.maker(draft.script.lect, born));
+    for (let year = born + step; year < s.end - 40; year += step) {
+      const lect = s.users.main(year);
+      if (lect < 0) continue;
+      const m = { comm: draft.script.comm, lect, year, speech: this.tongues.speech(lect, year) };
+      newGoods(this.store(m), known);
+      known = new Set([...known, ...wares(m)]);
+      draft.settle(year);
+    }
+  }
+
+  /** Returns whether the lenders' figures were taken over. */
+  private figures(loan: Loan, parent: Script): boolean {
     const { draft, s } = this;
     const { m } = loan;
     const { sums } = m.speech.grammar.typ;
     const rng = draft.rng.fork('figures');
     if (s.tradition.how === 'stimulated' && rng.chance(0.6)) {
       draft.script.numerals = digits(draft, s.base, m.year, sums);
-      return;
+      return false;
     }
     if (isLetters(draft, m.year) && s.tradition.how !== 'reformed' && parent.numerals.units.every(({ sign }) => !loan.taken.has(sign)) && rng.chance(0.45)) {
       draft.script.numerals = lettersAsFigures(draft, lettersInOrder(draft, m.year), s.base, m.year, sums);
-      return;
+      return false;
     }
     // Letters that count for the lenders come along only with the letters.
     const heir = new Map<number, number>();
@@ -170,6 +216,7 @@ export class Life {
     }
     draft.script.numerals = takenOver(parent.numerals, heir);
     if (parent.numerals.base !== s.base && parent.numerals.kind === 'additive' && rng.chance(0.5)) draft.script.numerals = newBundles(draft, draft.script.numerals, s.base, m.year);
+    return true;
   }
 
   // -- What it is written on, with what, which way ----------------------------------------------------------------------
@@ -234,7 +281,7 @@ export class Life {
     if (kind !== 'proto' && kind !== 'logosyllabic' && first === 'none' && later < end - 50 && rng.chance(0.55)) script.divider.push({ from: later, mark: rng.chance(0.55) ? 'space' : 'dot' });
     for (const { from, mark } of script.divider) {
       if (mark !== 'dot' && mark !== 'stroke') continue;
-      const model = parent?.signs.find((x) => isAlive(x, t.year) && x.readings.some((r) => r.reading.t === 'mark'));
+      const model = parent?.signs.find((x) => isAlive(x, t.year) && x.readings.some((r) => r.reading.t === 'mark' && r.reading.what === 'word'));
       const sign = draft.sign(from, model && old === mark ? { t: 'borrowed', of: model.id } : { t: 'tally' });
       draft.read(sign, from, { t: 'mark', what: 'word' }, 1, { t: 'set' });
     }

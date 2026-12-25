@@ -65,7 +65,7 @@ export interface Stop {
 /** What gets in the way. It comes right after the sentence it belongs to. */
 export const STOPS: readonly Stop[] = [
   // -- The two sisters
-  { key: 'sisters', at: ['interpreter'], say: (x) => ['> There is a word for an interpreter.', `${x.w('interpreter')}. It is only in this sentence. Until you came nobody here had seen one.`] },
+  { key: 'sisters', at: ['interpreter'], say: (x) => (x.has('interpreter') ? ['> There is a word for an interpreter.', `${x.w('interpreter')}. It is only in this sentence. Until you came nobody here had seen one.`] : ['> So there is a word for an interpreter.', `No. One says ${x.w('interpreter')}, and that is only in this sentence. Until you came nobody here had seen one.`]) },
   { key: 'sisters', at: ['dog', 'threshold'], say: (x) => x.dog && '~ The dog, who has heard his word, looks up, finds that it is the other dog again, and lies down.' },
   { key: 'sisters', at: ['sister', 'other'], say: ['> Which of the two are you?', 'The one who stayed. They all are.'] },
   { key: 'sisters', at: ['divide', 'pot'], say: (x) => x.soul('rival') !== undefined && 'It was the same when they divided the house across the road. Two spoons were over. They are in the well.' },

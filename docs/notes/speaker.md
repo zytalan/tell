@@ -14,7 +14,9 @@ mounds of the concession) and `visits` (years of the notebooks); without it the 
 | `story.ts` | `lastStory` in the language and in translation |
 | `sentence.ts` | the example sentences about people they know, and what a change does to them |
 | `talk.ts` | the machinery: `X` (everything a line may depend on), `Shelf`, `Telling` (a scene in the making), `Memory` (what has been said) |
-| `scenes.ts`, `telling.ts`, `reading.ts`, `writing.ts`, `after.ts` | the evenings, and what comes after |
+| `scenes.ts`, `telling.ts`, `reading.ts`, `writing.ts` | the evenings |
+| `book.ts`, `pencil.ts` | the school notebook: which words come and in what order, and how somebody spells them who has never seen them written |
+| `after.ts` | the scene when somebody else opens, the box, the last pages, the sheet in the old signs |
 | `lines/` | everything written by hand |
 
 **Lines.** A line is a string; `~ ` in front makes it `room`, `> ` makes it `you`, otherwise the speaker says it. `x.w('goat')` puts the word in. A shelf holds lines, lists
@@ -23,9 +25,23 @@ would say. `Telling.draw(name, shelf)` takes the first that fits in this person'
 
 **Past.** The contract hands over the evenings that were, not what was said. `Person.after` plays them again (and keeps the result), so a scene depends on `past` and `now` alone.
 
+**The notebook.** `{ t: 'book' }` leaves it. On the first evening of every later winter it comes back: `lines/book.ts` holds some 270 strings of associations
+(concept ids, one after the other), and `jot` walks from one to the next, mostly over words that have not been said, with now and then one that had not come
+when it was asked for (`fresh`). `Told.book` has them as they stand there (`written`, `margin`); the same words are in `Told.words`, with a note.
+
+**The end.** `passing(past, when)` and `leavings(past, when)` take the evening on which one comes: a few days later there are boots before the door, a year later
+the notebook and the chair have been moved. The lines in `lines/after.ts` ask what was heard (`heard('jar with the salt')`), how far a thread was told
+(`steps('dog')`) and what has been said since the gate (`said`), so that they take up evenings there were; what one would see in any house comes last. The
+sheet (`SHEET`) has four stages: what one writes first, what was left open or is new, what is for the reader, and a line after which it stops. A sentence is
+only taken if the language has a word for all of it.
+
+**Tests.** `test/speaker.test.ts` plays ten persons over a, b and c (14 s). Its code is loaded through tsx, because vitest takes `src/text/say.ts`, which
+exports `then`, for a promise.
+
 **Commands**
 
     npm run cli -- speaker --seed a                      the portrait
     npm run cli -- speaker --seed a --persons 10         ten of them
     npm run cli -- speaker --seed a --game 1             a whole game of person 1
     npm run cli -- speaker --seed a --evening words:house --person 3 [--year 2] [--truth]
+    npm run cli -- speaker --seed a --evening book       the notebook is left; in `--game` that is the last evening of the first winter, and signs come in the second

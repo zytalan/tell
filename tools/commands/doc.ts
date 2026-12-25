@@ -2,6 +2,7 @@
 import { Rng } from '../../src/kernel/index.ts';
 import { inForce } from '../../src/script/draft.ts';
 import { setLines } from '../../src/script/layout.ts';
+import { picturesWith } from '../../src/script/shapes.ts';
 import { renderHints } from '../../src/script/tools.ts';
 import type { Cadmus } from '../../src/script/index.ts';
 import { makeCorpus } from '../../src/text/corpus.ts';
@@ -72,7 +73,7 @@ const GROUND: Record<Support, Colour> = {
 
 function picture(c: Cadmus, doc: Doc, v: DocVersion, key: boolean, out: string): void {
   const { plan } = doc;
-  const set = setLines(v.lines, c.scripts[v.script]!, c, plan.year, { tool: v.tool, scribe: plan.scribe, rng: Rng.of('doc', plan.id) });
+  const set = setLines(v.lines, c.scripts[v.script]!, c, plan.year, { tool: v.tool, pictures: picturesWith(v.tool), scribe: plan.scribe, rng: Rng.of('doc', plan.id) });
   const edge = 1.1;
   const foot = key ? 0.42 : 0;
   const lines = v.lines.length;
@@ -81,11 +82,10 @@ function picture(c: Cadmus, doc: Doc, v: DocVersion, key: boolean, out: string):
   const unit = Math.min(64, 1180 / (set.width + 2 * edge), 1500 / (tall + 2 * edge));
   const r = new Raster(Math.ceil((set.width + 2 * edge) * unit), Math.ceil((tall + 2 * edge) * unit), GROUND[plan.support]);
   const ink: Colour = v.tool === 'pen' || v.tool === 'brush' ? [34, 26, 22] : [62, 42, 28];
-  const nib = renderHints(v.tool).nib;
   for (const s of set.signs) {
     const x = (edge + s.x) * unit;
     const y = (edge + s.y + (set.upright ? 0 : foot * s.line)) * unit;
-    paint(r, s.glyph, x, y, s.size * unit, nib, ink);
+    paint(r, s.glyph, x, y, s.size * unit, renderHints(s.tool).nib, ink);
     if (key && s.token.reading.t !== 'mark') r.text(Math.round(x), Math.round(y + s.size * unit + 3), letters(s.token.reading).normalize('NFD').replace(/[^\x20-\x7e]/g, '').slice(0, 12), [130, 30, 20]);
   }
   r.save(out);

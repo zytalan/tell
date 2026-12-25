@@ -92,6 +92,12 @@ export class Own {
     return [...this.words.values()];
   }
 
+  /** Whether there is a word for everything that is mentioned in something. */
+  knows(said: unknown): boolean {
+    if (typeof said === 'string') return said === 'be' || !hasConcept(said) || this.has(said);
+    return said === null || typeof said !== 'object' || Object.values(said).every((v) => this.knows(v));
+  }
+
   /** The sounds one makes here. */
   get sounds(): ReadonlySet<string> {
     return (this.mouth ??= new Set(this.all.flatMap((e) => [...bare(e.form)])));

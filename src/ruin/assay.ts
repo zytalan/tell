@@ -7,6 +7,7 @@ import { Chronicle } from '../history/index.ts';
 import type { CellId } from '../planet/index.ts';
 import type { History, NameRef, SettlementId } from '../history/types.ts';
 import type { Planet } from '../planet/index.ts';
+import { isGoods } from '../script/goods.ts';
 import type { Script, ScriptId, Scripts } from '../script/types.ts';
 import type { Corpus, Doc, DocId, DocPlan } from '../text/types.ts';
 import type { Form, LectId, Tongues } from '../tongue/types.ts';
@@ -137,8 +138,9 @@ export class Assay {
     return false;
   }
 
+  /** How many signs one has to learn to read a script as it was. A picture of a cow beside the figure two is not one of them. */
   signsOf(script: Script, year: number): number {
-    return script.signs.reduce((n, s) => n + (s.born <= year && (s.died < 0 || s.died > year) ? 1 : 0), 0);
+    return script.signs.reduce((n, s) => n + (s.born <= year && (s.died < 0 || s.died > year) && !isGoods(s) ? 1 : 0), 0);
   }
 
   present(ref: NameRef): Form {

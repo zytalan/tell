@@ -40,6 +40,8 @@ export type Asked =
   | { t: 'reading'; lines: Aloud[][] }
   | { t: 'story'; part: number }
   | { t: 'write'; signs: TaughtSign[] }
+  /** A school notebook is left in the house. On the first evening of every later winter it is handed back, with what stands in it since. */
+  | { t: 'book' }
   | { t: 'sit' };
 
 export interface Evening {
@@ -56,6 +58,19 @@ export interface Line {
   said?: Form[][];
 }
 
+/** A line of the school notebook, in the order in which it was written: each word led to the next. */
+export interface Jotting {
+  /** In the letters of the other language, as they think that it is spelled. */
+  written: string;
+  concept: ConceptId;
+  /** What they say when they read it out. */
+  form: Form;
+  /** What stands beside it, in the other language. */
+  margin?: string;
+  /** Nothing led to this one: they had put the pencil down. */
+  fresh?: true;
+}
+
 /** What can be written down after an evening. Everything in it has really been said in the scene. */
 export interface Told {
   words: { concept: ConceptId; form: Form; note?: string }[];
@@ -65,6 +80,8 @@ export interface Told {
   story?: { part: number; lines: { en: string; words: { form: Form; gloss: string }[] }[] };
   /** What they heard in a reading: which stretch, what they took it for. */
   heard: { line: number; place: number; concept?: ConceptId; site?: SettlementId; sure: number }[];
+  /** The notebook, handed back. Its words are among `words` as well, with a note of how they are written there. */
+  book?: Jotting[];
   /** What they wrote themselves, line by line, in their own hand: their name first. A sign without a name is one of their own. */
   written?: { sign?: string; glyph: Glyph; gap: boolean }[][];
 }
@@ -92,8 +109,10 @@ export interface Portrait {
 /** What was in the box. */
 export interface Leavings {
   things: string[];
-  /** The word list in their hand. */
-  words: { concept: ConceptId; form: Form }[];
+  /** The word list in their hand; `written` is how they spelled it. */
+  words: { concept: ConceptId; form: Form; written?: string }[];
+  /** The last pages of the school notebook, if one was left with them. */
+  book?: Jotting[];
   /** If they were taught to write: lines of signs, by the player's names for them, or a shape of their own. */
   letter?: { lines: { sign?: string; glyph: Glyph; gap: boolean }[][]; words: { form: Form; gloss: string }[][]; en: string[] };
 }
@@ -102,7 +121,7 @@ export interface Speaker {
   readonly who: Portrait;
   evening(past: readonly Evening[], asked: Asked, when: When): Scene;
   alive(when: When): boolean;
-  /** How one learns of it. Only when they are not alive any more. */
-  passing(past: readonly Evening[]): Scene;
-  leavings(past: readonly Evening[]): Leavings;
+  /** How one learns of it. Only when they are not alive any more. `when` is the evening on which one comes; without it, the next one. */
+  passing(past: readonly Evening[], when?: When): Scene;
+  leavings(past: readonly Evening[], when?: When): Leavings;
 }

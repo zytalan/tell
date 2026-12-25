@@ -5,9 +5,10 @@ import { makeScripts } from '../src/script/index.ts';
 import { makeTongues } from '../src/tongue/index.ts';
 import { sentence, titleOf } from '../src/worker/queries/events.ts';
 import { QUERIES } from '../src/worker/queries/index.ts';
-import { isRef, plainText, type Kind, type Part, type Rich, type SheetModel } from '../src/worker/queries/rich.ts';
+import { isRef, plainText, type Kind, type Later, type Part, type Rich, type SheetModel } from '../src/worker/queries/rich.ts';
 import { change, lettersOf } from '../src/worker/queries/letters.ts';
 import { grow, sources } from '../src/worker/queries/descent.ts';
+import { hasDocument } from '../src/worker/queries/sheets/document.ts';
 import { hasWord } from '../src/worker/queries/sheets/word.ts';
 import { roman, Teller, wordId, wordOf } from '../src/worker/queries/teller.ts';
 import { ipa } from '../src/tongue/phon/index.ts';
@@ -23,9 +24,14 @@ const YEAR = 2600;
 
 const many: Partial<Record<Kind, number>> = {
   world: 1, people: history.communities.length, town: history.settlements.length, state: history.polities.length, person: history.persons.length, event: history.events.length, landmark: planet.landmarks.length, god: history.deities.length,
-  language: tongues.lects.length,
+  language: tongues.lects.length, script: w.scripts.scripts.length,
 };
-const there = (r: { to: Kind; id: number }): boolean => (r.to === 'word' ? hasWord(w, r.id) : Number.isInteger(r.id) && r.id >= 0 && r.id < (many[r.to] ?? 0));
+const there = (r: { to: Kind; id: number }): boolean => {
+  if (r.to === 'word') return hasWord(w, r.id);
+  if (r.to === 'sign') return w.scripts.sign(r.id) !== undefined;
+  if (r.to === 'document') return hasDocument(w, r.id);
+  return Number.isInteger(r.id) && r.id >= 0 && r.id < (many[r.to] ?? 0);
+};
 
 /** What is wrong with a sentence, if anything. */
 function flaw(text: Rich, whole = true): string | undefined {
@@ -40,6 +46,20 @@ function flaw(text: Rich, whole = true): string | undefined {
       if (!b.text) return `names something without a name: ${s}`;
     }
   return undefined;
+}
+
+/** Whether a part that asks for itself later asks about something there is. */
+function asks(l: Later): boolean {
+  switch (l.query) {
+    case 'grammar':
+      return l.args.lect < tongues.lects.length;
+    case 'signs':
+      return there({ to: 'script', id: l.args.script });
+    case 'papers':
+      return there({ to: 'town', id: l.args.town });
+    case 'standsIn':
+      return there({ to: 'sign', id: l.args.sign });
+  }
 }
 
 function flaws(m: SheetModel): string[] {
@@ -84,8 +104,24 @@ function flaws(m: SheetModel): string[] {
         ]);
       case 'reflexes':
         return p.rows.flatMap((r) => [flaw([r.language], false), flaw([r.word], false), r.cells.length === p.letters.length + 2 ? undefined : 'has a crooked row', r.cells.join('') === '' ? 'has a word without letters' : undefined]);
+      case 'shapes':
+        return [...p.text.map((t) => flaw(t)), ...p.columns.map((c) => c.script && flaw([c.script], false)), ...p.rows.flatMap((r) => [flaw([r.sign], false), r.glyphs.length === p.columns.length ? undefined : 'has a crooked row of shapes'])];
+      case 'signs':
+        return [...p.text.map((t) => flaw(t)), ...p.groups.flatMap((g) => g.signs.map((x) => (x.glyph.d ? flaw([x.ref], false) : 'has a sign without a shape')))];
+      case 'figures':
+        return [...p.text.map((t) => flaw(t)), ...p.units.map((u) => flaw([u.sign], false)), ...p.samples.map((x) => (x.glyphs.length > 0 ? undefined : 'has a number without signs'))];
+      case 'strokes':
+        return p.rows.flatMap((r, i) => [flaw(r.text), r.border && flaw([r.border], false), i > 0 && r.year < p.rows[i - 1]!.year ? 'has a sign that goes back in time' : undefined]);
+      case 'object':
+        return [flaw(p.caption), p.size.every((x) => x > 0) ? undefined : 'has an object without a size'];
+      case 'says':
+        return [...p.text.map((t) => flaw(t)), ...p.lines.flatMap((l) => [flaw(l.text), ...l.flaws.map((f) => flaw(f.truth))])];
+      case 'words':
+        return p.versions.flatMap((v) => [flaw([v.language], false), flaw([v.script], false), ...v.lines.flatMap((l) => l.map((x) => (x.signs.every((g) => v.signs[g]) ? undefined : 'has a word with a sign that is not drawn')))]);
+      case 'papers':
+        return [...p.text.map((t) => flaw(t)), ...p.rows.map((r) => flaw([r.ref], false))];
       case 'later':
-        return [p.ask.args.lect < tongues.lects.length ? undefined : 'asks for nothing'];
+        return [asks(p.ask) ? undefined : 'asks for nothing'];
     }
   };
   out.push(...m.parts.flatMap(inside));
@@ -117,6 +153,15 @@ describe('sheets', () => {
       for (const id of sample(40, many[kind]!)) for (const year of kind === 'person' || kind === 'event' ? [YEAR] : [-200, 900, YEAR, 3700]) wrong.push(...flaws(about(kind, id, year)).map((x) => `${x} (${year})`));
       expect(wrong.slice(0, 5)).toEqual([]);
     });
+
+  it('about writing say true things in good order', () => {
+    const wrong: string[] = [];
+    const scripts = sample(8, w.scripts.scripts.length);
+    const signs = scripts.flatMap((id) => about('script', id).parts.flatMap((p) => (p.t === 'shapes' ? p.rows.slice(0, 3).map((r) => r.sign.id) : [])));
+    for (const id of scripts) wrong.push(...flaws(about('script', id)), ...flaws({ kind: 'script', id, title: 'x', opening: [], parts: QUERIES.signs.run(w, { script: id, year: YEAR }) }));
+    for (const id of signs) wrong.push(...flaws(about('sign', id)));
+    expect(wrong.slice(0, 5)).toEqual([]);
+  });
 
   it('about a language say true things in good order, before its time, in it and after', () => {
     const wrong: string[] = [];
@@ -197,7 +242,8 @@ describe('sheets', () => {
 
   it('about nothing are empty', () => {
     expect(QUERIES.sheet.run(w, { kind: 'town', id: 99_999, year: 0 })).toBeNull();
-    expect(QUERIES.sheet.run(w, { kind: 'sign', id: 0, year: 0 })).toBeNull();
+    expect(QUERIES.sheet.run(w, { kind: 'sign', id: 99_999_999, year: 0 })).toBeNull();
+    expect(QUERIES.sheet.run(w, { kind: 'war', id: 0, year: 0 })).toBeNull();
   });
 
   it('tell the causes that the history knows, and nothing else', () => {

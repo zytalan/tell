@@ -4,14 +4,14 @@
  */
 import { Student } from '../desk/index.ts';
 import type { ObjectSpec } from '../view/tablet/types.ts';
-import { aloud, askFor, writeDown } from './winter.ts';
+import { aloud, askFor, unpack, writeDown } from './winter.ts';
 import { jotDown, notebookOf, search, study, write, boiled, type Desk } from './autumn.ts';
 import { Cabinet } from './cabinet.ts';
-import { refusal, send, spending, week } from './dig.ts';
+import { OUTSIDE, refusal, send, spending, week } from './dig.ts';
 import { deskView } from './deskview.ts';
 import { relink } from './layers.ts';
 import { reveal, tally, type Tally } from './end.ts';
-import { EARLIEST_END, EVENINGS, FOURTH_TEAM, TEAMS, WEEKS, YEARS } from './rules.ts';
+import { EARLIEST_END, EVENINGS, FOURTH_TEAM, MOST_ON_ORDER, TEAMS, WEEKS, YEARS } from './rules.ts';
 import { photograph, sceneView, viewOf } from './seen.ts';
 import { letters, publish, rivalLetter } from './spring.ts';
 import { fresh, idle, type State } from './state.ts';
@@ -135,7 +135,10 @@ export class Expedition {
         const to = a.to ?? { t: 'ground' as const };
         const why = refusal(t, s, a.team, a.mound, a.how, a.square, to);
         if (why) return why;
-        send(t, s, a.team, a.mound, a.how, square, to);
+        const then = a.then ?? [];
+        if (then.length > MOST_ON_ORDER) return `More than ${MOST_ON_ORDER} squares nobody keeps in his head.`;
+        if (then.some((q) => !(q >= 0) || refusal(t, s, a.team, a.mound, a.how, q, { t: 'ground' }) === OUTSIDE)) return OUTSIDE;
+        send(t, s, a.team, a.mound, a.how, square, to, then);
         return undefined;
       }
       case 'down': {
@@ -143,13 +146,13 @@ export class Expedition {
         if (s.season !== 'summer' || !team || team.square < 0) return 'That team is not digging.';
         const why = refusal(t, s, a.team, team.mound, team.how, team.square, a.to);
         if (why) return why;
-        Object.assign(team, { to: a.to, busy: true });
+        Object.assign(team, { to: a.to, busy: true, then: [] });
         return undefined;
       }
       case 'stop': {
         const team = s.teams[a.team];
         if (s.season !== 'summer' || !team?.busy) return 'That team is not at work.';
-        team.busy = false;
+        Object.assign(team, { busy: false, then: [], left: 0 });
         return undefined;
       }
       case 'week':
@@ -177,14 +180,14 @@ export class Expedition {
         return jotDown(s, desk(), a.report);
       case 'evening': {
         if (s.season !== 'winter') return 'One visits in winter.';
-        if (s.gone > 0) return 'There is nobody to visit.';
+        if (s.gone) return 'There is nobody to visit.';
         if (s.evening >= EVENINGS) return 'The winter is over.';
         const asked = askFor(t, s, desk, a.asked);
         if (typeof asked === 'string') return asked;
         const when = { year: s.year, evening: s.evening };
         const scene = t.speaker.evening(s.evenings.map((e) => e.evening), asked, when);
         s.evenings.push({ evening: { when, asked }, asked: a.asked, scene });
-        writeDown(t, s, scene, a.asked.t === 'words' ? a.asked.topic : undefined);
+        writeDown(t, s, scene.told.words, a.asked.t === 'words' ? a.asked.topic : undefined);
         news.push({ t: 'scene', scene: sceneView(scene), when });
         s.evening++;
         this.look(s, news);
@@ -251,6 +254,7 @@ export class Expedition {
         return;
       case 'winter':
         s.season = 'spring';
+        if (s.gone?.year === s.year) unpack(this.table, s);
         break;
       case 'spring': {
         const had = s.letters.length;
@@ -276,9 +280,9 @@ export class Expedition {
   /** Whether there is still somebody to visit. Nobody says so before one stands at the door. */
   private look(s: State, news: News[]): void {
     const when = { year: s.year, evening: s.evening };
-    if (s.gone > 0 || s.evening >= EVENINGS || this.table.speaker.alive(when)) return;
-    s.gone = s.year;
-    news.push({ t: 'scene', scene: sceneView(this.table.speaker.passing(s.evenings.map((e) => e.evening))), when });
+    if (s.gone || s.evening >= EVENINGS || this.table.speaker.alive(when)) return;
+    s.gone = when;
+    news.push({ t: 'scene', scene: sceneView(this.table.speaker.passing(s.evenings.map((e) => e.evening), when)), when });
   }
 }
 

@@ -1,0 +1,76 @@
+/**
+ * The expedition: one line above, and below it the sheet that is being worked on. This file only decides which; every place has
+ * a folder of its own.
+ */
+import type { ComponentType } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import type { View } from '../../game/types.ts';
+import { accentOf } from '../accent.ts';
+import { address, go, type Digging, type DigPlace } from '../router.ts';
+import { night, rememberSeed } from '../settings.ts';
+import { Country } from './country/index.tsx';
+import { Desk } from './desk/index.tsx';
+import { End } from './end/index.tsx';
+import { Between, Frame, homeOf, page, placesNow, visit } from './frame.tsx';
+import { House } from './house/index.tsx';
+import { Letters } from './letters/index.tsx';
+import { Morning } from './morning.tsx';
+import { MoundPage } from './mound/index.tsx';
+import { Opening } from './opening.tsx';
+import { Lamp } from './photograph.tsx';
+import { Questions } from './questions.tsx';
+import { beginning, game, lost, openGame, view } from './play.ts';
+import './expedition.css';
+
+export interface PlaceProps {
+  v: View;
+  at: Digging;
+}
+
+const PLACES: Record<DigPlace, ComponentType<PlaceProps>> = { country: Country, mound: MoundPage, desk: Desk, house: House, letters: Letters, questions: Questions, end: End };
+
+/** Whether nothing has been done yet: then the day begins with the letter and not with the map. */
+const untouched = (v: View): boolean => v.year === 1 && v.season === 'summer' && v.week === 0 && v.teams.every((t) => t.state === 'waiting');
+
+export function Expedition({ at }: { at: Digging }) {
+  const { seed } = at;
+  const v = view.value;
+  const b = beginning.value;
+  const [read, setRead] = useState(false);
+
+  useEffect(() => {
+    openGame(seed, at.game);
+    rememberSeed(seed);
+  }, [seed, at.game]);
+
+  const pigment = b?.count?.pigment;
+  const dark = night();
+  useEffect(() => {
+    const a = accentOf(pigment);
+    document.documentElement.style.setProperty('--accent', dark ? a.night : a.day);
+  }, [pigment, dark]);
+
+  const place = at.place;
+  const now = v && place !== 'mound' && !placesNow(v).includes(place) ? homeOf(v.season) : place;
+  useEffect(() => visit(now), [now, v?.letters.length]);
+  // An address of a place that is not there (any more) leads to where the season is.
+  useEffect(() => {
+    if (v && now !== place) go({ page: 'dig', seed, place: now, ...(at.game === undefined ? {} : { game: at.game }) });
+  }, [v, now, place]);
+  useEffect(() => {
+    document.title = v ? `${game.value?.stands ?? 'Expedition'} · Tell` : 'Tell';
+  }, [v, game.value]);
+
+  if (!v || !b?.laid) return <Opening seed={seed} />;
+  if (untouched(v) && !read && place === 'country') return <Morning v={v} on={() => setRead(true)} />;
+  const Place = PLACES[now];
+  return (
+    <div class="dig">
+      <Frame v={v} />
+      {lost.value > 0 && <p class="lost quiet">This game was begun in an earlier edition of the world. {lost.value} steps could not be repeated.</p>}
+      <Place v={v} at={at} />
+      <Lamp v={v} />
+      {page.value && <Between />}
+    </div>
+  );
+}

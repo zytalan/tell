@@ -63,8 +63,14 @@ export const PER_PIECE = 0.015;
 /** Weeks to clear the trees from a square and from a sounding. */
 export const CLEARING: Record<'sounding' | 'square', number> = { sounding: 0.15, square: 0.3 };
 
-/** Weeks on the road: within a mound, and from mound to mound at least and at most. */
-export const WITHIN_MOUND = 0.5;
+/**
+ * Weeks to move within a mound. For a square it is half a week, tents, paths and heaps of earth; for a hole that three people dig,
+ * or for somebody with a drawing board, a day. The square beside the last one costs nothing: the trench grows.
+ */
+export const WITHIN_MOUND: Record<'walk' | 'sounding' | 'square', number> = { walk: 0.15, sounding: 0.15, square: 0.5 };
+/** Squares that can be put on one order. */
+export const MOST_ON_ORDER = 12;
+/** Weeks on the road from mound to mound at least and at most. */
 export const LEAST_ROAD = 1;
 export const MOST_ROAD = 2;
 /** Days that a train of pack animals makes good in a week. */
@@ -76,6 +82,11 @@ export const COVER: Record<'open' | 'forest', number> = { open: 0.8, forest: 0.4
 export const NOTICED: Record<'open' | 'forest', number> = { open: 0.75, forest: 0.5 };
 /** A piece less deep than this lies on the surface. */
 export const ON_THE_SURFACE = 0.16;
+
+/** Metres up to which layers of the same earth, one on the other, are dug as one. */
+export const SEAM = 0.6;
+/** Ash as one sees it in the wall of a trench. */
+export const ashIn = (share: number): 'none' | 'a little' | 'much' => (share < 0.05 ? 'none' : share < 0.35 ? 'a little' : 'much');
 
 /** How alike two layers must be before the foreman says they are one. */
 export const SAME_LAYER = 0.62;

@@ -82,7 +82,9 @@ export class Person implements Speaker {
     const t = new Telling(this.x(when, before), mem);
     perform(t, asked);
     mem.evenings.push({ when, asked });
-    return { after: mem, scene: t.scene() };
+    const scene = t.scene();
+    mem.phrases += scene.told.sentences.length + (scene.told.story?.lines.length ?? 0);
+    return { after: mem, scene };
   }
 
   evening(past: readonly Evening[], asked: Asked, when: When): Scene {
@@ -92,17 +94,25 @@ export class Person implements Speaker {
     return scene;
   }
 
-  passing(past: readonly Evening[]): Scene {
+  /** The evening on which one comes and somebody else opens: the one after the last, if nobody says which. */
+  private late(past: readonly Evening[], when?: When): When {
+    if (when) return when;
+    const { year, evening } = past.at(-1)?.when ?? this.life.end;
+    return evening < 5 ? { year, evening: evening + 1 } : { year: year + 1, evening: 0 };
+  }
+
+  passing(past: readonly Evening[], when?: When): Scene {
     const mem = this.after(past).copy();
-    const last = past.at(-1)?.when ?? this.life.end;
-    const t = new Telling(this.x(last, mem), mem);
-    passing(t);
+    const at = this.late(past, when);
+    const t = new Telling(this.x(at, mem), mem);
+    passing(t, at);
     return t.scene();
   }
 
-  leavings(past: readonly Evening[]): Leavings {
+  leavings(past: readonly Evening[], when?: When): Leavings {
     const mem = this.after(past).copy();
-    return leavings(this.x(past.at(-1)?.when ?? this.life.end, mem), mem);
+    const at = this.late(past, when);
+    return leavings(this.x(at, mem), mem, at);
   }
 }
 

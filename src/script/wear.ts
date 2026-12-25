@@ -11,9 +11,10 @@ import { describe, distance, nearest, type Look } from './compare.ts';
 import { modify } from './derive.ts';
 import { CUTS, edits, effort, type Edit } from './economy.ts';
 import { chained, touches } from './settle.ts';
+import { mapPoints } from './draw.ts';
 import { cloneLimbs, drawn, extent, limbLength, mapLimb, type Limb } from './skeleton.ts';
 import { inherit, plainStyle, type Style } from './style.ts';
-import { dress, readFor, regular, shaped } from './tools.ts';
+import { dress, pictureWith, readFor, regular, ROOM, shaped, SLOWLY } from './tools.ts';
 import type { Glyph, Tool } from './types.ts';
 
 export { compose, modify } from './derive.ts';
@@ -36,6 +37,13 @@ const LEAST: Record<Tool, number> = {
   'reed-clay': 2.5, 'point-clay': 1.7, chisel: 2, 'knife-wood': 1.9, pen: 1.6, brush: 2.4, 'leaf-stylus': 1.5,
 };
 
+/**
+ * A picture that has to go on showing its thing, for people who know what that looks like, is made slowly and seldom: it
+ * takes this share of the shortcuts, stops at so many times the strokes, and never strays further than this from the thing
+ * itself as the tool can draw it.
+ */
+const PICTURED = { pace: 0.25, least: 1.8, stray: 0.2 };
+
 /** One shape of a sign, in use from a year until the next one begins. */
 export interface Form {
   from: number;
@@ -49,6 +57,8 @@ export interface Worn {
   died: number;
   /** 0 = hardly ever written, 1 = in every line. Below 0 = never written here, only kept apart from: it stays as it is. */
   frequency: number;
+  /** What it has to go on showing: the thing as it was drawn at first, looking the way in which the script runs. */
+  thing?: Glyph;
   /** Oldest first. */
   forms: Form[];
 }
@@ -111,6 +121,8 @@ export class SignList {
   /** How the signs in use look at the moment. */
   private readonly looks = new Map<number, Look>();
   private readonly cache = new Map<string, Glyph>();
+  /** How the things that pictures have to show look when they are drawn afresh with a tool. */
+  private readonly models = new Map<string, Look>();
   private readonly seen = new WeakMap<Glyph, Look>();
   /** Shortcuts open to the present shape of each sign: they stay the same as long as the shape does. */
   private readonly open = new Map<number, Option[]>();
@@ -169,12 +181,17 @@ export class SignList {
     return out.sort((a, b) => a - b);
   }
 
-  /** Take a sign into the list: any upright drawing, which is made with the tool of the time. Work up to `year` is done first. */
-  add(id: number, glyph: Glyph, year: number, frequency = 0.5): void {
+  /**
+   * Take a sign into the list: any upright drawing, which is made with the tool of the time. Work up to `year` is done first.
+   * With a `thing` it is a picture that has to go on showing it.
+   */
+  add(id: number, glyph: Glyph, year: number, frequency = 0.5, thing?: Glyph): void {
     this.reach(year);
     const tool = this.tool(year);
-    const limbs = shaped(readFor(glyph, tool, this.style), tool, this.style, this.strict(year));
-    this.signs.set(id, { id, born: year, died: Infinity, frequency, forms: [{ from: year, limbs }] });
+    const w: Worn = { id, born: year, died: Infinity, frequency, ...(thing ? { thing } : {}), forms: [] };
+    const limbs = this.faithful(w, shaped(readFor(glyph, tool, this.style), tool, this.style, this.strict(year), (thing ? SLOWLY : 1) * ROOM[tool]), tool, year);
+    w.forms.push({ from: year, limbs });
+    this.signs.set(id, w);
     this.see(id, this.look(limbs, tool, year));
   }
 
@@ -185,13 +202,18 @@ export class SignList {
     this.looks.delete(id);
   }
 
+  /** What a picture has to show, or undefined for a sign that need not show anything. */
+  thing(id: number): Glyph | undefined {
+    return this.known(id).thing;
+  }
+
   /** From `year` on the script is mostly written with another tool. Every sign is learned anew with it. */
   setTool(tool: Tool, year: number): void {
     this.reach(year);
     this.tools.push({ from: year, tool });
     for (const id of this.ids(year)) {
       const w = this.signs.get(id)!;
-      this.push(w, year, this.learned(last(w).limbs, tool, this.strict(year)), tool);
+      this.push(w, year, this.faithful(w, this.learned(last(w).limbs, tool, this.strict(year), w.thing !== undefined), tool, year), tool);
     }
   }
 
@@ -201,6 +223,8 @@ export class SignList {
     const tool = this.tool(year);
     for (const id of this.ids(year)) {
       const w = this.known(id);
+      if (w.thing) w.thing = mapPoints(w.thing, (x, y) => [1 - x, y], 1);
+      this.models.clear();
       this.push(w, year, regular(last(w).limbs.map((l) => mapLimb(l, (x, y) => [1 - x, y])), tool, this.style, this.strict(year)), tool);
     }
   }
@@ -223,7 +247,7 @@ export class SignList {
     const key = `${id}/${form.from}/${with_}/${strict}`;
     let g = this.cache.get(key);
     if (!g) {
-      const limbs = with_ === home ? form.limbs : this.learned(form.limbs, with_, strict);
+      const limbs = with_ === home ? form.limbs : this.learned(form.limbs, with_, strict, this.known(id).thing !== undefined);
       this.cache.set(key, (g = dress(limbs, with_, this.style, strict)));
     }
     return g;
@@ -259,8 +283,8 @@ export class SignList {
   }
 
   /** A shape taken over to another tool. What had to be pressed or cut piece by piece can be one line there. */
-  private learned(limbs: readonly Limb[], tool: Tool, strict: number): Limb[] {
-    return shaped(chained(limbs, 0.05), tool, this.style, strict);
+  private learned(limbs: readonly Limb[], tool: Tool, strict: number, picture: boolean): Limb[] {
+    return shaped(chained(limbs, 0.05), tool, this.style, strict, (picture ? SLOWLY : 1) * ROOM[tool]);
   }
 
   private known(id: number): Worn {
@@ -283,6 +307,23 @@ export class SignList {
     if (last(w).from >= from) last(w).limbs = limbs;
     else w.forms.push({ from, limbs });
     this.see(w.id, this.look(limbs, tool, from));
+  }
+
+  /** Whether a picture still shows its thing. Signs that are no pictures need not. */
+  private shows(w: Worn, next: Look, tool: Tool, year: number): boolean {
+    if (!w.thing) return true;
+    const key = `${w.id}/${tool}`;
+    let model = this.models.get(key);
+    if (!model) this.models.set(key, (model = describe(pictureWith(w.thing, tool, this.style, this.strict(year)))));
+    if (distance(next, model, PICTURED.stray) < PICTURED.stray) return true;
+    const now = this.looks.get(w.id);
+    return now !== undefined && distance(next, model) < distance(now, model) + 1e-6;
+  }
+
+  /** Whoever takes up another tool and finds that the old drawing does not come out with it looks at the thing itself. */
+  private faithful(w: Worn, limbs: Limb[], tool: Tool, year: number): Limb[] {
+    if (!w.thing || this.shows(w, this.look(limbs, tool, year), tool, year)) return limbs;
+    return shaped(readFor(w.thing, tool, this.style), tool, this.style, this.strict(year), SLOWLY * ROOM[tool]);
   }
 
   /** Whether a new shape keeps clear of all other signs, or at least comes no closer than the old one was. */
@@ -317,19 +358,20 @@ export class SignList {
         continue;
       }
       const taste = this.rng.fork('sign', id).float();
-      const least = LEAST[tool] * (1 + 1.3 * taste * (1.35 - 0.7 * w.frequency) + 0.9 * crowd);
+      const least = LEAST[tool] * (1 + 1.3 * taste * (1.35 - 0.7 * w.frequency) + 0.9 * crowd) * (w.thing ? PICTURED.least : 1);
       const spare = effort(limbs, tool) - least;
-      const pull = 1 - dexp((-GENERATION * this.style.pace * (0.55 + 0.9 * w.frequency)) / HALF_LIFE);
+      const pull = 1 - dexp((-GENERATION * this.style.pace * (w.thing ? PICTURED.pace : 1) * (0.55 + 0.9 * w.frequency)) / HALF_LIFE);
       const next = spare > 0 ? this.shorten(w, limbs, tool, spare * pull, g, rng) : undefined;
       if (next) {
         this.push(w, when, next, tool);
         continue;
       }
-      const other = rng.chance(0.14) ? this.standOff(w, limbs, tool, year, rng) : undefined;
+      const other = !w.thing && rng.chance(0.14) ? this.standOff(w, limbs, tool, year, rng) : undefined;
       if (other) this.push(w, when, other, tool);
       else if (rng.chance(tool === 'reed-clay' ? 0.08 : 0.045)) {
         const moved = this.drift(limbs, tool, strict, rng);
-        if (moved && this.clear(w, this.look(moved, tool, year), tool)) this.push(w, when, moved, tool);
+        const seen = moved && this.look(moved, tool, year);
+        if (moved && seen && this.clear(w, seen, tool) && this.shows(w, seen, tool, year)) this.push(w, when, moved, tool);
       }
     }
   }
@@ -349,8 +391,9 @@ export class SignList {
       if (luck > due / edit.gain) return undefined;
       if (k.rest > g) continue;
       const next = regular(edit.limbs, tool, this.style, strict);
+      const seen = this.look(next, tool, year);
       // Dots alone are punctuation, not a sign.
-      if (next.some((l) => limbLength(l) > 0.3) && this.clear(w, this.look(next, tool, year), tool)) return next;
+      if (next.some((l) => limbLength(l) > 0.3) && this.clear(w, seen, tool) && this.shows(w, seen, tool, year)) return next;
       // What was mistaken for another sign today will be tomorrow, unless the others change.
       k.rest = g + 12 * ++k.refused;
       if (++tries === 3) return undefined;

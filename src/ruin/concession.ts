@@ -5,8 +5,13 @@
 import { clamp01 } from '../kernel/index.ts';
 import type { SettlementId } from '../history/types.ts';
 import type { CellId } from '../planet/index.ts';
+import { kindIn } from '../script/draft.ts';
+import { goodsIn } from '../script/goods.ts';
+import type { ScriptId, ScriptKind } from '../script/types.ts';
+import { countKeys } from '../text/keys.ts';
+import type { Genre } from '../text/types.ts';
 import type { LectId } from '../tongue/types.ts';
-import type { Assay } from './assay.ts';
+import type { Assay, Paper } from './assay.ts';
 import type { Concession, FieldNotebook, Site } from './types.ts';
 
 /** Below this the game asks for another seed. */
@@ -18,16 +23,28 @@ const RADII = [300, 420, 540, 640];
 /** Nobody rides further than this from the house of the last speaker. */
 const REACH = 640;
 
+/** Where goods are counted. Clerks who draw what they count do it in most of these. */
+const ACCOUNTS: ReadonlySet<Genre> = new Set<Genre>(['receipt', 'ration-list', 'inventory', 'contract', 'letter-merchant', 'label']);
+/** Two or three dozen signs that say sounds and nothing else. */
+const LETTERS: ReadonlySet<ScriptKind> = new Set<ScriptKind>(['alphabet', 'abjad', 'abugida']);
+/** So many texts are written out to see what stands in them. It takes some seconds. */
+const SAMPLE = 60;
+
 /** What a town brings to a concession, boiled down so that thousands of sets can be weighed. */
 interface Share {
   town: SettlementId;
   papers: number;
-  /** Documents by script, only for scripts that one person can learn in a summer. */
-  archive: Map<number, number>;
+  /** Documents by script, with the signs that have to be learnt to read them, and what they are worth to one who has to learn them. */
+  archive: Map<ScriptId, { texts: number; signs: number; worth: number }>;
   /** Documents in a language that leads to one that somebody still speaks, or spoke to a visitor. */
   akin: number;
   /** The same, in the line of the last speaker alone. */
   line: number;
+  /** Accounts in such a language, by clerks who draw what they count: there the word stands beside a picture of the thing. */
+  drawn: Paper[];
+  /** Documents in a script of letters, and in one with signs for syllables or words. */
+  letters: Paper[];
+  syllables: Paper[];
   bilinguals: number;
   peoples: number[];
   from: number;
@@ -37,13 +54,23 @@ interface Share {
   km: number;
 }
 
+/** What only the texts themselves can tell. Thousands of sets are weighed without it, and the chosen one with it. */
+interface Proof {
+  /** Of the accounts by clerks who draw, the share in which some word does stand beside its picture. */
+  beside: number;
+  /** Different things that were met so. */
+  things: number;
+  /** Different names that stand in letters here and in syllables there. */
+  names: number;
+}
+
 interface Mark {
   what: string;
   weight: number;
   /** Without it there is no game, however good the rest. */
   must: boolean;
-  of(set: readonly Share[]): number;
-  note(set: readonly Share[]): string;
+  of(set: readonly Share[], proof?: Proof): number;
+  note(set: readonly Share[], proof: Proof): string;
 }
 
 /** 0.7 when there is enough of it, 1 when there is plenty. */
@@ -52,18 +79,26 @@ const ENOUGH = 0.7;
 
 const sum = (set: readonly Share[], f: (s: Share) => number): number => set.reduce((a, s) => a + f(s), 0);
 const union = <T>(set: readonly Share[], f: (s: Share) => Iterable<T>): Set<T> => new Set(set.flatMap((s) => [...f(s)]));
-const richest = (set: readonly Share[]): [script: number, town: SettlementId, docs: number] =>
-  set.reduce<[number, number, number]>((best, s) => {
-    for (const [k, n] of s.archive) if (n > best[2]) best = [k, s.town, n];
+/** Up to a hundred signs can be learnt in a summer. Of twice as many each is met half as often, and there are twice as many that it could be. */
+const ease = (signs: number): number => (signs <= 100 ? 1 : (100 / signs) * (100 / signs));
+const richest = (set: readonly Share[]): { worth: number; note: string } =>
+  set.reduce((best, s) => {
+    for (const [script, x] of s.archive) if (x.worth > best.worth) best = { worth: x.worth, note: `${x.texts} texts in script ${script}, of ${x.signs} signs, at site ${s.town}` };
     return best;
-  }, [-1, -1, 0]);
+  }, { worth: 0, note: 'none' });
+
+const drawn = (set: readonly Share[], proof?: Proof): number => Math.round(sum(set, (s) => s.drawn.length) * (proof?.beside ?? 1));
+/** The rarer of the two is what counts. */
+const both = (set: readonly Share[]): number => Math.min(sum(set, (s) => s.letters.length), sum(set, (s) => s.syllables.length));
 
 const MARKS: readonly Mark[] = [
-  { what: 'an archive in a script with few signs', weight: 3, must: true, of: (x) => grade(richest(x)[2], 25, 90), note: (x) => (richest(x)[2] > 0 ? `${richest(x)[2]} texts in script ${richest(x)[0]} at site ${richest(x)[1]}` : 'none') },
+  { what: 'an archive in a script with few signs', weight: 3, must: true, of: (x) => grade(richest(x).worth, 25, 90), note: (x) => richest(x).note },
   { what: 'texts in a language that leads to a known one', weight: 3, must: true, of: (x) => grade(sum(x, (s) => s.akin), 30, 200), note: (x) => `${sum(x, (s) => s.akin)} texts, ${sum(x, (s) => s.line)} of them in the line of the last speaker` },
+  { what: 'accounts with the word beside a picture of the thing, in such a language', weight: 3, must: true, of: (x, p) => grade(drawn(x, p), 25, 200), note: (x, p) => `${drawn(x, p)} texts, ${p.things} different things in the ${Math.min(SAMPLE, drawn(x))} that were looked at` },
   { what: 'names on the map that stand in the texts of their own town', weight: 2, must: true, of: (x) => grade(sum(x, (s) => (s.named ? 1 : 0)), 3, 7), note: (x) => x.filter((s) => s.named).map((s) => s.town).join(', ') || 'none' },
   { what: 'enough mounds', weight: 1, must: true, of: (x) => grade(x.length, LEAST, MOST - 2), note: (x) => `${x.length}` },
   { what: 'enough writing', weight: 1.5, must: true, of: (x) => grade(sum(x, (s) => s.papers), 100, 450), note: (x) => `${sum(x, (s) => s.papers)} texts at ${x.filter((s) => s.papers > 0).length} sites` },
+  { what: 'a script of letters beside one of syllables', weight: 1, must: false, of: (x, p) => (p?.names === 0 ? 0 : grade(both(x), 5, 40)), note: (x, p) => `${sum(x, (s) => s.letters.length)} texts in letters, ${sum(x, (s) => s.syllables.length)} in syllables or words, ${p.names} names in both` },
   { what: 'bilinguals', weight: 1, must: false, of: (x) => grade(sum(x, (s) => s.bilinguals), 2, 25), note: (x) => `${sum(x, (s) => s.bilinguals)}` },
   { what: 'different peoples', weight: 1, must: false, of: (x) => grade(union(x, (s) => s.peoples).size, 4, 12), note: (x) => `${union(x, (s) => s.peoples).size}` },
   { what: 'different times', weight: 1, must: false, of: (x) => grade(Math.max(...x.map((s) => s.to)) - Math.min(...x.map((s) => s.from)), 1200, 3200), note: (x) => `${Math.min(...x.map((s) => s.from))} to ${Math.max(...x.map((s) => s.to))}` },
@@ -72,12 +107,12 @@ const MARKS: readonly Mark[] = [
 ];
 const WHOLE = MARKS.reduce((a, m) => a + m.weight, 0);
 
-function weigh(set: readonly Share[]): number {
+function weigh(set: readonly Share[], proof?: Proof): number {
   if (set.length === 0) return 0;
   let all = 0;
   let least = 1;
   for (const m of MARKS) {
-    const x = m.of(set);
+    const x = m.of(set, proof);
     all += x * m.weight;
     if (m.must) least = Math.min(least, x / ENOUGH);
   }
@@ -92,20 +127,31 @@ function shares(a: Assay, notebooks: readonly FieldNotebook[], reach: number): S
   const known: LectId[] = [a.mine, ...notebooks.map((n) => n.lect)];
   /** Close enough that somebody who knows the one can find the way to the other: parted for no more than two thousand years when it was written. */
   const leads = (l: LectId, year: number): boolean => known.some((k) => a.ancestor(l, k) || a.parted(l, k) > year - 2000);
+  const draws = (script: ScriptId, year: number): boolean => goodsIn(a.scripts.scripts[script]!, year).size > 0;
+  const spells = (script: ScriptId, year: number): boolean => LETTERS.has(kindIn(a.scripts.scripts[script]!, year));
   const out: Share[] = [];
   for (const t of history.settlements) {
     const km = a.km(t.id);
     if (km > reach || !diggable(a.ruins.country.mound(t.id).site)) continue;
     const { site, papers } = a.own(t.id);
-    const archive = new Map<number, number>();
-    for (const p of papers) for (const id of new Set(p.scripts)) if (a.signsOf(a.scripts.scripts[id]!, p.plan.year) < 100) archive.set(id, (archive.get(id) ?? 0) + 1);
+    const archive: Share['archive'] = new Map();
+    for (const p of papers)
+      for (const id of new Set(p.scripts)) {
+        const signs = a.signsOf(a.scripts.scripts[id]!, p.plan.year);
+        const had = archive.get(id);
+        archive.set(id, { texts: (had?.texts ?? 0) + 1, signs: Math.max(had?.signs ?? 0, signs), worth: (had?.worth ?? 0) + ease(signs) });
+      }
     const lived = site.strata.filter((s) => s.kind === 'occupation');
+    const akin = papers.filter((p) => p.lects.some((l) => leads(l, p.plan.year)));
     out.push({
       town: t.id,
       papers: papers.length,
       archive,
-      akin: papers.filter((p) => p.lects.some((l) => leads(l, p.plan.year))).length,
+      akin: akin.length,
       line: papers.filter((p) => p.lects.some((l) => a.ancestor(l, a.mine))).length,
+      drawn: akin.filter((p) => ACCOUNTS.has(p.plan.genre) && p.scripts.some((x) => draws(x, p.plan.year))),
+      letters: papers.filter((p) => p.scripts.some((x) => spells(x, p.plan.year))),
+      syllables: papers.filter((p) => p.scripts.some((x) => !spells(x, p.plan.year))),
       bilinguals: papers.filter((p) => new Set(p.lects).size > 1).length,
       peoples: t.people.filter((p) => p.from < site.left).map((p) => p.comm),
       from: Math.min(...lived.map((s) => s.from)),
@@ -140,6 +186,31 @@ function choose(list: readonly Share[]): Share[] {
   return set;
 }
 
+/** Every so many of a list, over its whole length. */
+const some = <T>(list: readonly T[], most: number): T[] => (list.length <= most ? [...list] : Array.from({ length: most }, (_, i) => list[Math.floor((i * list.length) / most)]!));
+
+/** The names of towns, people, gods and states that stand in what a text says. */
+function namesIn(x: unknown, into: Set<string>): Set<string> {
+  if (typeof x !== 'object' || x === null) return into;
+  const o = x as Record<string, unknown>;
+  if (typeof o['id'] === 'number' && (o['t'] === 'settlement' || o['t'] === 'person' || o['t'] === 'deity' || o['t'] === 'people' || o['t'] === 'polity')) into.add(`${o['t']} ${o['id']}`);
+  for (const k in o) if (typeof o[k] === 'object') namesIn(o[k], into);
+  return into;
+}
+
+/** Looks into the texts of the chosen mounds, whether what was expected of them is there. */
+function prove(a: Assay, set: readonly Share[]): Proof {
+  const accounts = some(set.flatMap((s) => s.drawn), SAMPLE).map((p) => a.doc(p.plan.id));
+  const beside = accounts.filter((d) => countKeys([d], a.scripts, a.history).scripts.some((k) => k.entries.both > 0)).length;
+  const said = (list: readonly Paper[]): Set<string> => some(list, 4 * SAMPLE).reduce((all, p) => namesIn(a.corpus.writers.compose(p.plan).utterances, all), new Set<string>());
+  const [here, there] = [said(set.flatMap((s) => s.letters)), said(set.flatMap((s) => s.syllables))];
+  return {
+    beside: accounts.length === 0 ? 0 : beside / accounts.length,
+    things: Math.max(0, ...countKeys(accounts, a.scripts, a.history).scripts.map((k) => k.shown)),
+    names: [...here].filter((n) => there.has(n)).length,
+  };
+}
+
 export function makeConcession(a: Assay, notebooks: readonly FieldNotebook[]): Concession {
   const { history } = a;
   // In an empty country one rides further.
@@ -159,13 +230,14 @@ export function makeConcession(a: Assay, notebooks: readonly FieldNotebook[]): C
       if (score > best.score) best = { centre, radius, set, score };
     }
   const { centre, radius, set } = best;
-  // So far only the sense of the texts was looked at. Now whether the names can really be read on the pieces.
+  // So far only the sense of the texts was looked at. Now whether the names can really be read on the pieces, and the pictures seen.
   for (const s of set) s.named &&= a.ownName(s.town) !== undefined;
+  const proof = prove(a, set);
   return {
     centre,
     radius,
     sites: set.map((s) => s.town).sort((p, q) => p - q),
-    score: weigh(set),
-    reasons: set.length === 0 ? [] : MARKS.map((m) => ({ what: m.what, mark: m.of(set), note: m.note(set) })),
+    score: weigh(set, proof),
+    reasons: set.length === 0 ? [] : MARKS.map((m) => ({ what: m.what, mark: m.of(set, proof), note: m.note(set, proof) })),
   };
 }

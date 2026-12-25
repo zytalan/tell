@@ -11,7 +11,7 @@ import type { Find, Site, Ware } from '../ruin/types.ts';
 import type { Scene } from '../speaker/types.ts';
 import { dugOf, goesOn, looksLike, sketchOf, spending } from './dig.ts';
 import { countedIn, basket, labelOf, layerAt } from './layers.ts';
-import { EARLIEST_END, EVENINGS, FREE_WORK, WEEKS } from './rules.ts';
+import { ashIn, EARLIEST_END, EVENINGS, FREE_WORK, WEEKS } from './rules.ts';
 import type { ContextState, LetterState, ReportState, State } from './state.ts';
 import type { Mound, Table } from './table.ts';
 import type { ContextView, LetterView, LayerView, MoundView, PieceView, PitView, QuestionView, ReportView, Said, SourceView, SpeakerView, TeamView, ThingView, View, WareView } from './types.ts';
@@ -100,7 +100,7 @@ export function contextView(t: Table, s: State, c: ContextState): ContextView {
     through: hole >= 1,
     dug: share,
     soil: l.soil,
-    ash: l.ash < 0.05 ? 'none' : l.ash < 0.35 ? 'a little' : 'much',
+    ash: ashIn(l.ash),
     floors: Math.round(l.floors * hole),
     ...(shows ? { shows } : {}),
     goes: pit.whole >= l.bottom - 1e-6 ? goesOn(t, c.mound, c.square, l) : [],
@@ -230,14 +230,14 @@ function speakerView(t: Table, s: State): SpeakerView {
   const signs = new Set(past.flatMap((e) => (e.asked.t === 'write' ? e.asked.signs.map((x) => x.name) : [])));
   const out: SpeakerView = {
     who: t.speaker.who,
-    here: s.gone === 0,
+    here: s.gone === undefined,
     evenings: s.evenings.map((e) => ({ when: e.evening.when, asked: e.asked, scene: sceneView(e.scene) })),
     story: past.filter((e) => e.asked.t === 'story').length,
     signs: [...signs],
   };
-  if (s.gone > 0) {
-    out.passing = sceneView(t.speaker.passing(past));
-    if (s.year > s.gone || s.season !== 'winter') out.leavings = t.speaker.leavings(past);
+  if (s.gone) {
+    out.passing = sceneView(t.speaker.passing(past, s.gone));
+    if (s.year > s.gone.year || s.season !== 'winter') out.leavings = t.speaker.leavings(past, s.gone);
   }
   return out;
 }
@@ -270,6 +270,8 @@ const teamView = (t: Table, s: State, x: State['teams'][number]): TeamView => {
   if (x.square >= 0) out.square = x.square;
   if (x.busy) [out.how, out.to] = [x.how, x.to];
   if (x.road > 0) out.road = x.road;
+  if (x.busy && x.then.length > 0) out.then = [...x.then];
+  if (!x.busy && x.left > 0) out.left = Math.round(x.left * 100) / 100;
   const pit = s.pits.find((p) => p.mound === x.mound && p.square === x.square);
   if (pit) out.depth = x.how === 'square' ? pit.whole : Math.max(pit.whole, pit.sounding);
   return out;
@@ -303,7 +305,7 @@ export function viewOf(t: Table, s: State): View {
     may: {
       finish: s.season !== 'spring' ? 'One can only end it in spring, when the letters are written.' : s.year < EARLIEST_END ? `The Institute has paid for ${EARLIEST_END} years.` : true,
       next: s.season === 'answers' || s.season === 'over' ? 'There is no other season.' : true,
-      evening: s.season !== 'winter' ? 'One visits in winter.' : s.gone > 0 ? 'There is nobody to visit.' : s.evening >= EVENINGS ? 'The winter is over.' : true,
+      evening: s.season !== 'winter' ? 'One visits in winter.' : s.gone ? 'There is nobody to visit.' : s.evening >= EVENINGS ? 'The winter is over.' : true,
       publish: s.season === 'spring' ? true : 'One publishes in spring.',
       student: s.season === 'summer' ? 'In summer the student is at the dig.' : s.season === 'answers' || s.season === 'over' ? 'The student has gone home.' : true,
     },

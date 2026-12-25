@@ -17,6 +17,11 @@ const ASKS: Record<NameTopic, readonly string[]> = {
   people: ['> What were the people called whom you knew?', '> And the others?', '> Who else was there?'],
 };
 
+/** How far a mound is, for somebody who goes there with a cart or with the bus. */
+const NEAR = ['the one one sees from here', 'the one behind the fields'];
+const HALF = ['half a day with the cart, or the bus', 'a day on foot', 'as far as the bus goes, and then a bit'];
+const FAR = ['# days on foot', 'two buses, and then one asks', '# days, if one has the shoes for it'];
+
 export function names(t: Telling, asked: Extract<Asked, { t: 'names' }>): void {
   const { x, mem } = t;
   const of = asked.of;
@@ -46,8 +51,12 @@ export function names(t: Telling, asked: Extract<Asked, { t: 'names' }>): void {
         done(`mound/${m.id}`);
         mem.sites.add(String(m.id));
         const n = mark('', m.name);
-        const far = m.km < 15 ? 'the one one sees from here' : m.km < 75 ? 'half a day with the cart, or the bus' : `${number(Math.round(m.km / 32))} days on foot`;
-        const head = x.rng.fork('head', m.id).pick(i === 0 ? [`${n}. That is ${far}.`, `${Cap(far)}, that is ${n}.`] : [`${n}.`, `Then there is ${n}, ${far}.`, `${n}, ${far}.`, `And ${n}.`]);
+        const days = number(Math.round(m.km / 32));
+        const ways = m.km < 15 ? NEAR : m.km < 75 ? HALF : FAR.map((w) => w.replace('#', days));
+        // How far it is one says once or twice in a winter, and then the listener knows it.
+        const far = x.rng.fork('far', m.id).shuffle([...ways]).find((w) => fresh(`far/${w}`));
+        if (far) done(`far/${far}`);
+        const head = x.rng.fork('head', m.id).pick(!far ? [`${n}.`, `And ${n}.`, `Then ${n}.`] : i === 0 ? [`${n}. That is ${far}.`, `${Cap(far)}, that is ${n}.`] : [`${n}, ${far}.`, `Then there is ${n}, ${far}.`, `${Cap(far)}: ${n}.`]);
         const add = (say: Say): boolean => t.put(typeof say === 'string' ? `${head} ${say}` : [`${head} ${say[0]}`, ...say.slice(1)]);
         const byName = x.rng.fork('by', m.id).chance(0.5);
         const one = (): boolean => t.choose('mound-name', MOUND_NAMES, (r) => r(x, m), add) !== undefined;
@@ -55,7 +64,7 @@ export function names(t: Telling, asked: Extract<Asked, { t: 'names' }>): void {
         if (!(byName ? one() || two() : two() || one())) t.put(head);
         const meant = own.tongues.nameStory({ t: 'settlement', id: m.id }, own.lect, own.year);
         t.behind(`${m.called}: ${typeof meant === 'string' ? meant : ''}`.trim());
-        tell(m.name, `a mound, ${far}`, m.id);
+        tell(m.name, `a mound, ${m.km < 15 ? NEAR[0]! : m.km < 75 ? HALF[0]! : `${days} days on foot`}`, m.id);
       });
       break;
     }

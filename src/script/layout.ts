@@ -15,6 +15,8 @@ export interface Placed {
   line: number;
   nth: number;
   glyph: Glyph;
+  /** What it was made with. */
+  tool: Tool;
   /** Upper left corner and height of the box of the sign. */
   x: number;
   y: number;
@@ -47,7 +49,7 @@ interface Block {
   /** From the top of what is drawn to its foot: columns are set as tight as the signs allow. */
   top: number;
   foot: number;
-  parts: { token: SignToken; nth: number; glyph: Glyph; x: number; y: number; size: number }[];
+  parts: Omit<Placed, 'line'>[];
 }
 
 /** Equal strokes in rows of at most `most`: nobody makes nine in a line, they are heaped so that the eye can count them. */
@@ -64,10 +66,12 @@ interface Manner {
   marked: boolean;
   /** Numbers are made of equal strokes, not of digits. */
   heaps: boolean;
+  /** What a sign is made with. */
+  toolOf(t: SignToken): Tool;
 }
 
 /** Signs of one line put together to blocks. */
-function blocks(line: readonly SignToken[], { draw, markOf, marked, heaps }: Manner): Block[] {
+function blocks(line: readonly SignToken[], { draw, markOf, marked, heaps, toolOf }: Manner): Block[] {
   const out: Block[] = [];
   for (let i = 0; i < line.length; ) {
     const t = line[i]!;
@@ -76,7 +80,7 @@ function blocks(line: readonly SignToken[], { draw, markOf, marked, heaps }: Man
     if (figure) while (j < line.length && line[j]!.sign === t.sign && line[j]!.reading.t === 'num' && line[j]!.word === t.word) j++;
     const b: Block = { word: t.word, width: 0, top: 1, foot: 0, parts: [] };
     const put = (nth: number, glyph: Glyph, x: number, y: number, size: number): void => {
-      b.parts.push({ token: line[nth]!, nth, glyph, x, y, size });
+      b.parts.push({ token: line[nth]!, nth, glyph, tool: toolOf(line[nth]!), x, y, size });
       const e = bounds(glyph);
       b.top = Math.min(b.top, y + e.y0 * size);
       b.foot = Math.max(b.foot, y + e.y1 * size);
@@ -97,7 +101,7 @@ function blocks(line: readonly SignToken[], { draw, markOf, marked, heaps }: Man
         for (let c = 0; c < n; c++, k++) put(i + k, glyphs[k]!, c * (wide * size + 0.09) - boxes[k]!.x0 * size, top + r * pitch - boxes[k]!.y0 * size, size);
       });
     } else {
-      const seat = marked && t.word >= 0 ? SEAT : 1;
+      const seat = marked && t.word >= 0 && t.reading.t !== 'goods' ? SEAT : 1;
       put(i, draw(t, i), 0, (1 - seat) / 2, seat);
       let above = 0;
       let below = 0;
@@ -119,34 +123,44 @@ function blocks(line: readonly SignToken[], { draw, markOf, marked, heaps }: Man
   return out;
 }
 
+/** Words, pictures and figures stand apart, also where they say the same thing one after the other. */
+function sortOf(b: Block): 'picture' | 'figure' | 'word' {
+  const { t } = b.parts[0]!.token.reading;
+  return t === 'goods' ? 'picture' : t === 'num' ? 'figure' : 'word';
+}
+
 export interface SetOptions {
   tool: Tool;
+  /** For those who can show two tools on one surface: what the pictures of wares are drawn with (see `picturesWith`). */
+  pictures?: Tool;
   scribe: Scribe;
   /** For the strokes of the hand that are never twice the same. */
   rng: Rng;
 }
 
-export function setLines(lines: readonly (readonly SignToken[])[], script: Script, scripts: Scripts, year: number, { tool, scribe, rng }: SetOptions): Setting {
+export function setLines(lines: readonly (readonly SignToken[])[], script: Script, scripts: Scripts, year: number, { tool, pictures = tool, scribe, rng }: SetOptions): Setting {
   const { dir } = inForce(script.direction, year)!;
   const upright = dir === 'ttb-rtl' || dir === 'ttb-ltr';
   const spaced = inForce(script.divider, year)!.mark === 'space';
   const markOf = (t: SignToken): 'above' | 'below' | 'after' | undefined => scripts.sign(t.sign).mark;
   const marked = lines.some((l) => l.some((t) => markOf(t) !== undefined));
+  const toolOf = (t: SignToken): Tool => (t.reading.t === 'goods' ? pictures : tool);
   const signs: Placed[] = [];
   let far = 0;
   const rows = lines.map((l, n) => {
     const back = dir === 'rtl' || (dir === 'boustrophedon' && n % 2 === 1);
     const turned = dir === 'boustrophedon' && n % 2 === 1;
     const draw = (t: SignToken, nth: number): Glyph => {
-      const g = hand(scripts.glyph(t.sign, year, tool), scribe, rng.fork(n, nth));
+      const plain = t.reading.t === 'goods' ? scripts.picture(t.sign, year, pictures) : scripts.glyph(t.sign, year, tool);
+      const g = hand(plain, scribe, rng.fork(n, nth));
       return turned ? mirrored(g) : g;
     };
-    const parts = blocks(l, { draw, markOf, marked, heaps: script.numerals.kind === 'additive' });
+    const parts = blocks(l, { draw, markOf, marked, heaps: script.numerals.kind === 'additive', toolOf });
     let at = 0;
     let across = 0;
     const placed = parts.map((b, i) => {
       const before = parts[i - 1];
-      if (before) at += before.word === b.word ? GAP : spaced ? SPACE : before.word < 0 || b.word < 0 ? GAP : WORDS;
+      if (before) at += before.word < 0 || b.word < 0 || (before.word === b.word && sortOf(before) === sortOf(b)) ? GAP : spaced ? SPACE : WORDS;
       const start = at;
       at += upright ? Math.max(0.2, b.foot - b.top) : b.width;
       across = Math.max(across, b.width);
@@ -163,7 +177,7 @@ export function setLines(lines: readonly (readonly SignToken[])[], script: Scrip
       for (const p of b.parts) {
         const x = upright ? side + (wide - b.width) / 2 + p.x : back ? far - start - p.x - p.glyph.width * p.size : start + p.x;
         const y = upright ? start - b.top + p.y : side + p.y;
-        signs.push({ token: p.token, line: n, nth: p.nth, glyph: p.glyph, x, y, size: p.size });
+        signs.push({ ...p, line: n, x, y });
       }
     }
     side += wide + (upright ? LINES * 0.8 : marked ? LINES * 1.5 : LINES);

@@ -3,11 +3,11 @@
  * that what lies above cannot lie below. He is not told the truth, and where two layers do not differ he can be wrong.
  */
 import { clamp01, uniq } from '../kernel/index.ts';
-import type { Layer, Soil } from '../ruin/types.ts';
+import type { Soil } from '../ruin/types.ts';
 import { dugOf } from './dig.ts';
 import { SAME_LAYER } from './rules.ts';
 import type { ContextState, PitState, State } from './state.ts';
-import type { Table } from './table.ts';
+import type { Phase, Table } from './table.ts';
 import type { LayerId } from './types.ts';
 
 /** Earth that one can take for another, dug by lamplight and in a hurry. */
@@ -19,7 +19,7 @@ const KINDS: readonly Soil[][] = [
 /** Fewer sherds than this say nothing. */
 const FEW = 12;
 
-export const layerAt = (t: Table, c: ContextState): Layer => t.square(c.mound, c.square).trench.layers[c.k]!;
+export const layerAt = (t: Table, c: ContextState): Phase => t.square(c.mound, c.square).trench.layers[c.k]!;
 
 /** Sherds counted so far in what was dug of a layer: the same ones, however the digging was cut up into weeks. */
 export function countedIn(t: Table, s: State, c: ContextState): { ware: number; count: number }[] {
@@ -86,52 +86,138 @@ function alike(a: Look, b: Look): { mark: number; why: string[] } {
   return { mark, why };
 }
 
-/** After a week: every layer met in this square gets its place among those of the mound. */
-export function linkUp(t: Table, s: State, pit: PitState, touched: readonly number[]): void {
-  const order = s.order[pit.mound]!;
+/** How a layer of this square looks beside one of another, or undefined where one sees that they are two. */
+function beside(t: Table, s: State, c: ContextState, o: ContextState, looks: (c: ContextState) => Look): { mark: number; why: string[] } | undefined {
+  const [a, b] = [layerAt(t, c), layerAt(t, o)];
+  // Where two open squares share a wall, both layers stand in it.
+  if (touching(t, c, o) && openTo(s, c) > a.top + 1e-6 && openTo(s, o) > b.top + 1e-6) {
+    const common = a.strata.filter((x) => b.strata.includes(x)).length;
+    return common === 0 ? undefined : { mark: 1 + common / Math.max(a.strata.length, b.strata.length), why: [`it runs through the wall into square ${o.square}`] };
+  }
+  if (a.soil === 'topsoil' && b.soil === 'topsoil') return { mark: 1, why: ['the grass is one from end to end'] };
+  if (a.soil === 'virgin soil' && b.soil === 'virgin soil') return { mark: 1, why: ['under it nobody has lived'] };
+  return alike(looks(c), looks(o));
+}
+
+const openTo = (s: State, c: ContextState): number => s.pits.find((p) => p.mound === c.mound && p.square === c.square)!.whole;
+
+function touching(t: Table, a: ContextState, b: ContextState): boolean {
+  const { w } = t.mound(a.mound).at.plan;
+  return Math.abs((a.square % w) - (b.square % w)) + Math.abs(Math.floor(a.square / w) - Math.floor(b.square / w)) === 1;
+}
+
+/** What it costs to pass over a layer of the mound that is missing here: whoever goes down expects the next one. */
+const MISSING = 0.01;
+
+/**
+ * After a week: every layer met in this square gets its place among those of the mound. The whole wall is looked at together,
+ * since what lies above cannot lie below: of all ways to lay this square beside the mound the one in which most is alike.
+ * Says which layers have turned out to be one: a new square may show that what bore two names runs through.
+ */
+export function linkUp(t: Table, s: State, pit: PitState, touched: readonly number[]): [gone: LayerId, is: LayerId][] {
   const mine = [...pit.contexts].sort((a, b) => s.contexts[a]!.k - s.contexts[b]!.k);
-  for (const id of mine) {
-    if (!touched.includes(id)) continue;
-    const c = s.contexts[id]!;
-    if (c.by === 'player') continue;
-    // Above and below it in this very square: what is linked there bounds what it can be.
-    const at = mine.indexOf(id);
-    const over = mine.slice(0, at).map((x) => order.indexOf(s.contexts[x]!.layer)).filter((x) => x >= 0);
-    const lo = Math.max(-1, ...over);
-    const mineAlone = c.layer >= 0 && !s.contexts.some((x) => x.id !== id && x.layer === c.layer);
-    const look = lookAt(t, s, c);
-    const list: { layer: LayerId; mark: number; why: string[] }[] = [];
-    for (let i = lo + 1; i < order.length; i++) {
-      const layer = order[i]!;
-      const others = s.contexts.filter((x) => x.layer === layer && x.id !== id && x.square !== c.square);
-      if (others.length === 0) continue;
-      // Against the best of its squares: one good likeness says more than the average of a mound.
-      let best = { mark: -1, why: [] as string[] };
-      for (const o of others) {
-        const x = alike(look, lookAt(t, s, o));
+  const [first, last] = [mine.findIndex((id) => touched.includes(id)), mine.findLastIndex((id) => touched.includes(id))];
+  if (first < 0) return [];
+  const known = new Map<number, Look>();
+  const looks = (c: ContextState): Look => known.get(c.id) ?? known.set(c.id, lookAt(t, s, c)).get(c.id)!;
+  const order = s.order[pit.mound]!;
+  const place = (id: number): number => order.indexOf(s.contexts[id]!.layer);
+  const free = (id: number): boolean => touched.includes(id) && s.contexts[id]!.by !== 'player';
+  const mineNow = mine.slice(first, last + 1);
+  const lo = Math.max(-1, ...mine.slice(0, first).map(place));
+  const hi = Math.min(order.length, ...mine.slice(last + 1).map(place).filter((x) => x >= 0));
+  const there = order.slice(lo + 1, hi);
+  const others = new Map(there.map((layer) => [layer, [] as ContextState[]]));
+  for (const c of s.contexts) if (c.square !== pit.square && c.mound === pit.mound) others.get(c.layer)?.push(c);
+
+  // Against the best of its squares: one good likeness says more than the average of a mound. But one wall in which it is seen
+  // that they are two says more than any likeness.
+  const marks = mineNow.map((id) =>
+    there.map((layer): { mark: number; why: string[] } => {
+      const c = s.contexts[id]!;
+      if (!free(id)) return { mark: layer === c.layer ? 100 : -Infinity, why: [] };
+      let best: { mark: number; why: string[] } = { mark: -Infinity, why: [] };
+      for (const o of others.get(layer)!) {
+        const x = beside(t, s, c, o, looks);
+        if (!x) return { mark: -Infinity, why: [] };
         if (x.mark > best.mark) best = x;
       }
-      // Whoever goes on downwards expects the next one, and wonders at every one that is missing.
-      list.push({ layer, mark: best.mark - 0.012 * (i - lo - 1), why: best.why });
-    }
-    list.sort((a, b) => b.mark - a.mark || order.indexOf(a.layer) - order.indexOf(b.layer));
-    const [first, second] = list;
-    const old = c.layer;
-    if (first && first.mark >= SAME_LAYER) {
-      c.layer = first.layer;
-      c.why = first.why;
-      c.sure = clamp01(0.35 + (first.mark - SAME_LAYER) + 1.5 * (first.mark - (second?.mark ?? SAME_LAYER)));
-      if (second) c.other = second.layer;
-      else delete c.other;
-    } else {
-      if (!mineAlone) c.layer = newLayer(s, pit.mound, lo + 1);
-      c.why = first ? [`nothing on this mound is like it; nearest is ${labelOf(s, first.layer)}: ${first.why.join(', ')}`] : ['the first time it is seen'];
-      c.sure = first ? clamp01(0.3 + 2 * (SAME_LAYER - first.mark)) : 0.9;
-      if (first) c.other = first.layer;
-      else delete c.other;
-    }
-    if (old !== c.layer) sweep(s, pit.mound);
+      return best;
+    }),
+  );
+  const [n, m] = [mineNow.length, there.length];
+  const total = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m; j >= 0; j--)
+      total[i]![j] = Math.max(total[i + 1]![j]!, j < m ? total[i]![j + 1]! - MISSING : -Infinity, j < m ? marks[i]![j]!.mark - SAME_LAYER + total[i + 1]![j + 1]! : -Infinity);
+  const is: (LayerId | undefined)[] = [];
+  for (let i = 0, j = 0; i < n; ) {
+    const now = total[i]![j]!;
+    if (j < m && now === marks[i]![j]!.mark - SAME_LAYER + total[i + 1]![j + 1]!) {
+      is[i++] = there[j++];
+    } else if (now === total[i + 1]![j]!) is[i++] = undefined;
+    else j++;
   }
+
+  let at = lo;
+  mineNow.forEach((id, i) => {
+    const c = s.contexts[id]!;
+    if (free(id)) {
+      const mark = (layer: LayerId): number => marks[i]![there.indexOf(layer)]!.mark;
+      const layer = is[i];
+      // The next best, which is what the player may think it is.
+      const best = there.filter((x) => x !== layer && mark(x) > 0).sort((a, b) => mark(b) - mark(a) || there.indexOf(a) - there.indexOf(b))[0];
+      if (layer !== undefined) {
+        c.layer = layer;
+        c.why = marks[i]![there.indexOf(layer)]!.why;
+        c.sure = clamp01(0.35 + (mark(layer) - SAME_LAYER) + 1.5 * (mark(layer) - (best === undefined ? SAME_LAYER : mark(best))));
+      } else {
+        const alone = c.layer >= 0 && !s.contexts.some((x) => x.id !== id && x.layer === c.layer);
+        if (!alone || order.indexOf(c.layer) <= at) c.layer = newLayer(s, pit.mound, at + 1);
+        c.why = best === undefined ? ['the first time it is seen'] : [`nothing on this mound is like it; nearest is ${labelOf(s, best)}: ${marks[i]![there.indexOf(best)]!.why.join(', ')}`];
+        c.sure = best === undefined ? 0.9 : clamp01(0.3 + 2 * (SAME_LAYER - mark(best)));
+      }
+      if (best !== undefined) c.other = best;
+      else delete c.other;
+    }
+    at = order.indexOf(c.layer);
+  });
+  sweep(s, pit.mound);
+  return mineNow.flatMap((id) => runsThrough(t, s, s.contexts[id]!));
+}
+
+/** What stands in the wall on both sides of a layer and still has another name takes the older of the two. */
+function runsThrough(t: Table, s: State, c: ContextState): [gone: LayerId, is: LayerId][] {
+  const out: [LayerId, LayerId][] = [];
+  const a = layerAt(t, c);
+  for (const o of s.contexts) {
+    if (o.mound !== c.mound || o.layer === c.layer || o.layer < 0 || !touching(t, c, o)) continue;
+    const b = layerAt(t, o);
+    if (openTo(s, c) <= a.top + 1e-6 || openTo(s, o) <= b.top + 1e-6 || b.stratum !== a.stratum) continue;
+    const [is, gone] = c.layer < o.layer ? [c.layer, o.layer] : [o.layer, c.layer];
+    if (makeOne(s, c.mound, is, gone)) out.push([gone, is]);
+  }
+  return out;
+}
+
+/** Two layers under one name, where in no square anything lies between them the wrong way round. */
+function makeOne(s: State, mound: number, is: LayerId, gone: LayerId): boolean {
+  if (s.contexts.some((c) => (c.layer === gone || c.layer === is) && c.by === 'player')) return false;
+  const old = s.order[mound]!;
+  const without = old.filter((x) => x !== gone && x !== is);
+  const pits = s.pits.filter((p) => p.mound === mound).map((p) => p.contexts.map((id) => s.contexts[id]!).sort((a, b) => a.k - b.k).map((c) => (c.layer === gone ? is : c.layer)));
+  for (const where of [old.indexOf(is), old.indexOf(gone)]) {
+    const before = old.slice(0, where).filter((x) => x !== gone && x !== is).length;
+    const order = [...without.slice(0, before), is, ...without.slice(before)];
+    const at = new Map(order.map((x, i) => [x, i]));
+    if (!pits.every((list) => list.every((x, i) => i === 0 || at.get(list[i - 1]!)! < at.get(x)!))) continue;
+    for (const c of s.contexts) if (c.layer === gone) c.layer = is;
+    for (const c of s.contexts) if (c.other === is && c.layer === is) delete c.other;
+    for (const x of s.teams) if (x.to.t === 'layer' && x.to.layer === gone) x.to = { t: 'layer', layer: is };
+    s.order[mound] = order;
+    return true;
+  }
+  return false;
 }
 
 function newLayer(s: State, mound: number, at: number): LayerId {

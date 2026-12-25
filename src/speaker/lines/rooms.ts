@@ -5,7 +5,7 @@ const old = (x: X): string => (x.f ? 'the old woman' : 'the old man');
 
 /** The first evening there is. */
 export const FIRST: Shelf = [
-  dry((x) => [`~ ${x.young.called} opens the door and says that somebody is here about the words.`, 'Then he will want to sit down. That chair, not that one.']),
+  dry((x) => [`~ ${x.young.called} opens the door and says that somebody is here about the words.`, 'Then somebody will want to sit down. That chair, not that one.']),
   gentle((x) => [`~ ${x.young.called} opens the door. There is soup on the stove and a third plate on the table.`, 'You have come a long way for this. Take your shoes off, they can stand by the stove.']),
   sly((x) => [`~ ${x.young.called} opens the door. In the kitchen ${old(x)} is looking at the bag, not at you.`, 'What is in it?', '> Paper.', 'All of it?']),
   brusque((x) => [`~ ${x.young.called} opens the door. ${Cap(old(x))} does not get up.`, 'Shut it. The heat costs money. So. Ask.']),

@@ -69,6 +69,8 @@ export class Draft {
   /** The end: whatever is still open is closed, and readings that never were are dropped. */
   close(year: number): Script {
     this.script.died = year;
+    // What was thought better of in the same year was never written.
+    for (const s of this.script.signs) s.readings = s.readings.filter((r) => r.to > r.from);
     return this.script;
   }
 

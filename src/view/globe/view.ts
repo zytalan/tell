@@ -65,6 +65,8 @@ export class GlobeView {
   onshown: (() => void) | undefined;
   /** The globe has grown past its frame, so that the map lies under whatever stands at the corners; or no longer does. */
   onclose: ((close: boolean) => void) | undefined;
+  /** After every picture: for whoever lays marks of their own over the globe. */
+  onview: (() => void) | undefined;
   /** Asked which patches of the page are covered, once the map runs under them. */
   covers: (() => readonly DOMRect[]) | undefined;
 
@@ -325,13 +327,20 @@ export class GlobeView {
     return this.tints;
   }
 
-  /** Whether a place is on the visible side and not under the sheet. */
-  sees(p: readonly [number, number, number], margin = 30): boolean {
+  /** Where a point of the globe lies on the page, in pixels; `z` is above zero on the side that is seen. */
+  project(p: readonly [number, number, number]): { x: number; y: number; z: number } {
     const eye = this.eye(performance.now(), 1);
     const m = eye.turn;
-    const x = eye.x + (m[0]! * p[0] + m[1]! * p[1] + m[2]! * p[2]) * eye.scale;
-    const y = eye.y - (m[3]! * p[0] + m[4]! * p[1] + m[5]! * p[2]) * eye.scale;
-    const z = m[6]! * p[0] + m[7]! * p[1] + m[8]! * p[2];
+    return {
+      x: eye.x + (m[0]! * p[0] + m[1]! * p[1] + m[2]! * p[2]) * eye.scale,
+      y: eye.y - (m[3]! * p[0] + m[4]! * p[1] + m[5]! * p[2]) * eye.scale,
+      z: m[6]! * p[0] + m[7]! * p[1] + m[8]! * p[2],
+    };
+  }
+
+  /** Whether a place is on the visible side and not under the sheet. */
+  sees(p: readonly [number, number, number], margin = 30): boolean {
+    const { x, y, z } = this.project(p);
     return z > (margin < 30 ? 0.12 : 0.35) && x > this.inset.left + margin && x < this.w - this.inset.right - margin && y > this.inset.top + margin && y < this.h - this.inset.bottom - margin;
   }
 
@@ -663,6 +672,7 @@ export class GlobeView {
       this.shown = true;
       this.onshown?.();
     }
+    this.onview?.();
     if (more || this.flight || this.shift) this.touch();
     else if (moving && this.haste < 1) this.touch();
   }

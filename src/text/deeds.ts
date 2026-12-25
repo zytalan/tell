@@ -30,7 +30,7 @@ function sealed(p: Page, s: Scene, parties: NP, ws: readonly Small[], x: { fine?
   if (x.fine) s.f.breach(p, s.eco.pay(x.fine, s.year), s.gods);
   if (x.oath ?? s.rng.fork('oath').chance(0.5)) s.f.oath(p, parties, s.gods, s.rng.fork('king').chance(0.6) ? s.king : undefined);
   s.f.witnesses(p, ws);
-  s.f.dated(p, s.year, s.day);
+  s.f.dated(p, s.year, s.day, s.town, true);
 }
 
 export function sale(p: Page, s: Scene, seller: Small, buyer: Small, w: Ware, ws: readonly Small[]): void {
@@ -109,7 +109,7 @@ export function partPaid(p: Page, s: Scene, l: Loan, paid: number): void {
   p.line(owed(s, l, paid), from(called(l.debtor)));
   p.line(c('remainder', { appos: [owed(s, l, l.sum + l.interest - paid)] }));
   p.say(did('receive', named(l.lender), it));
-  s.f.dated(p, s.year, s.day);
+  s.f.dated(p, s.year, s.day, s.town, true);
 }
 
 export interface Match {
@@ -208,7 +208,7 @@ export function judgement(p: Page, s: Scene, q: Quarrel, judges: readonly Small[
   p.say(will('pay', named(loser), s.eco.pay(q.fine, s.year), r(named(winner))));
   p.line(pl('judge'));
   judges.forEach((w) => p.line(called(w, 'trade')));
-  s.f.dated(p, s.year, s.day);
+  s.f.dated(p, s.year, s.day, s.town, true);
 }
 
 /** A slave goes free, on conditions. */

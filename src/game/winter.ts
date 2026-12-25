@@ -40,6 +40,8 @@ export function askFor(t: Table, s: State, desk: () => Desk, a: AskedFor): Asked
       const signs = lesson(s, desk(), a.script);
       return signs.length < 5 ? 'There are not enough signs with a sound yet to teach anybody.' : { t: 'write', signs };
     }
+    case 'book':
+      return s.evenings.some((e) => e.asked.t === 'book') ? 'The notebook is there already.' : { t: 'book' };
     case 'sit':
       return { t: 'sit' };
   }
@@ -59,16 +61,23 @@ function lesson(s: State, d: Desk, script: number): TaughtSign[] {
 }
 
 /** What was said goes onto cards, each word once: the first time they said it. */
-export function writeDown(t: Table, s: State, scene: Scene, topic?: string): void {
+export function writeDown(t: Table, s: State, words: Scene['told']['words'], topic?: string): void {
   let source = s.sources.findIndex((x) => x.kind === 'speaker');
   if (source < 0) {
     source = s.sources.length;
     s.sources.push({ kind: 'speaker', title: 'The speaker', about: t.speaker.who.about, notebook: -1 });
   }
   const have = new Set(s.words.filter((w) => w.source === source).map((w) => `${w.means}/${w.form}`));
-  for (const { concept, form, note } of scene.told.words) {
+  for (const { concept, form, note } of words) {
     if (form === '' || have.has(`${concept}/${form}`)) continue;
     have.add(`${concept}/${form}`);
     s.words.push({ source, form, means: concept, ...(topic ? { topic } : {}), ...(note ? { note } : {}) });
   }
+}
+
+/** The box is opened when the winter is over. What stands on the last pages goes onto cards as well. */
+export function unpack(t: Table, s: State): void {
+  if (!s.gone) return;
+  const { words } = t.speaker.leavings(s.evenings.map((e) => e.evening), s.gone);
+  writeDown(t, s, words.map(({ concept, form, written }) => ({ concept, form, note: written ? `in their own hand, from the box: ${written}` : 'in their own hand, from the box' })));
 }

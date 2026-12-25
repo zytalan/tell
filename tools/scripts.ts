@@ -15,7 +15,7 @@ export function loadScripts(seed: string): { planet: Planet; history: History; t
 
 const RAISED: Record<string, string> = Object.fromEntries([...'abcdefghijklmnoprstuvwxyz'].map((c, i) => [c, [...'ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ'][i]!]));
 
-/** A reading as in a handbook: word signs in capitals by their meaning, class signs raised, a mute sign as a dash. */
+/** A reading as in a handbook: word signs in capitals by their meaning, pictures of wares in braces, class signs raised, a mute sign as a dash. */
 export function letters(r: Reading): string {
   switch (r.t) {
     case 'word':
@@ -24,10 +24,12 @@ export function letters(r: Reading): string {
       return r.form === '' ? '-' : scholar(r.form);
     case 'class':
       return [...r.field].map((c) => RAISED[c] ?? c).join('');
+    case 'goods':
+      return `{${r.concept.toUpperCase().replace(/[ -]/g, '.')}}`;
     case 'num':
       return String(r.n);
     case 'mark':
-      return '|';
+      return r.what === 'total' ? '{TOTAL}' : '|';
   }
 }
 
@@ -47,8 +49,9 @@ export function transliterate(tokens: readonly SignToken[], s: Cadmus): string {
     }
     if (t.reading.t === 'num') {
       n++;
-      out += last === 'num' ? '+' : '';
-    } else if (out !== '' && t.reading.t !== 'class' && last !== 'class' && t.reading.t !== 'mark') out += '-';
+      out += last === 'num' ? '+' : out === '' ? '' : ' ';
+    } else if (out !== '' && (t.reading.t === 'goods' || last === 'goods' || (last === 'mark' && t.reading.t !== 'mark'))) out += ' ';
+    else if (out !== '' && t.reading.t !== 'class' && last !== 'class' && t.reading.t !== 'mark') out += '-';
     out += letters(t.reading) + (t.slip ? SLIP[t.slip] : '');
     last = t.reading.t;
   }

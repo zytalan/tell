@@ -3,6 +3,7 @@
  * where the ink lies and from how signs repeat.
  */
 import { quantile } from '../kernel/index.ts';
+import { setApart, sightOf, type PictureSign } from './pictures.ts';
 import type { Block, Direction, Evidence, SignList, Specimen, SpecimenId, Text, TextWord, TypeId } from './types.ts';
 
 /** Along the line, from the start of a specimen to its end. */
@@ -64,18 +65,20 @@ function gap(a: Specimen, b: Specimen, upright: boolean): number {
   return Math.max(b0 - a1, a0 - b1);
 }
 
-/** Two kinds of gaps: the best place to part them, and how clearly they are parted (0..1). */
+/**
+ * Two kinds of gaps: the best place to part them, and how clearly they are parted (0..1). Judged by how far gaps stray from
+ * the middle one of their kind, not by the squares of that: a few wide holes must not be taken for the space between words.
+ */
 export function parting(gaps: readonly number[]): { at: number; clear: number } {
-  const g = gaps.map((x) => Math.min(1.2, Math.max(-0.1, x))).sort((a, b) => a - b);
+  const g = gaps.filter((x) => x > -0.12 && x < 1.1).sort((a, b) => a - b);
   if (g.length < 20) return { at: 0.24, clear: 0 };
   const sum = [0];
-  const square = [0];
-  for (const x of g) {
-    sum.push(sum[sum.length - 1]! + x);
-    square.push(square[square.length - 1]! + x * x);
-  }
+  for (const x of g) sum.push(sum[sum.length - 1]! + x);
   const n = g.length;
-  const within = (a: number, b: number): number => (b > a ? square[b]! - square[a]! - (sum[b]! - sum[a]!) * (sum[b]! - sum[a]!) / (b - a) : 0);
+  const within = (a: number, b: number): number => {
+    const m = (a + b) >> 1;
+    return b > a ? sum[b]! - sum[b - (m - a)]! - (sum[m]! - sum[a]!) : 0;
+  };
   const all = within(0, n);
   let best = 0;
   let least = Infinity;
@@ -83,8 +86,16 @@ export function parting(gaps: readonly number[]): { at: number; clear: number } 
     const w = within(0, i) + within(i, n);
     if (w < least) [best, least] = [i, w];
   }
-  return { at: (g[best - 1]! + g[best]!) / 2, clear: all > 0 ? 1 - least / all : 0 };
+  // Between the two middles the emptiest place parts them best.
+  const low = g[best >> 1]!, high = g[(best + n) >> 1]!;
+  let at = (g[Math.max(0, best - 1)]! + g[best]!) / 2;
+  let wide = 0;
+  for (let i = 1; i < n; i++) if (g[i - 1]! >= low && g[i]! <= high && g[i]! - g[i - 1]! > wide) [wide, at] = [g[i]! - g[i - 1]!, (g[i]! + g[i - 1]!) / 2];
+  return { at, clear: all > 0 ? 1 - least / all : 0 };
 }
+
+/** So far apart the parts of one figure may stand. */
+const LOOSE = 1;
 
 export interface Layout {
   dir: Direction;
@@ -95,12 +106,14 @@ export interface Layout {
   /** Types that part words, and types that are figures. */
   dividers: Set<TypeId>;
   figures: Set<TypeId>;
+  /** Signs that stand beside figures and show what is counted, as far as they have been found out (`textsOf`). */
+  pictures?: Map<TypeId, PictureSign>;
 }
 
 export function layoutOf(e: Evidence, list: SignList, script: number): Layout {
   const { blocks } = list.scripts[script]!;
   const { dir } = direction(e, blocks);
-  const gaps: number[] = [];
+  const gaps: { size: number; a: TypeId; b: TypeId }[] = [];
   const count = new Map<TypeId, number>();
   /** In rows of three or more alike, standing close together. */
   const heaped = new Map<TypeId, number>();
@@ -117,7 +130,7 @@ export function layoutOf(e: Evidence, list: SignList, script: number): Layout {
         const t = list.typeOf[line[i]!]!;
         if (i > 0) {
           const before = e.specimens[line[i - 1]!]!;
-          if (list.typeOf[line[i - 1]!] !== t || t < 0) gaps.push(gap(before, s, b.upright));
+          if (list.typeOf[line[i - 1]!] !== t) gaps.push({ size: gap(before, s, b.upright), a: list.typeOf[line[i - 1]!]!, b: t });
         }
         if (t < 0) continue;
         all++;
@@ -142,12 +155,13 @@ export function layoutOf(e: Evidence, list: SignList, script: number): Layout {
     const small = (size.get(t) ?? 0) / n < 0.5;
     if (small && n >= 0.06 * all && (edge.get(t) ?? 0) < 0.08 * n && (doubled.get(t) ?? 0) < 0.03 * n) dividers.add(t);
   }
-  const { at, clear } = parting(gaps);
+  // The strokes of a figure keep their own distance.
+  const { at, clear } = parting(gaps.filter((g) => g.a >= 0 && g.b >= 0 && !figures.has(g.a) && !figures.has(g.b)).map((g) => g.size));
   return { dir, space: at, clear, dividers, figures };
 }
 
 /** Texts of a script as words. Figures become words of their own, dividers fall away. */
-export function textsOf(e: Evidence, list: SignList, script: number, layout: Layout = layoutOf(e, list, script)): Text[] {
+export function cutTexts(e: Evidence, list: SignList, script: number, layout: Layout): Text[] {
   const { dir, space, dividers, figures } = layout;
   const cut = (): Text[] =>
     list.scripts[script]!.blocks.map(({ piece, block }) => {
@@ -167,7 +181,8 @@ export function textsOf(e: Evidence, list: SignList, script: number, layout: Lay
             continue;
           }
           const figure = figures.has(t);
-          if (i > 0 && word && (word.figure !== figure || gap(e.specimens[line[i - 1]!]!, e.specimens[line[i]!]!, b.upright) > space)) close();
+          // Strokes that follow each other make one figure, however loosely they are heaped.
+          if (i > 0 && word && (word.figure !== figure || gap(e.specimens[line[i - 1]!]!, e.specimens[line[i]!]!, b.upright) > (figure ? LOOSE : space))) close();
           word ??= { signs: [], types: [], line: n, figure };
           word.signs.push(line[i]!);
           word.types.push(t);
@@ -176,28 +191,42 @@ export function textsOf(e: Evidence, list: SignList, script: number, layout: Lay
       });
       return { piece, block, mound: p.mound, words };
     });
-  // Signs for ten or a hundred stand in no heap of their own, but among figures: they are found in a second look.
-  const texts = cut();
-  const alone = new Map<TypeId, [number, number]>();
-  for (const { words } of texts)
-    words.forEach((w, i) => {
-      if (w.figure || w.types.length > 3) return;
-      const beside = words[i + 1];
-      const before = words[i - 1];
-      const near = (beside?.figure && beside.line === w.line) || (before?.figure && before.line === w.line);
-      for (const t of w.types) {
-        const x = alone.get(t) ?? [0, 0];
-        if (near && w.types.every((u) => u === t)) x[0]++;
-        alone.set(t, x);
-      }
-    });
-  for (const { words } of texts) for (const w of words) for (const t of w.types) if (alone.has(t)) alone.get(t)![1]++;
-  let more = false;
-  for (const [t, [near, all]] of alone) if (t >= 0 && near >= 4 && near > 0.75 * all) {
-    figures.add(t);
-    more = true;
+  // Signs for ten or a hundred stand in no heap of their own, but among figures: they are found in further looks. What
+  // tells them from the picture of a sheep, which stands there too, is that tens are written two and three times over.
+  let whole = cut();
+  for (let look = 0; look < 3; look++) {
+    const uses = new Map<TypeId, { near: number; pure: number; twice: number; all: number }>();
+    for (const { words } of whole)
+      words.forEach((w, i) => {
+        if (w.figure) return;
+        const beside = words[i + 1], before = words[i - 1];
+        const near = (beside?.figure && beside.line === w.line) || (before?.figure && before.line === w.line);
+        const pure = w.types.every((t) => t === w.types[0]);
+        w.types.forEach((t, k) => {
+          const x = uses.get(t) ?? uses.set(t, { near: 0, pure: 0, twice: 0, all: 0 }).get(t)!;
+          x.all++;
+          if (pure) x.pure++;
+          if (pure && near) x.near++;
+          if (w.types[k - 1] === t || w.types[k + 1] === t) x.twice++;
+        });
+      });
+    const more = [...uses].filter(([t, x]) => t >= 0 && x.near >= 4 && x.pure > 0.8 * x.all && x.near > 0.4 * x.all && (x.twice > 0.2 * x.all || (x.near > 0.75 * x.all && sightOf(e, list, t, 1, true).nothing > 0.7)));
+    if (more.length === 0) break;
+    for (const [t] of more) figures.add(t);
+    whole = cut();
   }
-  return more ? cut() : texts;
+  return whole;
+}
+
+/**
+ * Texts of a script as words. So that a word is a word, the picture of what is counted stands beside it for itself
+ * (`TextWord.picture`).
+ */
+export function textsOf(e: Evidence, list: SignList, script: number, layout: Layout = layoutOf(e, list, script)): Text[] {
+  const texts = cutTexts(e, list, script, layout);
+  const { signs, apart } = setApart(e, list, texts);
+  layout.pictures = signs;
+  return apart;
 }
 
 /** Types of a word joined to a key, for tables. */
