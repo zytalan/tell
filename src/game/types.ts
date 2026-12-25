@@ -11,7 +11,7 @@ import type { PictureSign } from '../desk/pictures.ts';
 import type { ConceptId } from '../history/types.ts';
 import type { Soil } from '../ruin/types.ts';
 import type { Support } from '../text/types.ts';
-import type { NameTopic, Portrait, Scene, SentenceChange, When, Leavings } from '../speaker/types.ts';
+import type { NameTopic, Portrait, Relic, Rhyme, Scene, SentenceChange, When, Leavings } from '../speaker/types.ts';
 import type { Form } from '../tongue/types.ts';
 
 /** Grows when old saves would no longer play. */
@@ -54,6 +54,9 @@ export type Action =
   | { t: 'equate'; word: string; known?: KnownId; mound?: MoundId; hand?: Hand }
   | { t: 'unequate'; word: string }
   | { t: 'laws'; from: number; to: number; rules: string[] }
+  /** Signs of two scripts that are the same: rows laid beside each other. Values, now and later, hold for both. */
+  | { t: 'pair'; pairs: [TypeId, TypeId][] }
+  | { t: 'unpair'; type: TypeId }
   | { t: 'join'; a: PieceId; b: PieceId }
   | { t: 'part'; a: PieceId }
   | { t: 'merge'; into: TypeId; type: TypeId }
@@ -90,6 +93,8 @@ export type AskedFor =
   | { t: 'book' }
   /** Drawings are laid on the table, at most `MOST_SHOWN` (src/speaker/types.ts): of every sign the clearest there is. */
   | { t: 'show'; types: TypeId[] }
+  /** Once a rhyme has come up (`SpeakerView.rhymes`) one can ask to hear it again, slowly. */
+  | { t: 'again'; which: Relic }
   | { t: 'sit' };
 
 export type Publication =
@@ -355,6 +360,8 @@ export interface SpeakerView {
   story: number;
   /** Signs they have learnt, by the player's names. */
   signs: string[];
+  /** Rhymes that have come up so far, as fully as they were heard. */
+  rhymes?: Rhyme[];
   /** How it was learnt, and the box, once it is so. */
   passing?: Scene;
   leavings?: Leavings;
@@ -404,6 +411,7 @@ export interface DeskView {
   endings: { ending: string; does: string }[];
   equations: { word: string; known?: KnownId; mound?: MoundId; hand: 'pencil' | 'ink' }[];
   laws: { from: number; to: number; rule: string }[];
+  pairs?: [TypeId, TypeId][];
   joins: [PieceId, PieceId][];
   facts: Fact[];
 }

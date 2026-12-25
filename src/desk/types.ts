@@ -11,6 +11,7 @@
  * All numbers that name things (pieces, specimens, mounds, words) count in the order in which they came to the desk.
  */
 import type { Glyph } from '../script/types.ts';
+import type { Rhyme } from '../speaker/types.ts';
 import type { Support } from '../text/types.ts';
 import type { Form } from '../tongue/types.ts';
 
@@ -99,6 +100,8 @@ export interface Evidence {
   readonly words: readonly KnownWord[];
   /** Names the speaker told, if they were asked for. */
   readonly names?: readonly KnownName[];
+  /** What the speaker says by heart and does not understand, as fully as it was heard. */
+  readonly rhymes?: readonly Rhyme[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -127,6 +130,17 @@ export interface SignList {
 }
 
 export type Direction = 'ltr' | 'rtl' | 'columns-rtl' | 'columns-ltr';
+
+/** Signs in an order on which several texts agree, each once: what pupils had to know by heart. Made by `rowsOf` in `rows.ts`. */
+export interface Row {
+  script: number;
+  /** -1 where the order shows that something is missing. */
+  signs: TypeId[];
+  /** Places in `signs` where a line begins, as far as the texts agree on it. */
+  breaks: number[];
+  /** The texts it was put together from, with the place in the row where each begins. */
+  from: { piece: PieceId; block: number; at: number }[];
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Texts as sequences of sign types
@@ -178,6 +192,8 @@ export interface Notebook {
   equations: { word: string; known?: KnownId; mound?: MoundId; hand: Hand }[];
   /** From a language to another, in the notation of `phon/sca.ts`. */
   laws: { from: number; to: number; rule: string }[];
+  /** This sign of one script is that sign of another (clay and ink, mother and daughter): what is known of one holds for both. */
+  pairs?: [TypeId, TypeId][];
   /** Pieces that belong together. */
   joins: [PieceId, PieceId][];
   /** For the chronicle. */

@@ -51,6 +51,8 @@ export function askFor(t: Table, s: State, desk: () => Desk, a: AskedFor): Asked
       if (types.some((id) => !d.signs.types[id]?.members.length)) return 'There is no such sign.';
       return { t: 'show', signs: types.map((id) => ({ name: d.signs.types[id]!.name, glyph: clearest(d, id) })) };
     }
+    case 'again':
+      return s.evenings.some((e) => e.scene.told.rhymes?.some((r) => r.which === a.which)) ? { t: 'again', which: a.which } : 'One cannot ask for what one has never heard.';
     case 'sit':
       return { t: 'sit' };
   }

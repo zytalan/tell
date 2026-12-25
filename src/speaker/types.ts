@@ -42,6 +42,18 @@ export interface ShownSign {
 /** Drawings that somebody of eighty looks at on one evening. */
 export const MOST_SHOWN = 12;
 
+/** What goes on being said by people who no longer know what it is: the row of signs as children learnt it, the numbers of a lost language, the words at the door. */
+export type Relic = 'row' | 'count' | 'door';
+
+/** Something they know by heart and do not understand. */
+export interface Rhyme {
+  which: Relic;
+  /** Line by line, one form for each beat: a sign of the row, a number, a word of the phrase. */
+  lines: Form[][];
+  /** What they take it for, in plain English: "what one says while washing one's hands". */
+  says: string;
+}
+
 /** What the player asks for. */
 export type Asked =
   | { t: 'words'; topic: string }
@@ -54,6 +66,8 @@ export type Asked =
   | { t: 'book' }
   /** Drawings of picture signs, at most `MOST_SHOWN`. They say what they see, and are sure of it. */
   | { t: 'show'; signs: ShownSign[] }
+  /** A rhyme that has come up once, said slowly and line by line. */
+  | { t: 'again'; which: Relic }
   | { t: 'sit' };
 
 export interface Evening {
@@ -99,6 +113,8 @@ export interface Told {
    * Without a concept they could make nothing of it. It is what they saw, not what it is.
    */
   saw?: { sign: string; concept?: ConceptId; form?: Form }[];
+  /** Rhymes that came up, as far as they were said. */
+  rhymes?: Rhyme[];
   /** The notebook, handed back. Its words are among `words` as well, with a note of how they are written there. */
   book?: Jotting[];
   /** What they wrote themselves, line by line, in their own hand: their name first. A sign without a name is one of their own. */

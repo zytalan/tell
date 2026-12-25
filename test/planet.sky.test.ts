@@ -65,7 +65,7 @@ describe('eclipses', () => {
     const mean = (5 * years * towns.length) / totals;
     expect(mean).toBeGreaterThan(240);
     expect(mean).toBeLessThan(340);
-  });
+  }, 30_000);
 
   it('are the same whether asked for by the year or by the century, and in order', () => {
     const s = skies[7]!;

@@ -1,6 +1,6 @@
 /** What one can ask for on an evening, as sentences that are finished, and what was asked before. Pure. */
 import type { AskedFor, DeskView, SpeakerView, View } from '../../../game/types.ts';
-import type { NameTopic, Portrait, SentenceChange } from '../../../speaker/types.ts';
+import type { NameTopic, Portrait, Relic, SentenceChange } from '../../../speaker/types.ts';
 import type { Text, TypeId } from '../../../desk/types.ts';
 import { TOPICS } from '../../../tongue/concepts/lists.ts';
 import { SENTENCES } from '../../../tongue/sentences.ts';
@@ -29,6 +29,8 @@ export const CHANGES: readonly [SentenceChange, string][] = [
   ['you', 'you'],
   ['we', 'we'],
 ];
+
+const RHYMES: Record<Relic, string> = { row: 'the rhyme', count: 'how the sheep are counted', door: 'what is said at the door' };
 
 export const topicOf = (id: string): string => TOPICS.find((t) => t.id === id)?.title ?? id;
 export const sentenceOf = (n: number): string => typeset(SENTENCES[n]?.en ?? '');
@@ -63,6 +65,8 @@ export function sentence(asked: AskedFor, who: Portrait, told: { story: number; 
       return { begins: `${ask} what`, ends: asked.types.length === 1 ? 'this' : 'these', stop: asked.types.length === 1 ? ` ${then ? 'was' : 'is'}.` : ` ${then ? 'were' : 'are'}.` };
     case 'book':
       return { begins: `${verb('leave', 'left')} ${her(who)}`, ends: 'a notebook and a pencil', stop: '.' };
+    case 'again':
+      return { begins: `${ask} to hear`, ends: RHYMES[asked.which], stop: ' again.' };
     case 'sit':
       return { begins: `${verb('ask', 'asked')} for`, ends: 'nothing', stop: then ? '. You sat.' : '. You sit.' };
   }
@@ -87,6 +91,8 @@ export function inShort(asked: AskedFor, nth: number): string {
       return 'the drawings';
     case 'book':
       return 'the notebook';
+    case 'again':
+      return `${RHYMES[asked.which]} again`;
     case 'sit':
       return 'nothing';
   }
