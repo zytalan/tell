@@ -43,6 +43,8 @@ export interface Note {
   scribe?: Scribe;
   /** Written elsewhere and kept here, like most letters. */
   from?: SettlementId;
+  /** Where the writer learnt his letters, if that was somewhere else. */
+  schooled?: SettlementId;
   /** The same text as one in this or another town. */
   copy?: { at: SettlementId; key: string };
   /** Where and when the text was first set down, if this is a later copy that keeps to its words. */
@@ -156,7 +158,7 @@ export class Desk {
   }
 
   add(n: Note | undefined): void {
-    if (n && this.allows(n.genre, n.year, n.from) && this.lore.ch.inhabited(this.town, n.year)) this.notes.push(n);
+    if (n && this.allows(n.genre, n.year, n.schooled ?? n.from) && this.lore.ch.inhabited(this.town, n.year)) this.notes.push(n);
   }
 
   /** The seat of whoever rules here in a year. */
@@ -223,7 +225,7 @@ export class Desk {
   /** The plan as others see it. `copyOf` is filled in by whoever knows the other town's numbers. */
   plan(n: Note, id: number, copyOf?: number): DocPlan {
     const { lore } = this;
-    const tradition = this.tradition(n.year, n.from);
+    const tradition = this.tradition(n.year, n.schooled ?? n.from);
     const rng = lore.rng.fork('sheet', n.key);
     const comm = n.comm ?? this.chancery((n.model ?? n).year, n.model?.at ?? n.from ?? this.town);
     const clerk = n.scribe ?? this.clerk(n.year, n.place);

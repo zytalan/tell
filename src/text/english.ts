@@ -102,6 +102,8 @@ const NOUNS: Record<string, Partial<NounEnglish>> = {
   morning: { prep: { 'in-time': 'in' } },
   moment: { prep: { 'in-time': 'at' } },
   threshold: { prep: { at: 'on' } },
+  loom: { prep: { at: 'on' } },
+  chest: { prep: { at: 'on' } },
   thread: { prep: { at: 'on' } },
 };
 
@@ -645,6 +647,9 @@ function remember(x: NP | undefined, env: Env): void {
   around.push(b);
 }
 
+/** "One evening she came" needs no preposition. */
+const ONCE = new Set(['day', 'night', 'morning', 'evening']);
+
 function oblique(o: Oblique, c: Clause, env: Env, compared = false): string {
   const id = o.np.head.t === 'c' ? o.np.head.id : undefined;
   const unit = o.np.unit;
@@ -659,7 +664,7 @@ function oblique(o: Oblique, c: Clause, env: Env, compared = false): string {
   if (o.role === 'in-time' && id === 'night' && !o.np.of && !o.np.adj && !o.np.dem && !o.np.rel && o.np.count === undefined) return 'at night';
   if (o.role === 'in-time' && (o.np.head.t === 'name' || (id === 'day' && o.np.num === 'pl'))) prep = 'in';
   // "Every evening", "this year", "last year" need no preposition.
-  if (o.role === 'in-time' && (o.np.count === 'every' || (o.np.dem === 'this' && id !== 'day') || (o.np.adj?.includes('last') && !o.np.of && !o.np.rel))) return np({ ...o.np, ...(o.np.adj?.includes('last') ? { def: undefined, num: 'pl' } : {}) }, env).replace(/^last (\w+?)s$/, 'last $1');
+  if (o.role === 'in-time' && (o.np.count === 'every' || (o.np.count === 1 && id && ONCE.has(id) && !o.np.of) || (o.np.dem === 'this' && id !== 'day') || (o.np.adj?.includes('last') && !o.np.of && !o.np.rel))) return np({ ...o.np, ...(o.np.adj?.includes('last') ? { def: undefined, num: 'pl' } : {}) }, env).replace(/^last (\w+?)s$/, 'last $1');
   if (o.role === 'by' && prep === '') prep = 'by';
   return join(prep, np(o.np, env));
 }
@@ -677,7 +682,9 @@ function objects(c: Clause, env: Env, main: string): string {
   const verb = split > 0 && isPro(p) && !pPrep ? `${main.slice(0, split)} ${what} ${main.slice(split + 1)}` : `${main} ${what}`;
   if (!r) return verb;
   const heavy = p.rel !== undefined || (p.and?.length ?? 0) > 1 || p.appos !== undefined;
-  if ((DOUBLE.has(c.v) || rPrep === '') && !isPro(p) && split < 0 && (isPro(r) || heavy || rPrep === '')) return join(main, np(r, env), what);
+  // Two weighty things one after the other cannot be told apart without a "to".
+  const both = heavy && (r.appos !== undefined || r.rel !== undefined);
+  if ((DOUBLE.has(c.v) || rPrep === '') && !isPro(p) && split < 0 && (isPro(r) || (heavy && !both) || rPrep === '')) return join(main, np(r, env), what);
   return join(verb, rPrep, np(r, env));
 }
 
@@ -693,7 +700,8 @@ function clause(c: Clause, env: Env, how: How): string {
   }
   const isQuestion = c.mood === 'q';
   const wants = c.ask;
-  const adverbs = (c.adv ?? []).map((id) => ({ id, en: { ...(concept(id).en as AdvEnglish), ...ADVERBS[id] } }));
+  // In a story it is "The girl said:", and the "thus" is in the colon.
+  const adverbs = (c.adv ?? []).filter((id) => !(id === 'thus' && c.tense === 'past' && opensSpeech(c))).map((id) => ({ id, en: { ...(concept(id).en as AdvEnglish), ...ADVERBS[id] } }));
   const starts = adverbs.filter((a) => a.en.at === 'start').map((a) => a.en.s);
   const mids = adverbs.filter((a) => a.en.at === 'mid' && a.id !== 'not-yet').map((a) => a.en.s);
   const near = adverbs.filter((a) => a.en.at === 'end' && CLOSE.has(a.id)).map((a) => a.en.s);
@@ -938,6 +946,10 @@ function itemText(u: Extract<Utterance, { t: 'item' }>, env: Env): string {
   return out;
 }
 
+const SPEAKS = new Set(['say', 'speak', 'ask', 'answer', 'shout', 'write']);
+/** Whether what is said follows as sentences of its own. */
+const opensSpeech = (c: Clause): boolean => c.adv?.includes('thus') === true && SPEAKS.has(c.v) && !c.comp;
+
 function finish(text: string, mark: string): string {
   let t = text.replaceAll(new RegExp(`${HOLD}+(?=\\s*$)`, 'g'), '').replaceAll(new RegExp(`${HOLD}+(?=[,.:;?])`, 'g'), '').replaceAll(new RegExp(`${HOLD}+`, 'g'), ',');
   t = t.replaceAll(/\s+/g, ' ').replaceAll(' ,', ',').replaceAll(/,+/g, ',').trim();
@@ -955,8 +967,7 @@ export function english(u: Utterance, names: Names, ctx: Context = newContext())
       if (ctx.around.length > 2) ctx.around.splice(0, ctx.around.length - 2);
       const first = u.cs[0];
       const last = u.cs[u.cs.length - 1]!;
-      const thus = first?.adv?.includes('thus') && (first.v === 'say' || first.v === 'speak') && !first.comp && u.cs.length === 1;
-      return finish(text, last.mood === 'q' ? '?' : thus ? ':' : '.');
+      return finish(text, last.mood === 'q' ? '?' : first && u.cs.length === 1 && opensSpeech(first) ? ':' : '.');
     }
     case 'item': {
       const about = !u.np && u.obl?.length === 1 && u.obl[0]!.role === 'about';

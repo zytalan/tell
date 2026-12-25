@@ -5,17 +5,17 @@
  */
 import type { HEvent, SettlementId } from '../history/types.ts';
 import type { Rng } from '../kernel/index.ts';
-import type { Desk, Scene } from './desk.ts';
-import { alive, called, master, type House, type Small } from './folk.ts';
+import type { Desk, Note, Scene } from './desk.ts';
+import { alive, called, type House, type Small } from './folk.ts';
 import { presentFor, titles, type God } from './gods.ts';
 import type { Line } from './letters.ts';
 import type { Page } from './page.ts';
-import type { ConceptId, NP } from './say.ts';
+import type { ConceptId, NP, Named } from './say.ts';
 import {
-  a, about, and, as, asks, at, both, but, by, c, did, does, during, for_, from, gap, has, he, I, is, it, item, line, may, must, named, not, of, on,
-  pl, price, r, rel, since, some, that, the, thepl, they, this1, this_, through, to, was, will, with_,
+  a, and, asks, at, before, both, but, c, did, does, during, for_, from, gap, has, he, I, is, it, item, line, may, must, named, not, of, on,
+  pl, price, r, since, some, that, the, thepl, they, this1, this_, through, to, was, will, with_,
 } from './say.ts';
-import { stateName, townName } from './tidings.ts';
+import { townName } from './tidings.ts';
 import type { Support } from './types.ts';
 
 type Of<T extends HEvent['t']> = Extract<HEvent, { t: T }>;
@@ -58,6 +58,9 @@ interface Reason {
 }
 
 const man = (x: Gift): boolean => x.w.sex === 'm';
+/** Whether somebody of this trade could have made the thing himself. */
+const HANDIWORK: Partial<Record<ConceptId, readonly Support[]>> = { smith: ['bronze', 'ring'], potter: ['vessel'], carpenter: ['statue', 'bone'] };
+const made = (x: Gift): boolean => HANDIWORK[x.w.trade]?.includes(METAL.has(x.thing) ? 'bronze' : (BODY[x.thing] ?? 'stela')) === true;
 
 /** Why somebody gives a god something. Nearly always it is a bill being paid. */
 const REASONS: readonly Reason[] = [
@@ -86,11 +89,11 @@ const REASONS: readonly Reason[] = [
   { trades: ['sailor', 'fisherman', 'merchant'], fits: (x) => x.s.lore.planet.coastal[x.s.lore.cell(x.s.town)] === 1, say: ({ him }) => [but(did('sink', of('ship', him)), did('sink', him, not))] },
   { trades: ['sailor'], say: ({ him, G }) => [was(the('sea'), 'black', during(some(3, 'day'))), did('call', him, some('all', 'god', { num: 'pl' })), did('come', G)] },
   { trades: ['farmer'], say: ({ him }) => [did('request', him, c('rain')), did('stay', c('rain', { def: true }), during(some(9, 'day'))), did('request', him, the('sun'))] },
-  { trades: ['farmer', 'brewer', 'baker'], say: ({ him, G }) => [is(of('storehouse', him), 'full'), does('know', him, that(is(it, 'full', by(G))))] },
+  { trades: ['farmer', 'brewer', 'baker'], say: ({ him }) => [is(of('storehouse', him), 'full'), does('know', him, asks('who', did('fill', it, it)))] },
   { trades: ['shepherd'], say: ({ him, G }) => [did('lose', him, some(9, 'sheep')), did('find', him, some(10, 'sheep')), does('own', G, the('sheep', { adj: ['last'] }))] },
   { trades: ['shepherd'], say: ({ him, G }) => [did('come', the('wolf'), to(the('fold'))), did('see', it, G)] },
-  { trades: ['smith', 'potter', 'carpenter'], say: ({ him, G, thing }) => [is(this_, the(thing, { adj: ['first'], rel: did('make', him, gap()) })), is(it, 'crooked'), may('to-love', G, it)] },
-  { trades: ['smith', 'potter', 'carpenter', 'weaver'], say: ({ him, thing }) => [has('make', him, some(100, thing)), is(this_, the(thing, { rel: does('keep', him, gap()) }))] },
+  { trades: ['smith', 'potter', 'carpenter'], fits: made, say: ({ him, G, thing }) => [is(this_, the(thing, { adj: ['first'], rel: did('make', him, gap()) })), is(it, 'crooked'), may('to-love', G, it)] },
+  { trades: ['smith', 'potter', 'carpenter'], fits: made, say: ({ him, thing }) => [has('make', him, some(100, thing)), is(this_, the(thing, { rel: does('keep', him, gap()) }))] },
   { trades: ['physician'], say: ({ him }) => [did('heal', him, a('child')), does('know', him, not, asks('why', does('live', { t: 'np', head: { t: 'pro', p: 3, sex: 'm' } })))] },
   { trades: ['midwife'], say: ({ him }) => [did('come', some(100, 'child', { num: 'pl' }), through(of('hand', him, { num: 'pl' })))] },
   { trades: ['scribe'], say: ({ him }) => [did('make', him, a('mistake'), at(a('letter', { of: the('king') }))), did('see', some('no', 'person'), it)] },
@@ -159,7 +162,7 @@ function hope(p: Page, s: Scene, him: NP, g: God, id: ConceptId): void {
 }
 
 const titled = (p: Page, s: Scene, w: NP, id: ConceptId, g: God): void => {
-  p.title = `${s.call(w)} gives ${/^[aeiou]/.test(id) ? 'an' : 'a'} ${id.replace(/-/g, ' ')} to ${s.call(named(g))}`;
+  p.title = `${s.call(w)} ${w.num === 'pl' ? 'give' : 'gives'} ${/^[aeiou]/.test(id) ? 'an' : 'a'} ${id.replace(/-/g, ' ')} to ${s.call(named(g))}`;
 };
 
 /** A private person pays what he owes a god. */
@@ -182,10 +185,10 @@ function gift(p: Page, s: Scene, h: House, w: Small, g: God, thing: ConceptId): 
 }
 
 /** What a king brings home. One time in three the thing itself says where it stood. */
-function booty(p: Page, s: Scene, e: Of<'sack' | 'conquest'>, king: Small | { ref: Small['ref']; sex: Small['sex'] }, g: God, thing: ConceptId): void {
+function booty(p: Page, s: Scene, e: Of<'sack' | 'conquest'>, king: Named, g: God, thing: ConceptId): void {
   const { lore } = s;
   const rng = s.rng.fork('booty');
-  const K = s.f.titled((king.ref as unknown as { id: number }).id, s.gods, 2);
+  const K = s.f.titled((king.ref as { id: number }).id, s.gods, 2);
   const there = townName(e.settlement);
   const theirs = lore.patron(e.settlement);
   titled(p, s, named(king), thing, g);
@@ -222,6 +225,10 @@ function guild(p: Page, s: Scene, trade: ConceptId, g: God, thing: ConceptId): v
     [did('give', they, c('fourth-part', { of: of('wage', they), def: false }), during(some(1, 'year')))],
     [may('see', G, of('hand', they, { num: 'pl' }))],
     [did('to-quarrel', they, during(some(9, 'month'))), did('choose', they, this1(thing))],
+    [did('lose', they, of('house', they)), did('build', they, it, 'again')],
+    [did('drink', they, 'together', during(some(3, 'day')))],
+    [may('give', G, c('work'), r(they)), may('give', G, a('fever'), r(thepl(trade, { of: c('town', { count: 'other', num: 'pl' }) })))],
+    [does('stand', they, 'daily', before(G)), does('to-work', they, 'also')],
   ];
   p.say(...s.rng.fork('guild').pick(xs));
 }
@@ -241,4 +248,84 @@ function host(p: Page, s: Scene, home: SettlementId, thing: ConceptId): void {
     [is(it, for_(of('life', they)))],
   ];
   p.say(...s.rng.fork('host').pick(xs));
+}
+
+// -- Who gives --------------------------------------------------------------------------------------------------------
+
+export function gifts(d: Desk): void {
+  const { lore } = d;
+  const { ch } = lore;
+  const { town } = d;
+  const add = (n: Omit<Note, 'genre' | 'place'>): void => d.add({ genre: 'dedication', place: 'temple', ...n });
+  const day = (rng: Rng): number => rng.int(lore.yearDays);
+
+  for (const h of d.folk.houses(town)) {
+    const rng = d.rng('gift', h.key);
+    for (let k = 0, n = Math.min(3, rng.fork('n').poisson(0.03 + 0.2 * h.wealth + 0.16 * h.head.tone.pious)); k < n; k++) {
+      const r_ = rng.fork(k);
+      const year = r_.between(h.from, h.to);
+      const w = r_.pickWeighted([h.head, h.wife, h.mother, h.father, h.brother, h.sister, h.sons[0]!, ...h.daughters.slice(0, 1)].filter((x) => alive(x, year, 15)), (x) => (x === h.head ? 4 : x === h.wife ? 1.6 : 0.6));
+      if (!w) continue;
+      // One goes to the god who is good for such things, or to the one the family has always gone to.
+      const gods = [h.god, lore.patron(town), ...lore.gods(h.comm, year)];
+      const g = r_.fork('god').chance(0.5) ? h.god : (gods.find((x) => x.domain === (w.sex === 'f' ? 'love' : w.trade === 'sailor' ? 'sea' : w.trade === 'smith' ? 'craft' : 'healing')) ?? lore.patron(town));
+      const { thing, support } = present({ lore, comm: w.comm, year }, g, r_.fork('thing'));
+      add({ key: `${h.key}/v${k}`, year, day: day(r_.fork('day')), voice: w, to: g, comm: w.comm, support, scribe: d.hand(w, year), write: (p, s) => gift(p, s, h, w, g, thing) });
+    }
+  }
+
+  // Merchants of another town, in their own language and in that of the priests who take the gift.
+  for (const q of ch.town(town).quarters) {
+    const rng = d.rng('host', q.from, q.home);
+    for (let year = q.from + rng.between(4, 30), k = 0; year < q.to; year += rng.between(40, 130), k++) {
+      const { thing, support } = present({ lore, comm: q.comm, year }, lore.patron(town), rng.fork('thing', k));
+      const people = ch.peopleOf(town, year);
+      add({ key: `host${q.from}.${q.home}.${k}`, year, day: day(rng.fork('day', k)), to: lore.patron(town), comm: q.comm, support, ...(people !== q.comm ? { also: [{ comm: people }] } : {}), write: (p, s) => host(p, s, q.home, thing) });
+    }
+  }
+
+  for (const span of d.spans) {
+    for (let block = Math.floor(span.from / 50); block * 50 < span.to; block++) {
+      const rng = d.rng('temple', block);
+      const pop = ch.populationOf(town, block * 50 + 25);
+      // Trades that are organised at all are organised in large towns.
+      if (rng.fork('guild').chance(Math.min(0.5, pop / 14000))) {
+        const year = block * 50 + rng.fork('gy').int(50);
+        const trade = rng.fork('trade').pick(GUILDS.filter((t) => (t !== 'sailor' || lore.planet.coastal[lore.cell(town)] === 1) && (t !== 'smith' || lore.knows(ch.peopleOf(town, year), 'copper', year))));
+        const gods = lore.gods(ch.peopleOf(town, year), year);
+        const g = rng.fork('god').chance(0.5) ? lore.patron(town) : (gods[rng.fork('which').int(Math.min(4, gods.length))] ?? lore.patron(town));
+        const { thing, support } = present({ lore, comm: ch.peopleOf(town, year), year }, g, rng.fork('thing'));
+        if (year >= span.from && year < span.to) add({ key: `guild${block}`, year, day: day(rng.fork('gd')), to: g, support, write: (p, s) => guild(p, s, trade, g, thing) });
+      }
+      for (let k = 0; k < 2; k++) {
+        const r_ = rng.fork('life', k);
+        const year = block * 50 + r_.int(50);
+        if (!r_.chance(0.35) || year < span.from || year >= span.to || !d.isSeat(year)) continue;
+        const king = lore.ruler(ch.stateOf(town, year), year);
+        if (!king) continue;
+        const g = lore.patron(town);
+        const office = r_.fork('office').pick<ConceptId>(['scribe', 'overseer', 'physician', 'commander', 'priest', 'singer', 'guard']);
+        const comm = d.chancery(year);
+        const w = d.folk.officer(`${town}/palace`, office, town, comm, year, 'm');
+        const { thing, support } = present({ lore, comm, year }, g, r_.fork('thing'));
+        add({ key: `life${block}.${k}`, year, day: day(r_.fork('day')), voice: w, to: g, support, write: (p, s) => forLife(p, s, w, named(king), g, thing) });
+      }
+    }
+  }
+
+  // What the king brought home from other people's temples.
+  for (const polity of new Set(ch.town(town).rule.map((x) => x.polity).filter((x) => x >= 0))) {
+    for (const x of ch.eventsOfState(polity)) {
+      if ((x.t !== 'sack' && x.t !== 'conquest') || x.by !== polity || x.settlement === town || ch.capitalOf(polity, x.year) !== town) continue;
+      // Where a town was stormed and taken, one thing is given for both.
+      if (x.t === 'conquest' && ch.eventsOfTown(x.settlement).some((y) => y.t === 'sack' && y.year === x.year)) continue;
+      const king = lore.ruler(polity, x.year);
+      const rng = d.rng('booty', x.id);
+      if (!king || !rng.chance(0.3 + 0.5 * lore.h.persons[(king.ref as { id: number }).id]!.traits.pious)) continue;
+      const comm = d.chancery(x.year);
+      const g = (rng.fork('god').chance(0.4) ? lore.gods(comm, x.year).find((y) => y.domain === 'war') : undefined) ?? lore.patron(town);
+      const { thing, support } = present({ lore, comm, year: x.year }, g, rng.fork('thing'));
+      add({ key: `booty${x.id}`, year: x.year, day: Math.min(lore.yearDays - 1, lore.dayOf(x) + 12), voice: king, to: g, support, events: [x.id], care: 0.85, write: (p, s) => booty(p, s, x, king, g, thing) });
+    }
+  }
 }

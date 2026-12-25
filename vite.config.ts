@@ -1,5 +1,6 @@
 import preact from '@preact/preset-vite';
-import { existsSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
 
@@ -13,8 +14,21 @@ function pages(): Record<string, string> {
   return out;
 }
 
+/** Fingerprint of everything a world is made by. Stored worlds of another build are not used. */
+function build(): string {
+  const h = createHash('sha1');
+  const add = (dir: string): void => {
+    for (const f of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)))
+      if (f.isDirectory()) add(join(dir, f.name));
+      else h.update(f.name).update(readFileSync(join(dir, f.name)));
+  };
+  for (const stage of ['kernel', 'planet', 'history', 'tongue', 'script']) add(join(root, 'src', stage));
+  return h.digest('hex').slice(0, 12);
+}
+
 export default defineConfig({
   root,
+  define: { __BUILD__: JSON.stringify(build()) },
   // Relative addresses, so that the built game runs from any folder.
   base: './',
   plugins: [preact()],

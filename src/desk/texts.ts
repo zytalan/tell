@@ -1,0 +1,204 @@
+/**
+ * From sorted signs to texts: which way they run, where a word ends, which signs are figures. Everything is taken from
+ * where the ink lies and from how signs repeat.
+ */
+import { quantile } from '../kernel/index.ts';
+import type { Block, Direction, Evidence, SignList, Specimen, SpecimenId, Text, TextWord, TypeId } from './types.ts';
+
+/** Along the line, from the start of a specimen to its end. */
+const ends = (s: Specimen, upright: boolean): [number, number] => (upright ? [s.box.y0, s.box.y1] : [s.box.x0, s.box.x1]);
+
+/**
+ * Which way the texts of a script run, from the margins. Lines begin at one margin, and where a text has more to say than
+ * fits, only its last line is short.
+ */
+export function direction(e: Evidence, blocks: readonly { piece: number; block: number }[]): { dir: Direction; sure: number } {
+  let rows = 0;
+  let columns = 0;
+  // Rows: how much more the left ends scatter than the right ones. Columns: which side the short ones are on.
+  let left = 0;
+  let right = 0;
+  let last = 0;
+  let first = 0;
+  for (const { piece, block } of blocks) {
+    const b = e.pieces[piece]!.blocks[block]!;
+    const lines = b.lines.filter((l) => l.length > 0);
+    if (lines.length < 2) continue;
+    if (b.upright) {
+      columns++;
+      const size = (l: readonly SpecimenId[]): number => Math.max(...l.map((id) => e.specimens[id]!.box.y1));
+      const a = size(lines[0]!), z = size(lines[lines.length - 1]!);
+      if (Math.abs(a - z) > 0.8) {
+        if (a < z) first++;
+        else last++;
+      }
+      continue;
+    }
+    rows++;
+    const x0 = lines.map((l) => Math.min(...l.map((id) => e.specimens[id]!.box.x0)));
+    const x1 = lines.map((l) => Math.max(...l.map((id) => e.specimens[id]!.box.x1)));
+    const spread = (v: number[]): number => quantile(v, 0.85) - quantile(v, 0.15);
+    const l = spread(x0), r = spread(x1);
+    if (Math.abs(l - r) > 0.4) {
+      if (l > r) left++;
+      else right++;
+    }
+  }
+  const even = (a: number, b: number): number => (a + b === 0 ? 0 : Math.abs(a - b) / (a + b));
+  // The short column is the last one: on the left, the text runs from right to left.
+  if (columns > rows) return { dir: last > first ? 'columns-ltr' : 'columns-rtl', sure: even(first, last) };
+  // The ragged margin is where lines end.
+  return { dir: left > right ? 'rtl' : 'ltr', sure: even(left, right) };
+}
+
+/** The signs of a block in reading order. */
+export function readingOrder(b: Block, dir: Direction): SpecimenId[][] {
+  if (b.upright) return dir === 'columns-ltr' ? b.lines : b.lines.slice().reverse();
+  return dir === 'rtl' ? b.lines.map((l) => l.slice().reverse()) : b.lines;
+}
+
+/** Space between two neighbours in a line, in heights of a line. */
+function gap(a: Specimen, b: Specimen, upright: boolean): number {
+  const [a0, a1] = ends(a, upright);
+  const [b0, b1] = ends(b, upright);
+  return Math.max(b0 - a1, a0 - b1);
+}
+
+/** Two kinds of gaps: the best place to part them, and how clearly they are parted (0..1). */
+export function parting(gaps: readonly number[]): { at: number; clear: number } {
+  const g = gaps.map((x) => Math.min(1.2, Math.max(-0.1, x))).sort((a, b) => a - b);
+  if (g.length < 20) return { at: 0.24, clear: 0 };
+  const sum = [0];
+  const square = [0];
+  for (const x of g) {
+    sum.push(sum[sum.length - 1]! + x);
+    square.push(square[square.length - 1]! + x * x);
+  }
+  const n = g.length;
+  const within = (a: number, b: number): number => (b > a ? square[b]! - square[a]! - (sum[b]! - sum[a]!) * (sum[b]! - sum[a]!) / (b - a) : 0);
+  const all = within(0, n);
+  let best = 0;
+  let least = Infinity;
+  for (let i = Math.floor(n * 0.05); i < n * 0.97; i++) {
+    const w = within(0, i) + within(i, n);
+    if (w < least) [best, least] = [i, w];
+  }
+  return { at: (g[best - 1]! + g[best]!) / 2, clear: all > 0 ? 1 - least / all : 0 };
+}
+
+export interface Layout {
+  dir: Direction;
+  /** Space that parts two words. */
+  space: number;
+  /** How clearly words are parted by space, 0..1. */
+  clear: number;
+  /** Types that part words, and types that are figures. */
+  dividers: Set<TypeId>;
+  figures: Set<TypeId>;
+}
+
+export function layoutOf(e: Evidence, list: SignList, script: number): Layout {
+  const { blocks } = list.scripts[script]!;
+  const { dir } = direction(e, blocks);
+  const gaps: number[] = [];
+  const count = new Map<TypeId, number>();
+  /** In rows of three or more alike, standing close together. */
+  const heaped = new Map<TypeId, number>();
+  const doubled = new Map<TypeId, number>();
+  const edge = new Map<TypeId, number>();
+  const size = new Map<TypeId, number>();
+  let all = 0;
+  const add = (m: Map<TypeId, number>, t: TypeId, n = 1): void => void m.set(t, (m.get(t) ?? 0) + n);
+  for (const { piece, block } of blocks) {
+    const b = e.pieces[piece]!.blocks[block]!;
+    for (const line of readingOrder(b, dir)) {
+      for (let i = 0; i < line.length; i++) {
+        const s = e.specimens[line[i]!]!;
+        const t = list.typeOf[line[i]!]!;
+        if (i > 0) {
+          const before = e.specimens[line[i - 1]!]!;
+          if (list.typeOf[line[i - 1]!] !== t || t < 0) gaps.push(gap(before, s, b.upright));
+        }
+        if (t < 0) continue;
+        all++;
+        add(count, t);
+        add(size, t, Math.max(s.box.x1 - s.box.x0, s.box.y1 - s.box.y0));
+        if (i === 0 || i === line.length - 1) add(edge, t);
+        if (i > 0 && list.typeOf[line[i - 1]!] === t) add(doubled, t);
+      }
+      for (let i = 0; i < line.length; ) {
+        let j = i + 1;
+        while (j < line.length && list.typeOf[line[j]!] === list.typeOf[line[i]!]) j++;
+        if (list.typeOf[line[i]!]! >= 0 && j - i >= 3) add(heaped, list.typeOf[line[i]!]!, j - i);
+        i = j;
+      }
+    }
+  }
+  const figures = new Set<TypeId>();
+  for (const [t, n] of count) if ((heaped.get(t) ?? 0) >= Math.max(6, 0.25 * n)) figures.add(t);
+  const dividers = new Set<TypeId>();
+  for (const [t, n] of count) {
+    if (figures.has(t)) continue;
+    const small = (size.get(t) ?? 0) / n < 0.5;
+    if (small && n >= 0.06 * all && (edge.get(t) ?? 0) < 0.08 * n && (doubled.get(t) ?? 0) < 0.03 * n) dividers.add(t);
+  }
+  const { at, clear } = parting(gaps);
+  return { dir, space: at, clear, dividers, figures };
+}
+
+/** Texts of a script as words. Figures become words of their own, dividers fall away. */
+export function textsOf(e: Evidence, list: SignList, script: number, layout: Layout = layoutOf(e, list, script)): Text[] {
+  const { dir, space, dividers, figures } = layout;
+  const cut = (): Text[] =>
+    list.scripts[script]!.blocks.map(({ piece, block }) => {
+      const p = e.pieces[piece]!;
+      const b = p.blocks[block]!;
+      const words: TextWord[] = [];
+      readingOrder(b, dir).forEach((line, n) => {
+        let word: TextWord | undefined;
+        const close = (): void => {
+          if (word && word.signs.length > 0) words.push(word);
+          word = undefined;
+        };
+        for (let i = 0; i < line.length; i++) {
+          const t = list.typeOf[line[i]!]!;
+          if (dividers.has(t)) {
+            close();
+            continue;
+          }
+          const figure = figures.has(t);
+          if (i > 0 && word && (word.figure !== figure || gap(e.specimens[line[i - 1]!]!, e.specimens[line[i]!]!, b.upright) > space)) close();
+          word ??= { signs: [], types: [], line: n, figure };
+          word.signs.push(line[i]!);
+          word.types.push(t);
+        }
+        close();
+      });
+      return { piece, block, mound: p.mound, words };
+    });
+  // Signs for ten or a hundred stand in no heap of their own, but among figures: they are found in a second look.
+  const texts = cut();
+  const alone = new Map<TypeId, [number, number]>();
+  for (const { words } of texts)
+    words.forEach((w, i) => {
+      if (w.figure || w.types.length > 3) return;
+      const beside = words[i + 1];
+      const before = words[i - 1];
+      const near = (beside?.figure && beside.line === w.line) || (before?.figure && before.line === w.line);
+      for (const t of w.types) {
+        const x = alone.get(t) ?? [0, 0];
+        if (near && w.types.every((u) => u === t)) x[0]++;
+        alone.set(t, x);
+      }
+    });
+  for (const { words } of texts) for (const w of words) for (const t of w.types) if (alone.has(t)) alone.get(t)![1]++;
+  let more = false;
+  for (const [t, [near, all]] of alone) if (t >= 0 && near >= 4 && near > 0.75 * all) {
+    figures.add(t);
+    more = true;
+  }
+  return more ? cut() : texts;
+}
+
+/** Types of a word joined to a key, for tables. */
+export const keyOf = (types: readonly TypeId[]): string => types.join('-');

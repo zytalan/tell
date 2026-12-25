@@ -6,7 +6,7 @@ import type { Rng } from '../kernel/index.ts';
 import type { Good, HEvent, PersonId, PolityId, SettlementId, WarCause, Work } from '../history/types.ts';
 import type { Landmark } from '../planet/types.ts';
 import type { Lore } from './lore.ts';
-import type { Clause, ConceptId, NP } from './say.ts';
+import type { Clause, ConceptId, NP, Named } from './say.ts';
 import { I, a, against, and, as, at, before, by, c, did, during, for_, from, got, he, it, my, named, nm, not, of, our, over, pl, r, rel, some, the, thepl, they, this1, to, was, we } from './say.ts';
 
 /** From where something is seen. */
@@ -193,6 +193,9 @@ export function tale(lore: Lore, e: HEvent, eye: Eye): [Clause, ...Clause[]] | u
 const FEATURE: Partial<Record<Landmark['kind'], ConceptId>> = { range: 'mountain', peak: 'mountain' };
 /** "the river Tamur" */
 export const feature = (l: Landmark): NP => the(FEATURE[l.kind] ?? l.kind, { appos: [nm({ t: 'landmark', id: l.id })] });
+
+/** The number under which history knows one of the great. */
+export const idOf = (w: Named): PersonId => (w.ref as { id: PersonId }).id;
 
 /** King or queen. */
 export const crown = (lore: Lore, id: PersonId, x: Partial<NP> = {}): NP => c(lore.h.persons[id]!.sex === 'f' ? 'queen' : 'king', x);

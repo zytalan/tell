@@ -1,0 +1,926 @@
+@import './fonts.css';
+
+/* Paper and ink. Two surfaces: the ledger page, and the black plate of a photograph. They never mix on one surface. */
+:root {
+  --paper: #e2e7e0;
+  --sheet: #ecefe9;
+  --rule: #c2cdc3;
+  --shade: #d3dbd2;
+  --ink: #1c2220;
+  --ink-2: #4c5852;
+  --ink-3: #66726b;
+  --hair: #97a39a;
+  --plate: #0a0b0b;
+  --ivory: #dad7cc;
+  --ivory-2: #8e8c84;
+  --accent: #9a5b25;
+  --lift: 0 0 1px rgb(28 34 32 / 0.35), -10px 0 34px -14px rgb(28 34 32 / 0.34);
+
+  --read: 'Gentium Book Plus', 'Gentium Plus', Georgia, serif;
+  --sound: 'Gentium Plus', 'Gentium Book Plus', serif;
+  --letter: 'National Park', 'Gentium Plus', sans-serif;
+
+  --quick: 160ms;
+  --calm: 240ms;
+  --laid: cubic-bezier(0.22, 0.7, 0.25, 1);
+}
+
+:root[data-paper='night'] {
+  --paper: #161b19;
+  --sheet: #1d2421;
+  --rule: #38423d;
+  --shade: #222a26;
+  --ink: #d3dbd3;
+  --ink-2: #a3b0a7;
+  --ink-3: #87958c;
+  --hair: #58645d;
+  --lift: 0 0 1px rgb(0 0 0 / 0.8), -12px 0 40px -14px rgb(0 0 0 / 0.75);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+html {
+  background: var(--paper);
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 17px/26px var(--read);
+  font-kerning: normal;
+  font-variant-numeric: oldstyle-nums;
+  -webkit-text-size-adjust: 100%;
+  overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+p,
+ol,
+ul,
+dl,
+dd,
+figure {
+  margin: 0;
+  padding: 0;
+  font-weight: 400;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+/* A thing that can be opened: underlined with the thinnest line there is, in ink. */
+a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  transition: text-decoration-color var(--quick);
+}
+
+a:hover,
+button:hover:not([disabled]) {
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.ipa {
+  font-family: var(--sound);
+}
+
+.lettering {
+  font: 400 12px/15px var(--letter);
+  font-variant-numeric: lining-nums;
+}
+
+.quiet {
+  color: var(--ink-2);
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------------------------------------ the title page --- */
+
+.title {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(24rem, 1fr);
+  height: 100%;
+  overflow-y: auto;
+}
+
+.title .plate {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.plate {
+  position: relative;
+  background: var(--plate);
+  color: var(--ivory);
+}
+
+.plate canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+.plate canvas:focus-visible {
+  outline: 1px solid var(--ivory-2);
+  outline-offset: -8px;
+}
+
+.plate figcaption {
+  position: absolute;
+  right: 28px;
+  bottom: 20px;
+  max-width: 24rem;
+  text-align: right;
+  color: var(--ivory-2);
+  font-size: 14px;
+  line-height: 20px;
+  pointer-events: none;
+}
+
+.title .page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 34px;
+  padding: 48px clamp(28px, 5.4vw, 84px);
+  max-width: 40rem;
+}
+
+.title h1 {
+  font-size: 76px;
+  line-height: 76px;
+  letter-spacing: -0.012em;
+  margin-left: -4px;
+}
+
+.title .senses {
+  display: grid;
+  gap: 10px;
+}
+
+.title .senses i {
+  color: var(--ink-2);
+}
+
+.title .ways {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.title .way {
+  display: grid;
+  gap: 2px;
+  padding: 14px 0 15px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.title .way button,
+.title .way a {
+  font-size: 22px;
+  line-height: 30px;
+  text-decoration: none;
+  width: fit-content;
+}
+
+.title .way button[disabled] {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.title .way span {
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.seed {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 14px 0 0;
+}
+
+.seed label {
+  color: var(--ink-2);
+}
+
+.seed input {
+  flex: 1;
+  min-width: 0;
+  max-width: 13rem;
+  padding: 1px 2px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--ink-3);
+  border-radius: 0;
+  background: none;
+}
+
+.seed input:focus {
+  outline: none;
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 1px;
+}
+
+/* ------------------------------------------------------------------------------------------------ the Observatory --- */
+
+.observatory {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  --ruler: 96px;
+  --sheet-width: 520px;
+}
+
+.globe {
+  position: absolute;
+  inset: 0 0 var(--ruler);
+  opacity: 0;
+  transition: opacity 500ms;
+}
+
+.globe.shown {
+  opacity: 1;
+}
+
+.corner {
+  position: absolute;
+  left: 34px;
+  top: 28px;
+  max-width: 19rem;
+  pointer-events: none;
+}
+
+.corner > * {
+  pointer-events: auto;
+}
+
+.corner h1 {
+  font-size: 27px;
+  line-height: 33px;
+  color: var(--ink);
+  letter-spacing: -0.004em;
+}
+
+.corner .count {
+  color: var(--ink-2);
+  font-variant-numeric: oldstyle-nums;
+}
+
+.layers {
+  margin-top: 18px;
+  display: grid;
+  justify-items: start;
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.layers button {
+  position: relative;
+  color: var(--ink-2);
+}
+
+.layers button[aria-checked='true'] {
+  color: var(--ink);
+}
+
+/* The one in use is marked in the margin, as with a pencil. */
+.layers button[aria-checked='true']::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 50%;
+  width: 11px;
+  height: 1.5px;
+  background: var(--ink);
+}
+
+.key {
+  position: absolute;
+  left: 34px;
+  bottom: calc(var(--ruler) + 22px);
+  display: grid;
+  gap: 1px;
+  pointer-events: none;
+}
+
+.key li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+
+.key svg {
+  flex: none;
+}
+
+.under {
+  position: absolute;
+  left: 232px;
+  bottom: calc(var(--ruler) + 24px);
+  color: var(--ink-2);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity var(--quick);
+}
+
+.under.none {
+  opacity: 0;
+}
+
+/* When the map runs under the words at its corners they stand on paper of their own, as the title of an atlas page does. */
+.close .corner,
+.close .key,
+.close .hands,
+.close .under:not(.none) {
+  background: var(--paper);
+  box-shadow: 0 0 0 11px var(--paper), 0 0 0 12px var(--hair);
+}
+
+.close .under:not(.none) {
+  box-shadow: 0 0 0 5px var(--paper), 0 0 0 6px var(--hair);
+}
+
+.hands {
+  position: absolute;
+  top: 28px;
+  right: 34px;
+  display: flex;
+  gap: 18px;
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--ink-2);
+  transition: right var(--calm) var(--laid);
+}
+
+.with-sheet .hands {
+  right: calc(var(--sheet-width) + 26px);
+}
+
+/* ---------------------------------------------------------------------------------------------------- time --- */
+
+.time {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--ruler);
+  background: var(--paper);
+  border-top: 1px solid var(--rule);
+  touch-action: none;
+  user-select: none;
+}
+
+.time svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: ew-resize;
+}
+
+.time .scale {
+  position: absolute;
+  inset: 0;
+}
+
+.time text {
+  font: 400 11px var(--letter);
+  font-variant-numeric: lining-nums;
+  fill: var(--ink-2);
+}
+
+.time .run {
+  position: absolute;
+  left: 34px;
+  top: 11px;
+  display: flex;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+/* --------------------------------------------------------------------------------------------------- the sheet --- */
+
+.sheet {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: var(--ruler);
+  width: var(--sheet-width);
+  display: flex;
+  flex-direction: column;
+  background: var(--sheet);
+  box-shadow: var(--lift);
+  animation: lay var(--calm) var(--laid);
+}
+
+@keyframes lay {
+  from {
+    transform: translateX(36px);
+    opacity: 0;
+  }
+}
+
+.sheet .slip {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 26px 44px 0 48px;
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--ink-2);
+}
+
+.sheet .slip a,
+.sheet .slip button {
+  text-decoration: none;
+}
+
+.sheet .slip a:hover,
+.sheet .slip button:hover {
+  text-decoration: underline;
+}
+
+.sheet .body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 44px 64px 48px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.sheet h1 {
+  font-size: 40px;
+  line-height: 46px;
+  letter-spacing: -0.008em;
+  margin-left: -2px;
+  overflow-wrap: anywhere;
+}
+
+.sheet .said {
+  color: var(--ink-2);
+  margin-top: 3px;
+}
+
+.sheet .opening {
+  margin-top: 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.sheet .opening p:first-child {
+  font-size: 19px;
+  line-height: 29px;
+}
+
+.sheet section {
+  margin-top: 34px;
+}
+
+.sheet h2 {
+  font-size: 22px;
+  line-height: 28px;
+  color: var(--ink-2);
+  margin-bottom: 9px;
+}
+
+.sheet section p + p {
+  margin-top: 10px;
+}
+
+.rows {
+  display: grid;
+}
+
+.rows li {
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 5px 0 6px;
+  border-top: 1px solid var(--rule);
+}
+
+.rows li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.rows .left {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums lining-nums;
+  text-align: right;
+  text-decoration-color: var(--rule);
+}
+
+.rows.wide li {
+  grid-template-columns: 5.6rem minmax(0, 1fr);
+}
+
+.more {
+  margin-top: 10px;
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--ink-2);
+}
+
+.drawing {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.drawing text {
+  font: 400 11.5px var(--letter);
+  font-variant-numeric: lining-nums;
+  fill: var(--ink-2);
+}
+
+.drawing a text {
+  fill: var(--ink);
+}
+
+.drawing a:hover text {
+  text-decoration: underline;
+}
+
+.drawing .plain {
+  fill: var(--ink);
+}
+
+/* Stretches of time: years, who, and where that lies in the whole. */
+.spans li {
+  display: grid;
+  grid-template-columns: 4.7rem minmax(0, 1fr) minmax(0, 0.95fr);
+  gap: 0 14px;
+  align-items: center;
+  padding: 3px 0 4px;
+}
+
+.spans .years {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums lining-nums;
+  text-align: right;
+}
+
+.spans .who {
+  overflow-wrap: anywhere;
+}
+
+.spans .track {
+  position: relative;
+  height: 1px;
+  background: var(--rule);
+}
+
+.spans .track i {
+  position: absolute;
+  top: -1.5px;
+  height: 4px;
+  background: var(--ink-2);
+}
+
+.spans .now .track i {
+  background: var(--accent);
+}
+
+/* Kin: three rows and the lines that join them. */
+.kin {
+  display: grid;
+  justify-items: start;
+}
+
+.kin p + p {
+  margin-top: 0;
+}
+
+.kin .above,
+.kin .below,
+.kin .self {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+  position: relative;
+}
+
+.kin b {
+  font-weight: 400;
+}
+
+.kin .above a + a::before,
+.kin .above span + a::before,
+.kin .spouse::before {
+  content: '=';
+  display: inline-block;
+  width: 22px;
+  margin-left: -22px;
+  text-align: center;
+  color: var(--ink-3);
+}
+
+.kin .self.born,
+.kin .below {
+  margin-top: 26px;
+}
+
+.kin .self.born::before,
+.kin .below::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: -23px;
+  height: 20px;
+  border-left: 1px solid var(--hair);
+}
+
+/* Causes and consequences hang on one thread. */
+.chain li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  gap: 0 34px;
+  padding: 0 0 13px;
+}
+
+.chain .left {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums lining-nums;
+  text-align: right;
+  text-decoration-color: var(--rule);
+}
+
+.chain li::before {
+  content: '';
+  position: absolute;
+  left: calc(3.4rem + 17px);
+  top: 13px;
+  bottom: -13px;
+  border-left: 1px solid var(--hair);
+}
+
+.chain li:last-child::before {
+  display: none;
+}
+
+.chain li::after {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  left: calc(3.4rem + 13.5px);
+  top: 9px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.chain .far::after {
+  border-color: var(--ink-3);
+  background: var(--sheet);
+}
+
+.chain .far {
+  color: var(--ink-2);
+}
+
+.sheet .ends {
+  display: flex;
+  gap: 20px;
+}
+
+.sheet .pull {
+  display: none;
+}
+
+.waiting {
+  color: var(--ink-3);
+}
+
+.late {
+  opacity: 0.55;
+  transition: opacity var(--calm) 120ms;
+}
+
+/* ------------------------------------------------------------------------------------------------- the prologue --- */
+
+.prologue {
+  position: absolute;
+  left: 34px;
+  bottom: 44px;
+  max-width: 34rem;
+}
+
+.prologue .year {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.prologue .spoken {
+  font-size: 44px;
+  line-height: 54px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.prologue .spoken b {
+  font-weight: 400;
+}
+
+.prologue .note {
+  color: var(--ink-2);
+  min-height: 26px;
+}
+
+/* ------------------------------------------------------------------------------------------- narrow and touched --- */
+
+@media (max-width: 1100px) {
+  .observatory {
+    --sheet-width: 440px;
+  }
+  .sheet .slip,
+  .sheet .body {
+    padding-left: 32px;
+    padding-right: 28px;
+  }
+}
+
+@media (max-width: 760px) {
+  .title {
+    display: block;
+  }
+  .title .plate {
+    position: relative;
+    height: 52vh;
+    height: 52svh;
+  }
+  .title .page {
+    padding: 30px 22px 44px;
+    gap: 24px;
+  }
+  .title h1 {
+    font-size: 58px;
+    line-height: 58px;
+  }
+  .plate figcaption {
+    right: 18px;
+    bottom: 12px;
+    max-width: 62%;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .observatory {
+    --ruler: 92px;
+    --sheet-width: 100%;
+  }
+  .corner {
+    left: 18px;
+    top: 14px;
+    max-width: none;
+  }
+  .corner h1 {
+    font-size: 21px;
+    line-height: 27px;
+  }
+  .corner .count {
+    font-size: 15px;
+    line-height: 21px;
+  }
+  .layers {
+    display: flex;
+    gap: 0 14px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+    max-width: calc(100vw - 36px);
+  }
+  .layers button[aria-checked='true']::before {
+    left: 0;
+    top: auto;
+    bottom: 1px;
+    width: 100%;
+    height: 1.5px;
+  }
+  .key,
+  .under,
+  .with-sheet .layers,
+  .with-sheet .hands {
+    display: none;
+  }
+  .hands {
+    top: auto;
+    right: 18px;
+    left: 18px;
+    bottom: calc(var(--ruler) + 10px);
+    gap: 18px;
+  }
+  .time .run {
+    left: 18px;
+  }
+  /* The sheet becomes a drawer: half the page, or all of it. */
+  .sheet {
+    top: auto;
+    left: 0;
+    height: 46%;
+    box-shadow: 0 0 1px rgb(28 34 32 / 0.4), 0 -12px 30px -16px rgb(28 34 32 / 0.4);
+    transition: height var(--calm) var(--laid);
+  }
+  .sheet.full {
+    height: calc(100% - var(--ruler));
+  }
+  @keyframes lay {
+    from {
+      transform: translateY(36px);
+      opacity: 0;
+    }
+  }
+  .sheet .slip {
+    padding: 12px 20px 0;
+  }
+  .sheet .pull {
+    display: inline;
+  }
+  .sheet .body {
+    padding: 8px 20px 40px;
+  }
+  .sheet h1 {
+    font-size: 31px;
+    line-height: 37px;
+  }
+  .sheet .opening {
+    margin-top: 10px;
+  }
+  .prologue {
+    left: 18px;
+    right: 18px;
+    bottom: 34px;
+  }
+  .prologue .spoken {
+    font-size: 32px;
+    line-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

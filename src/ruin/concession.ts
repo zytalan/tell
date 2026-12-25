@@ -1,0 +1,171 @@
+/**
+ * Where the Institute gets leave to dig: the country around the home of the last people that makes the best summer's work.
+ * Every circle that could be asked for is measured, and the best is taken as it is. When none is good it says so.
+ */
+import { clamp01 } from '../kernel/index.ts';
+import type { SettlementId } from '../history/types.ts';
+import type { CellId } from '../planet/index.ts';
+import type { LectId } from '../tongue/types.ts';
+import type { Assay } from './assay.ts';
+import type { Concession, FieldNotebook, Site } from './types.ts';
+
+/** Below this the game asks for another seed. */
+export const GOOD_ENOUGH = 0.55;
+
+const LEAST = 8;
+const MOST = 14;
+const RADII = [300, 420, 540, 640];
+/** Nobody rides further than this from the house of the last speaker. */
+const REACH = 640;
+
+/** What a town brings to a concession, boiled down so that thousands of sets can be weighed. */
+interface Share {
+  town: SettlementId;
+  papers: number;
+  /** Documents by script, only for scripts that one person can learn in a summer. */
+  archive: Map<number, number>;
+  /** Documents in a language that leads to one that somebody still speaks, or spoke to a visitor. */
+  akin: number;
+  /** The same, in the line of the last speaker alone. */
+  line: number;
+  bilinguals: number;
+  peoples: number[];
+  from: number;
+  to: number;
+  fates: string[];
+  named: boolean;
+  km: number;
+}
+
+interface Mark {
+  what: string;
+  weight: number;
+  /** Without it there is no game, however good the rest. */
+  must: boolean;
+  of(set: readonly Share[]): number;
+  note(set: readonly Share[]): string;
+}
+
+/** 0.7 when there is enough of it, 1 when there is plenty. */
+const grade = (x: number, enough: number, plenty: number): number => (x < enough ? (ENOUGH * x) / enough : ENOUGH + (1 - ENOUGH) * clamp01((x - enough) / (plenty - enough)));
+const ENOUGH = 0.7;
+
+const sum = (set: readonly Share[], f: (s: Share) => number): number => set.reduce((a, s) => a + f(s), 0);
+const union = <T>(set: readonly Share[], f: (s: Share) => Iterable<T>): Set<T> => new Set(set.flatMap((s) => [...f(s)]));
+const richest = (set: readonly Share[]): [script: number, town: SettlementId, docs: number] =>
+  set.reduce<[number, number, number]>((best, s) => {
+    for (const [k, n] of s.archive) if (n > best[2]) best = [k, s.town, n];
+    return best;
+  }, [-1, -1, 0]);
+
+const MARKS: readonly Mark[] = [
+  { what: 'an archive in a script with few signs', weight: 3, must: true, of: (x) => grade(richest(x)[2], 25, 90), note: (x) => (richest(x)[2] > 0 ? `${richest(x)[2]} texts in script ${richest(x)[0]} at site ${richest(x)[1]}` : 'none') },
+  { what: 'texts in a language that leads to a known one', weight: 3, must: true, of: (x) => grade(sum(x, (s) => s.akin), 30, 200), note: (x) => `${sum(x, (s) => s.akin)} texts, ${sum(x, (s) => s.line)} of them in the line of the last speaker` },
+  { what: 'names on the map that stand in the texts of their own town', weight: 2, must: true, of: (x) => grade(sum(x, (s) => (s.named ? 1 : 0)), 3, 7), note: (x) => x.filter((s) => s.named).map((s) => s.town).join(', ') || 'none' },
+  { what: 'enough mounds', weight: 1, must: true, of: (x) => grade(x.length, LEAST, MOST - 2), note: (x) => `${x.length}` },
+  { what: 'enough writing', weight: 1.5, must: true, of: (x) => grade(sum(x, (s) => s.papers), 100, 450), note: (x) => `${sum(x, (s) => s.papers)} texts at ${x.filter((s) => s.papers > 0).length} sites` },
+  { what: 'bilinguals', weight: 1, must: false, of: (x) => grade(sum(x, (s) => s.bilinguals), 2, 25), note: (x) => `${sum(x, (s) => s.bilinguals)}` },
+  { what: 'different peoples', weight: 1, must: false, of: (x) => grade(union(x, (s) => s.peoples).size, 4, 12), note: (x) => `${union(x, (s) => s.peoples).size}` },
+  { what: 'different times', weight: 1, must: false, of: (x) => grade(Math.max(...x.map((s) => s.to)) - Math.min(...x.map((s) => s.from)), 1200, 3200), note: (x) => `${Math.min(...x.map((s) => s.from))} to ${Math.max(...x.map((s) => s.to))}` },
+  { what: 'different ends', weight: 1, must: false, of: (x) => grade(union(x, (s) => s.fates).size, 3, 7), note: (x) => [...union(x, (s) => s.fates)].sort().join(', ') },
+  { what: 'not too far to ride', weight: 0.5, must: false, of: (x) => clamp01(1.35 - sum(x, (s) => s.km) / Math.max(1, x.length) / 600), note: (x) => `${Math.round(sum(x, (s) => s.km) / Math.max(1, x.length))} km from the house of the last speaker on average` },
+];
+const WHOLE = MARKS.reduce((a, m) => a + m.weight, 0);
+
+function weigh(set: readonly Share[]): number {
+  if (set.length === 0) return 0;
+  let all = 0;
+  let least = 1;
+  for (const m of MARKS) {
+    const x = m.of(set);
+    all += x * m.weight;
+    if (m.must) least = Math.min(least, x / ENOUGH);
+  }
+  return (all / WHOLE) * (0.4 + 0.6 * least);
+}
+
+const diggable = (s: Site): boolean => s.state !== 'under-sea' && s.state !== 'eroded' && s.height > 0.3 && s.strata.some((x) => x.kind === 'occupation');
+
+/** What the towns within reach would each bring. */
+function shares(a: Assay, notebooks: readonly FieldNotebook[], reach: number): Share[] {
+  const { history } = a;
+  const known: LectId[] = [a.mine, ...notebooks.map((n) => n.lect)];
+  /** Close enough that somebody who knows the one can find the way to the other: parted for no more than two thousand years when it was written. */
+  const leads = (l: LectId, year: number): boolean => known.some((k) => a.ancestor(l, k) || a.parted(l, k) > year - 2000);
+  const out: Share[] = [];
+  for (const t of history.settlements) {
+    const km = a.km(t.id);
+    if (km > reach || !diggable(a.ruins.country.mound(t.id).site)) continue;
+    const { site, papers } = a.own(t.id);
+    const archive = new Map<number, number>();
+    for (const p of papers) for (const id of new Set(p.scripts)) if (a.signsOf(a.scripts.scripts[id]!, p.plan.year) < 100) archive.set(id, (archive.get(id) ?? 0) + 1);
+    const lived = site.strata.filter((s) => s.kind === 'occupation');
+    out.push({
+      town: t.id,
+      papers: papers.length,
+      archive,
+      akin: papers.filter((p) => p.lects.some((l) => leads(l, p.plan.year))).length,
+      line: papers.filter((p) => p.lects.some((l) => a.ancestor(l, a.mine))).length,
+      bilinguals: papers.filter((p) => new Set(p.lects).size > 1).length,
+      peoples: t.people.filter((p) => p.from < site.left).map((p) => p.comm),
+      from: Math.min(...lived.map((s) => s.from)),
+      to: site.left,
+      fates: [...new Set(site.strata.flatMap((s) => (s.kind === 'destruction' || s.kind === 'flood' || s.kind === 'ashfall' ? [s.cause] : [])))],
+      named: papers.length > 0 && a.saysOwnName(t.id),
+      km,
+    });
+  }
+  return out;
+}
+
+/** The best eight to fourteen mounds within a circle, taken one after the other by what each adds. */
+function choose(list: readonly Share[]): Share[] {
+  const set: Share[] = [];
+  let have = 0;
+  const left = new Set(list);
+  while (set.length < MOST && left.size > 0) {
+    let best: Share | undefined;
+    let most = -1;
+    for (const s of left) {
+      // A small village more is worth a little: somebody has to dig where nothing is written.
+      const x = weigh([...set, s]) + 0.0004 * s.papers + (s.papers === 0 ? 0.001 : 0);
+      if (x > most) [best, most] = [s, x];
+    }
+    const next = weigh([...set, best!]);
+    if (set.length >= MOST - 2 && next < have + 0.002) break;
+    set.push(best!);
+    left.delete(best!);
+    have = next;
+  }
+  return set;
+}
+
+export function makeConcession(a: Assay, notebooks: readonly FieldNotebook[]): Concession {
+  const { history } = a;
+  // In an empty country one rides further.
+  let reach = REACH;
+  while (reach < 1000 && history.settlements.filter((t) => a.km(t.id) <= reach).length < MOST) reach += 120;
+  const list = shares(a, notebooks, reach);
+  const cells: CellId[] = [a.home, ...list.filter((s) => s.papers >= 12).map((s) => history.settlements[s.town]!.cell)];
+  let best: { centre: CellId; radius: number; set: Share[]; score: number } = { centre: a.home, radius: reach, set: [], score: -1 };
+  for (const centre of cells)
+    for (const radius of new Set([...RADII, reach])) {
+      if (a.ch.km(centre, a.home) > radius) continue;
+      const inside = list.filter((s) => a.km(s.town, centre) <= radius);
+      if (inside.length < Math.min(LEAST, list.length)) continue;
+      const set = choose(inside);
+      // Of two that are as good, the smaller.
+      const score = weigh(set) - radius / 100000;
+      if (score > best.score) best = { centre, radius, set, score };
+    }
+  const { centre, radius, set } = best;
+  // So far only the sense of the texts was looked at. Now whether the names can really be read on the pieces.
+  for (const s of set) s.named &&= a.ownName(s.town) !== undefined;
+  return {
+    centre,
+    radius,
+    sites: set.map((s) => s.town).sort((p, q) => p - q),
+    score: weigh(set),
+    reasons: set.length === 0 ? [] : MARKS.map((m) => ({ what: m.what, mark: m.of(set), note: m.note(set) })),
+  };
+}

@@ -1,6 +1,6 @@
 /** Documents in full, in English, with what they claim and what was the case. */
 import { Rng } from '../../src/kernel/index.ts';
-import { makeWriters, type DocPlan, type Writers } from '../../src/text/index.ts';
+import { lastStory, legendOf, makeWriters, plainNames, translate, type DocPlan, type Legend, type Names, type Writers } from '../../src/text/index.ts';
 import { num, str, type Command } from '../args.ts';
 import { loadHistory } from '../world.ts';
 
@@ -15,11 +15,23 @@ export function show(writers: Writers, plan: DocPlan): string {
   return [head, ...lines, ...notes].join('\n');
 }
 
+/** A story, and under it what each part of it goes back to. */
+function told(x: Legend, names: Names): string {
+  return [`  ${x.title}`, ...translate(x.utterances, names, true).map((y, i) => `    ${String(i + 1).padStart(2)} ${y}`), ...x.motifs.map((k) => `  ~ line ${k.utt + 1}, event ${k.event}: ${k.changed}`)].join('\n');
+}
+
 export default {
   name: 'read',
-  summary: 'texts in English with their claims: --seed a --town 61 [--genre receipt] [--year 4400] [--n 5] [--id 3997701] [--pick 1]',
+  summary: 'texts in English with their claims: --seed a --town 61 [--genre receipt] [--year 4400] [--n 5] [--id 3997701] [--pick 1]; --legend for the last story, --legend 1234 [--years 800] for what becomes of an event',
   run(args) {
     const { planet, history } = loadHistory(str(args, 'seed', 'a'));
+    if ('legend' in args) {
+      const names = plainNames(planet, history);
+      const event = num(args, 'legend', -1);
+      const evenings = event >= 0 ? [legendOf(planet, history, event, num(args, 'years', 2100), names)] : lastStory(planet, history, names).parts;
+      console.log(evenings.map((x) => told(x, names)).join('\n\n'));
+      return;
+    }
     const writers = makeWriters(planet, history);
     const id = num(args, 'id', -1);
     if (id >= 0) {

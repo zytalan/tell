@@ -4,7 +4,7 @@
  */
 import type { Deity, Domain } from '../history/types.ts';
 import type { Rng } from '../kernel/index.ts';
-import type { Clause, NP, Named, Utterance } from './say.ts';
+import type { Clause, NP, Named, Oblique, Utterance } from './say.ts';
 import {
   a, and, as, at, before, behind, both, but, c, did, do_, does, from, gap, has, he, is, it, like, makes, may, mayBe, mayGet, mayNot, named, not, of, on, our, over, pl, r, rel, s, some, that, the, the_, thepl, they, to, under, was, we, when,
   who, will, with_, without, you, for_, about,
@@ -151,15 +151,30 @@ const PRAISE: Record<Domain, Couplet[]> = {
   ],
 };
 
-/** Couplets that fit this god, `n` of them; a god with two trades gets one verse on the second. */
-export function praise(g: God, rng: Rng, n: number, x: NP = you): [Utterance, Utterance][] {
+/** What can be said to any god, and is. */
+const PRAISE_ANY: Couplet[] = [
+  (x) => [does('give', pl('king'), c('gold'), r(x)), both(does('give', the('widow'), a('onion'), r(x)), does('eat', x, the('onion')))],
+  (x) => [does('shake', thepl('pot'), when(is(x, 'angry'))), does('dance', thepl('old-woman'), when(is(x, 'glad')))],
+  (x) => [did('seek', we, x, at(the('temple'))), was(x, at(the('well')), with_women)],
+  (x) => [did('learn', thepl('old-man'), of('name', x), from(thepl('old-woman'))), did('learn', they, it, from(the('night')))],
+  (x) => [does('close', some('no', 'person'), the('door'), before(x)), does('sit', x, at(some('every', 'table')), 'already')],
+  (x) => [does('want', the('king'), a('sign'), from(x)), both(does('want', the('beggar'), c('bread')), does('hear', x, the('beggar')))],
+  (x) => [both(did('carry', our('father', { num: 'pl' }), of('name', x), over(the('mountain'))), was(it, 'lightweight')), both(did('carry', they, c('gold'), 'also'), was(it, 'heavy'))],
+];
+const with_women: Oblique = { role: 'along', np: thepl('woman') };
+
+/**
+ * Couplets that fit this god, `n` of them; a god with two trades gets one verse on the second. `x` is the god in the first line
+ * and `y` in the second, for those who say it twice and name the god the second time.
+ */
+export function praise(g: God, rng: Rng, n: number, x: NP = you, y: NP = x): [Utterance, Utterance][] {
   const own = PRAISE[g.domain].slice();
   const second = g.deity.domains[1];
   if (second) own.push(PRAISE[second][0]!);
-  return rng.sample(own, n).map((f) => {
-    const [p, q] = f(x);
-    return [line(p), line(q)];
-  });
+  // One verse in three or so would do for any god; people do not mind.
+  const some_ = rng.sample(own, Math.max(1, n - 1));
+  const any = rng.sample(PRAISE_ANY, Math.max(0, n - some_.length));
+  return [...some_, ...any].slice(0, n).map((f) => [line(f(x)[0]), line(f(y)[1])]);
 }
 
 /** What a god can do to somebody (`x`) who has it coming. */

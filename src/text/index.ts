@@ -11,20 +11,32 @@ import { Desk, type Note } from './desk.ts';
 import { translate, type Names } from './english.ts';
 import { Folk } from './folk.ts';
 import { Usage } from './formulary.ts';
+import { gifts } from './gifts.ts';
 import { households } from './households.ts';
 import { kings } from './kings.ts';
 import { Lore } from './lore.ts';
 import { merchants } from './merchants.ts';
+import { myths } from './myths.ts';
 import { plainNames } from './names.ts';
+import { recipes } from './recipes.ts';
+import { school } from './school.ts';
+import { signs } from './signs.ts';
+import { songs } from './songs.ts';
+import { spells } from './spells.ts';
+import { tombs } from './tombs.ts';
 import { Page } from './page.ts';
+import { walls } from './walls.ts';
 import type { Composition, DocId, DocPlan, Writers } from './types.ts';
 
 export { english, newContext, phrase, translate, type Context, type Names } from './english.ts';
+export { lastStory, type LastStory } from './evenings.ts';
+export { type Legend, type Motif } from './legend.ts';
+export { legendOf } from './myths.ts';
 export { plainNames } from './names.ts';
 export * from './types.ts';
 
 const TOWN = 65536;
-const CHAPTERS = [accounts, households, merchants, kings, chronicles, courts, orders, treaties, laws];
+const CHAPTERS = [accounts, households, merchants, kings, chronicles, courts, orders, treaties, laws, gifts, tombs, spells, songs, signs, school, recipes, walls, myths];
 
 interface Shelf {
   desk: Desk;

@@ -5,7 +5,7 @@
 import { Rng, clamp, clamp01 } from '../kernel/index.ts';
 import { BIOMES, type CellId, type Landmark, type LandmarkKind, type Planet } from '../planet/types.ts';
 import { Chronicle } from '../history/query.ts';
-import type { CommId, Community, DeityId, Good, HEvent, History, PersonId, PolityId, SettlementId, Tech, WritingTradition } from '../history/types.ts';
+import type { CommId, Community, DeityId, Good, HEvent, History, Person, PersonId, PersonRole, PolityId, SettlementId, Tech, WritingTradition } from '../history/types.ts';
 import type { God } from './gods.ts';
 import type { Named } from './say.ts';
 import type { Support } from './types.ts';
@@ -34,6 +34,9 @@ export class Lore {
   private readonly mediumCache = new Map<number, { main: Medium; second: Medium; turn: number }>();
   private readonly piousCache = new Map<CommId, number>();
   private tech?: Map<CommId, Map<Tech, number>>;
+  private hunger?: Extract<HEvent, { t: 'famine' }>[];
+  private burned?: Extract<HEvent, { t: 'sack' }>[];
+  private dead?: Map<SettlementId, { who: Person; role: PersonRole; polity: PolityId }[]>;
 
   constructor(planet: Planet, history: History) {
     this.planet = planet;
@@ -65,6 +68,16 @@ export class Lore {
       .map((y) => y.x);
   }
 
+  /** Towns that burned, and those that were plundered so that nobody forgot it. */
+  ashes(): readonly Extract<HEvent, { t: 'sack' }>[] {
+    return (this.burned ??= this.h.events.filter((e): e is Extract<HEvent, { t: 'sack' }> => e.t === 'sack' && (e.burned || e.dead > 500)));
+  }
+
+  /** All famines, once for everybody who has to look through them. */
+  dearths(): readonly Extract<HEvent, { t: 'famine' }>[] {
+    return (this.hunger ??= this.h.events.filter((e): e is Extract<HEvent, { t: 'famine' }> => e.t === 'famine'));
+  }
+
   // -- Persons and peoples --------------------------------------------------------------------------------------------
 
   great(id: PersonId): Named {
@@ -73,6 +86,23 @@ export class Lore {
 
   comm(id: CommId): Community {
     return this.h.communities[id]!;
+  }
+
+  /** The great who ended their days in a town, with the last office they held. */
+  buried(town: SettlementId): readonly { who: Person; role: PersonRole; polity: PolityId }[] {
+    if (!this.dead) {
+      this.dead = new Map();
+      for (const who of this.h.persons) {
+        // Whoever ruled is remembered for that.
+        const post = who.roles.filter((r) => r.role === 'ruler').pop() ?? who.roles[who.roles.length - 1];
+        if (!post || post.polity < 0 || who.died < 0 || who.died > this.h.options.endYear) continue;
+        const at = post.at >= 0 ? post.at : this.ch.capitalOf(post.polity, Math.max(post.from, Math.min(who.died, post.to < 0 ? who.died : post.to)));
+        const list = this.dead.get(at);
+        if (list) list.push({ who, role: post.role, polity: post.polity });
+        else this.dead.set(at, [{ who, role: post.role, polity: post.polity }]);
+      }
+    }
+    return this.dead.get(town) ?? [];
   }
 
   root(comm: CommId): CommId {

@@ -1,0 +1,11 @@
+/** Everything the page can ask about a world. To add a question, write it in this folder and name it here. */
+import { film, ground, names, routes } from './atlas.ts';
+import { sheet } from './sheets/index.ts';
+
+export const QUERIES = { ground, film, names, routes, sheet };
+
+export type Queries = typeof QUERIES;
+export type QueryName = keyof Queries;
+export type Args<Q extends QueryName> = Parameters<Queries[Q]['run']>[1];
+export type Answer<Q extends QueryName> = ReturnType<Queries[Q]['run']>;
+export type { AnyQuery } from './query.ts';
