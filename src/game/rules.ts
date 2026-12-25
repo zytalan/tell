@@ -83,6 +83,19 @@ export const NOTICED: Record<'open' | 'forest', number> = { open: 0.75, forest: 
 /** A piece less deep than this lies on the surface. */
 export const ON_THE_SURFACE = 0.16;
 
+/** Chance that a usual winter cuts a gully into a square of usual slope, and how steep that is: metres to the next square. */
+export const GULLIES = 0.2;
+export const USUAL_FALL = 0.4;
+/** Where it is flat the plough and the goats do this part of it, and trees leave this part of all. */
+export const PLOUGH = 0.6;
+export const ROOTS = 0.3;
+/** Metres that a gully is deep, and the part of a square that it takes. */
+export const GULLY_DEEP: readonly [number, number] = [0.25, 0.9];
+export const GULLY_WIDE = 0.35;
+/** Chance of a cloudburst over a mound in a winter, and how much more than usual comes down in it. */
+export const CLOUDBURST = 0.2;
+export const BURST = 3;
+
 /** Metres up to which layers of the same earth, one on the other, are dug as one. */
 export const SEAM = 0.6;
 /** Ash as one sees it in the wall of a trench. */

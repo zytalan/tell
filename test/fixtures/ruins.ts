@@ -1,4 +1,4 @@
-/** Everything the tests of the ruins need, in one place, because they load it in a way of their own: see `test/ruin.test.ts`. */
+/** Everything the tests of the ruins need. */
 export { Asker, makeQuestions } from '../../src/ruin/questions.ts';
 export { Assay } from '../../src/ruin/assay.ts';
 export { GOOD_ENOUGH, makeConcession } from '../../src/ruin/concession.ts';

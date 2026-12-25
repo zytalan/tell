@@ -9,6 +9,7 @@
  *   #/dig/a/country                    the expedition into the same world: the map
  *   #/dig/a/mound/6?line=r34           a mound by its number on the map, and the row or column its section runs along
  *   #/dig/a/desk/piece/12?game=2       a piece on the desk, in the second game begun in this world
+ *   #/dig/a/house?from=a-2-winter      while working on the interface: a game out of `out/dev/a-2-winter.json`
  */
 import { signal } from '@preact/signals';
 import type { Kind } from '../worker/queries/rich.ts';
@@ -45,6 +46,8 @@ export interface Digging {
   line?: Line;
   /** The square one points at, as `y * w + x`. */
   square?: number;
+  /** A game prepared on the command line, by the name of its file: see `openPrepared` in `src/ui/expedition/play.ts`. */
+  from?: string;
 }
 
 export type Address =
@@ -89,6 +92,8 @@ function digging(seed: string, place: string | undefined, rest: string[], q: URL
   if (line) out.line = { along: line[1] === 'r' ? 'row' : 'column', at: Number(line[2]) };
   const square = whole(q.get('square'));
   if (square !== undefined) out.square = square;
+  const from = q.get('from');
+  if (from && /^[\w-]+$/.test(from)) out.from = from;
   return out;
 }
 
@@ -100,6 +105,7 @@ function formatDig(a: Digging): string {
   if (a.game !== undefined) q.set('game', String(a.game));
   if (a.line) q.set('line', `${a.line.along === 'row' ? 'r' : 'c'}${a.line.at}`);
   if (a.square !== undefined) q.set('square', String(a.square));
+  if (a.from !== undefined) q.set('from', a.from);
   const query = q.toString();
   return parts.join('/') + (query ? `?${query}` : '');
 }

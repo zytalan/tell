@@ -85,6 +85,8 @@ export class Memory {
   handed = 0;
   /** What stands in it. */
   jotted = new Set<ConceptId>();
+  /** What each drawing was taken for, by the visitor's name for the sign; nothing where they could make nothing of it. */
+  shown = new Map<string, ConceptId | null>();
   /** Sentences that have been given. */
   phrases = 0;
   evenings: Evening[] = [];
@@ -109,6 +111,7 @@ export class Memory {
     if (this.book) m.book = this.book;
     m.handed = this.handed;
     m.jotted = new Set(this.jotted);
+    m.shown = new Map(this.shown);
     m.phrases = this.phrases;
     m.evenings = this.evenings.slice();
     return m;

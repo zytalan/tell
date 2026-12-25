@@ -184,7 +184,7 @@ export const wants = (who: NP, v: ConceptId, ...parts: Part[]): Clause => does('
 // -- Sentences --------------------------------------------------------------------------------------------------------
 
 export const both = (...cs: Clause[]): Utterance => ({ t: 's', cs });
-export const then = (...cs: Clause[]): Utterance => ({ t: 's', cs, join: 'then' });
+export const andThen = (...cs: Clause[]): Utterance => ({ t: 's', cs, join: 'then' });
 export const but = (...cs: Clause[]): Utterance => ({ t: 's', cs, join: 'but' });
 export const or = (...cs: Clause[]): Utterance => ({ t: 's', cs, join: 'or' });
 export const voc = (np: NP): Utterance => ({ t: 'voc', np });

@@ -37,7 +37,7 @@ export function write(t: Table, s: State, desk: () => Desk, drawer: Drawer, a: A
     case 'value':
       if (!isType(desk(), a.type)) return 'There is no such sign in the list.';
       if (a.value === undefined) s.values.delete(a.type);
-      else s.values.set(a.type, { value: a.value, hand: 'ink' });
+      else s.values.set(a.type, { value: a.value, hand: a.hand ?? 'ink' });
       return undefined;
     case 'meaning':
       if (!isWord(desk(), a.word)) return 'There is no such word.';
@@ -54,7 +54,7 @@ export function write(t: Table, s: State, desk: () => Desk, drawer: Drawer, a: A
       if ((a.known === undefined) === (a.mound === undefined)) return 'One word stands for one thing.';
       if (a.known !== undefined && !s.words[a.known]) return 'Nobody has told us that word.';
       if (a.mound !== undefined && !t.mounds[a.mound]) return 'There is no such mound on the map.';
-      s.equations = [...s.equations.filter((q) => q.word !== a.word), { word: a.word, ...(a.known === undefined ? {} : { known: a.known }), ...(a.mound === undefined ? {} : { mound: a.mound }), hand: 'ink' }];
+      s.equations = [...s.equations.filter((q) => q.word !== a.word), { word: a.word, ...(a.known === undefined ? {} : { known: a.known }), ...(a.mound === undefined ? {} : { mound: a.mound }), hand: a.hand ?? 'ink' }];
       return undefined;
     case 'unequate':
       s.equations = s.equations.filter((q) => q.word !== a.word);

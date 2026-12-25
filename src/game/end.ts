@@ -5,12 +5,13 @@
 import { dlog2 } from '../kernel/index.ts';
 import { read, textsOf } from '../desk/index.ts';
 import type { HEvent, NameRef } from '../history/types.ts';
+import { aText } from '../ruin/questions.ts';
 import type { Find, Stratum, Witness } from '../ruin/types.ts';
 import type { Reading } from '../script/types.ts';
 import { lastStory } from '../text/index.ts';
 import { translate } from '../text/english.ts';
 import { plainNames } from '../text/names.ts';
-import type { DocId, DocPlan } from '../text/types.ts';
+import type { DocId, Genre } from '../text/types.ts';
 import { distance, has, SEG_MASK, similarity } from '../tongue/phon/index.ts';
 import type { Form, LectId, WordToken } from '../tongue/types.ts';
 import { notebookOf, type Desk } from './autumn.ts';
@@ -56,7 +57,8 @@ export function reveal(t: Table, s: State, d: Desk): Reveal {
     fates: fates(t, s),
     story: story(t, s),
     recorders: s.sources.flatMap((x, source) => (x.notebook >= 0 ? [{ source, notes: t.chosen.notebooks[x.notebook]!.habits.map((h) => h.note) }] : [])),
-    languages: { spoken: 0, read: list.filter((x) => x.read).length, list },
+    languages: { spoken: s.gone ? 0 : 1, read: list.filter((x) => x.read).length, list },
+    house: { born: t.speaker.years.born, ...(s.gone ? { died: t.speaker.years.now + s.gone.year - 1 } : {}), spoke: t.speaker.years.spoke },
   };
 }
 
@@ -91,8 +93,11 @@ function witness(t: Table, s: State, w: Witness): QuestionReveal['ways'][number]
     const held = s.contexts.some((c) => c.mound === mound && (w.square === undefined || c.square === w.square) && t.square(mound, c.square).trench.layers[c.k]!.strata.includes(w.stratum));
     return { says, mound, held, ...(held ? {} : { near: squares.length === 0 ? 'nobody dug there' : 'your trenches there did not go so deep' }) };
   }
-  const held = s.pieces.some((p) => p.find === w.find);
-  return { says, mound, held, ...(held ? {} : { near: nearest(t, s, mound, t.ruins.find(w.find)!) }) };
+  const piece = s.pieces.findIndex((p) => p.find === w.find);
+  if (piece >= 0) return { says, mound, held: true, piece };
+  const f = t.ruins.find(w.find)!;
+  const depth = t.square(mound, f.square).pieces.find((x) => x.find.id === f.id)?.depth;
+  return { says, mound, held: false, near: nearest(t, s, mound, f), ...(squares.length > 0 && depth !== undefined ? { lies: { square: f.square, depth } } : {}) };
 }
 
 /** How near the player came to something that was not found. */
@@ -304,25 +309,49 @@ function chronicle(t: Table, s: State, mound: number): ChronicleReveal | undefin
     const strata = [...new Set(s.contexts.filter((c) => c.layer === layer).flatMap((c) => t.square(mound, c.square).trench.layers[c.k]!.strata))].map((k) => at.strata[k]!);
     const from = Math.min(...strata.map((x) => x.from));
     const to = Math.max(...strata.map((x) => x.to));
-    return { label: labelOf(s, layer), from, to, what: strata.slice(0, 3).map((x) => happened(x, names, (id) => ch.event(id))).join('; ') };
+    return { label: labelOf(s, layer), from, to, what: past(strata, names, (id) => ch.event(id)) };
   });
-  return { mound, was: t.world.tongues.name({ t: 'settlement', id: site }, lect, town.founded + 30).form, layers };
+  return { mound, town: site, was: t.world.tongues.name({ t: 'settlement', id: site }, lect, town.founded + 30).form, plain: names({ t: 'settlement', id: site }), layers };
 }
 
+/** What a layer is, from its bottom to its top: who lived there and under whom, then what befell it, and when. */
+function past(strata: readonly Stratum[], names: (ref: NameRef) => string, event: (id: number) => HEvent): string {
+  const lived = new Map<string, string[]>();
+  const befell = new Map<string, number[]>();
+  for (const x of [...strata].sort((a, b) => a.from - b.from)) {
+    if (x.kind === 'occupation') {
+      const people = x.people >= 0 ? names({ t: 'people', id: x.people }) : 'nobody';
+      const under = lived.get(people) ?? lived.set(people, []).get(people)!;
+      const lord = x.polity >= 0 ? names({ t: 'polity', id: x.polity }) : 'nobody';
+      if (under.at(-1) !== lord) under.push(lord);
+    } else {
+      const what = happened(x, names, event);
+      befell.set(what, [...new Set([...(befell.get(what) ?? []), x.from])]);
+    }
+  }
+  const homes = [...lived].map(([people, under]) => `lived in by ${people}${under.length === 1 && under[0] === 'nobody' ? '' : `, under ${under.slice(0, 4).join(', then ')}`}`);
+  const blows = [...befell].map(([what, years]) => (DATED.test(what) ? `${what} in ${years.length < 2 ? years[0]! : `${years.slice(0, -1).join(', ')} and ${years.at(-1)!}`}` : what));
+  return [...homes, ...blows].slice(0, 4).join('; ');
+}
+/** What happened in one year, and not over centuries. */
+const DATED = /^(taken|burnt|shaken|destroyed|under|given)/;
+
 function happened(x: Stratum, names: (ref: NameRef) => string, event: (id: number) => HEvent): string {
-  const people = x.people >= 0 ? names({ t: 'people', id: x.people }) : 'nobody';
   const e = x.event === undefined ? undefined : event(x.event);
   switch (x.kind) {
     case 'occupation':
-      return `lived in by ${people}${x.polity >= 0 ? `, under ${names({ t: 'polity', id: x.polity })}` : ''}`;
+      return 'lived in';
     case 'destruction':
-      return e && 'by' in e && typeof e.by === 'number' && e.by >= 0 ? `struck down by ${names({ t: 'polity', id: e.by })} in ${x.from}` : x.cause === 'fire' ? `burnt in ${x.from}, by accident` : x.cause === 'quake' ? `shaken down in ${x.from}` : `struck down in ${x.from}`;
+      // An army has a state behind it, raiders have only their people.
+      if (e?.t === 'raid') return `burnt by raiders of the ${names({ t: 'people', id: e.by })}`;
+      if (e?.t === 'sack') return `${e.burned ? 'taken and burnt' : 'taken'}${e.by >= 0 ? ` by ${names({ t: 'polity', id: e.by })}` : ''}`;
+      return x.cause === 'fire' ? 'burnt by accident' : x.cause === 'quake' ? 'shaken down' : 'destroyed';
     case 'flood':
-      return `under water in ${x.from}`;
+      return 'under water';
     case 'ashfall':
-      return `under ash from a mountain in ${x.from}`;
+      return 'under ash from a mountain';
     case 'abandonment':
-      return `given up in ${x.from}`;
+      return 'given up';
     case 'drift':
       return 'wind and rain';
     case 'topsoil':
@@ -336,20 +365,41 @@ const ENDED: Partial<Record<string, string>> = {
   lime: 'went into a lime kiln', 'broken up': 'was cut up for a wall', burnt: 'burned', melted: 'was melted down', remade: 'was wetted and used again', dissolved: 'turned back into mud', 'carried off': 'was carried off', rotted: 'rotted', 'washed away': 'was washed away', 'thrown away': 'was thrown away',
 };
 
-/** For every question a document that would have settled something and is no more. */
+const upper = (x: string): string => x.replace(/^./, (c) => c.toUpperCase());
+
+/** What people take the trouble to cut or to keep says more than a receipt. */
+const WEIGHTY: ReadonlySet<Genre> = new Set<Genre>(['royal-inscription', 'treaty', 'annals', 'letter-royal', 'king-list', 'law', 'boundary', 'epitaph', 'dedication', 'lament', 'last-word']);
+
+/** For every question a document of this country that spoke of the same thing and is no more. */
 function fates(t: Table, s: State): Reveal['fates'] {
   const { writers } = t.corpus;
+  const names = t.keep('plain names', () => plainNames(t.world.planet, t.world.history));
+  const country = t.mounds.flatMap((m) => writers.plansOf(m.site));
+  const told = new Set<DocId>();
   const out: Reveal['fates'] = [];
   t.chosen.questions.forEach((q, question) => {
-    const docs = q.ways.flatMap((w) => w.witnesses.flatMap((x) => (x.t === 'find' ? [t.ruins.find(x.find)!.doc] : [])));
-    const seen = new Set<DocId>(docs);
-    for (const id of docs) {
-      const p = writers.plan(id);
-      const kin = writers.plansOf(p.at).filter((o): o is DocPlan => !seen.has(o.id) && o.genre === p.genre && Math.abs(o.year - p.year) < 40 && o.events.some((e) => p.events.includes(e)));
-      const lost = kin.map((o) => ({ o, f: t.ruins.fate(o.id) })).find((x) => ENDED[x.f.end]);
-      if (!lost) continue;
-      const m = t.moundOf.get(p.at);
-      out.push({ question, text: `${lost.o.genre.replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase())} of ${Math.floor(lost.o.year)}${m === undefined ? '' : ` at mound ${m + 1}`}, about the same thing, ${ENDED[lost.f.end]} in ${Math.floor(lost.f.year)}.` });
+    const docs = q.ways.flatMap((w) => w.witnesses.flatMap((x) => (x.t === 'find' ? [writers.plan(t.ruins.find(x.find)!.doc)] : [])));
+    const seen = new Set(docs.map((p) => p.id));
+    // The nearest first; whether something is left of it has to be looked up, and most have come to nothing.
+    const kin = country
+      .flatMap((o) => {
+        if (seen.has(o.id) || told.has(o.id)) return [];
+        const far = docs.flatMap((p) => {
+          const same = o.events.some((e) => p.events.includes(e));
+          const voice = o.voice !== undefined && p.voice !== undefined && JSON.stringify(o.voice) === JSON.stringify(p.voice);
+          return same || voice ? [{ far: Math.abs(o.year - p.year) + (same ? 0 : 300) + (WEIGHTY.has(o.genre) ? 0 : 150), same }] : [];
+        });
+        return far.length === 0 ? [] : [{ o, ...far.reduce((a, b) => (b.far < a.far ? b : a)) }];
+      })
+      .sort((a, b) => a.far - b.far || a.o.id - b.o.id);
+    for (const { o, same } of kin.slice(0, 40)) {
+      const f = t.ruins.fate(o.id);
+      const end = ENDED[f.end];
+      if (!end) continue;
+      told.add(o.id);
+      const [kind, year, mound] = [upper(aText(o.genre)), Math.floor(o.year), t.moundOf.get(o.at)! + 1];
+      const about = same ? `, written in ${year} at mound ${mound} about the same thing,` : ` of ${year} at mound ${mound}, in which ${names(o.voice!)} speaks as well,`;
+      out.push({ question, text: `${kind}${about} ${end} in ${Math.floor(f.year)}.` });
       break;
     }
   });
@@ -365,6 +415,9 @@ function story(t: Table, s: State): Reveal['story'] {
     .parts.slice(0, told)
     .flatMap((p) => {
       const en = translate(p.utterances, names);
-      return p.motifs.map((m) => ({ told: en[m.utt] ?? p.title, was: `${m.changed} It was the year ${t.assay.ch.event(m.event).year}.` }));
+      return p.motifs.map((m) => {
+        const { year } = t.assay.ch.event(m.event);
+        return { told: en[m.utt] ?? p.title, was: m.changed.includes(String(year)) ? m.changed : `${m.changed} It was the year ${year}.` };
+      });
     });
 }

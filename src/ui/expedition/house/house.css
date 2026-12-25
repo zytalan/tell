@@ -1,0 +1,821 @@
+/*
+ * The house. One column of large type in the dark. Three voices, told apart by where they stand and not by a name: what the old
+ * person says stands on the axis of the column, upright and largest; what you say hangs a dash into the margin and is smaller; what
+ * one sees and hears is indented, in italics, dimmer.
+ */
+
+/* The lamp is turned down when one comes in, and up when one goes: the colours of the paper themselves are moved. */
+@property --paper {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e2e7e0;
+}
+@property --ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1c2220;
+}
+@property --ink-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #4c5852;
+}
+@property --ink-3 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #66726b;
+}
+@property --rule {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c2cdc3;
+}
+
+:root[data-dusk] {
+  transition: --paper 900ms ease-out, --ink 900ms ease-out, --ink-2 900ms ease-out, --ink-3 900ms ease-out, --rule 900ms ease-out;
+}
+
+/* Darker than the night paper of the desk: it is evening here for those as well who work on dark paper by day. */
+:root[data-dusk='in'] {
+  --paper: #0f1312;
+  --sheet: #151a18;
+  --ink: #d9ded4;
+  --ink-2: #a5afa5;
+  --ink-3: #7f8b83;
+  --rule: #2a322e;
+  --hair: #4d5852;
+}
+
+.house {
+  --size: 25px;
+  --lead: 38px;
+  --dash: 1.5rem;
+  --in: 2.6rem;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(10.5rem, 1fr) minmax(0, 38.5rem) minmax(10.5rem, 1fr);
+  column-gap: 3.6rem;
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 34px;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+  /* What was said goes up into the dark, it is not cut off. */
+  mask-image: linear-gradient(transparent, #000 84px);
+}
+
+.dig > .line {
+  transition: opacity 600ms;
+}
+
+/* While somebody talks the line above the page steps back. */
+.dig:has(.house.talking) > .line:not(:hover, :focus-within) {
+  opacity: 0.42;
+}
+
+.line .spoken-now {
+  margin-left: 1.4em;
+  color: var(--ink);
+  font-variant-numeric: lining-nums;
+}
+
+/* The line has room for one thing more only if the teams that wait are left out. */
+@media (max-width: 1620px) {
+  .line:has(.spoken-now) .purse .rest {
+    display: none;
+  }
+}
+
+.house .column {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  padding: 25vh 0 38vh;
+  font-size: var(--size);
+  line-height: var(--lead);
+}
+
+.house article:focus {
+  outline: none;
+}
+
+/* ------------------------------------------------------------------------------------------------ the three voices --- */
+
+.house .heading {
+  margin-bottom: calc(var(--lead) * 1.1);
+  font-size: 19px;
+  line-height: 28px;
+  color: var(--ink-3);
+}
+
+.house .heading em,
+.house .whole em {
+  font-style: italic;
+}
+
+.house .which-evening {
+  font-size: 19px;
+  line-height: 28px;
+  color: var(--ink-3);
+}
+
+.house .which-evening + .heading {
+  color: var(--ink-2);
+}
+
+.telling .row {
+  margin-top: calc(var(--lead) * 0.36);
+}
+
+.telling .row:not(.first) {
+  margin-top: 0;
+}
+
+.telling .row:first-child {
+  margin-top: 0;
+}
+
+.telling .row p {
+  text-wrap: pretty;
+  hanging-punctuation: first;
+}
+
+.telling .breath {
+  transition: opacity 340ms ease-out;
+  animation: said 340ms ease-out;
+}
+
+.telling .breath.yet {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@keyframes said {
+  from {
+    opacity: 0;
+  }
+}
+
+.telling[aria-live='off'] .breath {
+  animation: none;
+}
+
+.telling .you {
+  position: relative;
+  font-size: 0.84em;
+  color: var(--ink-2);
+}
+
+/* The dash hangs outside the column, so that all lines of all voices begin on the same axis. */
+.telling .you.first::before {
+  content: '\2013';
+  position: absolute;
+  left: calc(-1 * var(--dash));
+  color: var(--ink-3);
+}
+
+.telling .room {
+  margin-top: calc(var(--lead) * 0.6);
+  margin-bottom: calc(var(--lead) * 0.6);
+  padding-left: var(--in);
+  font-size: 0.84em;
+  font-style: italic;
+  color: var(--ink-2);
+}
+
+.telling .room + .room {
+  margin-top: 0;
+}
+
+.telling .room:first-child {
+  margin-top: 0;
+}
+
+/* A sentence of the language stands by itself, and under it what it means. */
+.telling .verse {
+  margin-top: calc(var(--lead) * 0.36);
+}
+
+.telling .verse .tongue {
+  padding-left: 1.2em;
+  text-indent: -1.2em;
+}
+
+.telling .verse .means {
+  color: var(--ink-2);
+}
+
+.telling .verse + .prose:not(.first) {
+  margin-top: calc(var(--lead) * 0.36);
+}
+
+.telling .verse.first {
+  margin-top: calc(var(--lead) * 0.62);
+}
+
+/* Somebody has opened a box. What is in it stands where otherwise somebody would talk, and before it there is nothing. */
+.nobody .telling .room + .speaker {
+  margin-top: calc(var(--lead) * 2.2);
+}
+
+/* A drawing that lies on the table, and what is said to it. */
+.telling .shown {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  margin-top: calc(var(--lead) * 0.5);
+}
+
+.telling .shown .drawn {
+  justify-self: start;
+}
+
+/* --------------------------------------------------------------------------------------------- words of the language --- */
+
+.house .word {
+  font-family: var(--sound);
+  font-style: italic;
+  font-size: 1.07em;
+  line-height: 1;
+}
+
+.house .room .word {
+  font-style: normal;
+}
+
+.house button.word {
+  color: inherit;
+  text-decoration: none;
+  transition: color var(--quick);
+}
+
+.house button.word:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.house button.word.on {
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------------------------------------------------- choosing --- */
+
+.choosing {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: calc(var(--lead) * 0.5) 0.42em;
+}
+
+.choosing > * {
+  grid-column: 1 / -1;
+}
+
+/* The beginning of the sentence stands on the left of an axis, its ends on the right of it, as on the title page of a book. */
+.choosing .begun {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.choosing .lead {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+
+.choosing ul {
+  display: grid;
+  gap: 2px;
+}
+
+.choosing .end {
+  text-decoration: none;
+}
+
+.choosing li {
+  text-wrap: pretty;
+}
+
+.choosing button.end:hover,
+.choosing .many button:hover,
+.choosing .sentences button:hover,
+.choosing .to-read button:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-decoration-thickness: 1px;
+}
+
+.with-stop {
+  white-space: nowrap;
+}
+
+.choosing .laying {
+  margin-top: var(--lead);
+  font-size: 19px;
+  line-height: 28px;
+  font-style: italic;
+  color: var(--ink-3);
+  animation: said 900ms ease-out 900ms backwards;
+}
+
+.choosing .had {
+  color: var(--ink-3);
+}
+
+/* What was opened stays bright, everything beside it steps back. */
+.choosing.opened .begun > ul > li:not(.open) {
+  color: var(--ink-3);
+}
+
+.choosing .begun > ul > li {
+  transition: color var(--calm);
+}
+
+.choosing .many,
+.choosing .sentences,
+.choosing .to-read {
+  margin: 7px 0 15px;
+  font-size: 20px;
+  line-height: 31px;
+  color: var(--ink);
+  animation: opened var(--calm) var(--laid);
+}
+
+@keyframes opened {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.choosing .sentences li {
+  padding-left: 1.1em;
+  text-indent: -1.1em;
+}
+
+.choosing .rest {
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+.choosing .to-read li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 0 16px;
+  align-items: center;
+  padding: 5px 0;
+}
+
+.choosing .to-read .photo,
+.choosing .read-small .photo {
+  display: block;
+  width: 64px;
+  height: 56px;
+  background: #050505;
+}
+
+.choosing .to-read .photo img,
+.choosing .read-small .photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.choosing .to-read button:not(.photo) {
+  line-height: 27px;
+}
+
+.choosing.finished {
+  gap: calc(var(--lead) * 0.7);
+  animation: opened var(--calm) var(--laid);
+}
+
+.choosing .whole {
+  font-size: 34px;
+  line-height: 46px;
+  letter-spacing: -0.004em;
+  text-wrap: balance;
+}
+
+.choosing .changes,
+.choosing .which {
+  font-size: 21px;
+  line-height: 32px;
+  color: var(--ink-2);
+}
+
+.choosing .changes button,
+.choosing .which button {
+  color: var(--ink-2);
+}
+
+.choosing .changes [aria-pressed='true'],
+.choosing .which [aria-pressed='true'] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.22em;
+}
+
+.choosing .read-small {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 0 20px;
+  font-size: 21px;
+  line-height: 33px;
+  color: var(--ink-2);
+}
+
+.choosing .read-small .photo {
+  width: 64px;
+  margin-top: 4px;
+}
+
+.choosing .lesson {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 16px 10px;
+  font-size: 19px;
+  line-height: 26px;
+}
+
+.choosing .which + .lesson {
+  margin-top: 14px;
+}
+
+.choosing .lesson li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.choosing .lesson button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 8px 0 9px;
+  border-bottom: 1.5px solid transparent;
+}
+
+.choosing .lesson [aria-pressed='true'] {
+  border-bottom-color: var(--accent);
+}
+
+.choosing .lesson [disabled] {
+  opacity: 0.4;
+}
+
+.choosing .refused {
+  font-size: 19px;
+  line-height: 28px;
+}
+
+.house .go {
+  display: flex;
+  align-items: baseline;
+  gap: 2rem;
+  margin-top: calc(var(--lead) * 0.4);
+}
+
+.house article .go {
+  margin-top: calc(var(--lead) * 2);
+  animation: said 600ms ease-out;
+}
+
+.house .go .step {
+  font-size: 22px;
+  line-height: 32px;
+}
+
+.house .go .less {
+  font-size: 19px;
+  line-height: 28px;
+  color: var(--ink-3);
+}
+
+/* -------------------------------------------------------------------------------------------------------- signs --- */
+
+.house .drawn path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 5.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sign-line {
+  display: inline-flex;
+  gap: 0 0.7em;
+  vertical-align: bottom;
+}
+
+.sign-line > span {
+  display: inline-flex;
+  gap: 0.11em;
+}
+
+.sign-line svg {
+  width: auto;
+  height: 1.1em;
+}
+
+/* A sheet out of the school notebook: the signs stand on its lines. */
+.page-of-signs {
+  container-type: inline-size;
+  margin-top: calc(var(--lead) * 2);
+  animation: said 900ms ease-out;
+}
+
+.page-of-signs p {
+  padding: 0.36em 0 0.14em;
+  border-bottom: 1px solid var(--rule);
+  font-size: min(40px, calc(100cqw / var(--long)));
+  line-height: 1;
+}
+
+.page-of-signs .name {
+  font-size: min(50px, calc(100cqw / var(--long)));
+}
+
+.page-of-signs p:first-child {
+  border-top: 1px solid var(--rule);
+}
+
+/* ------------------------------------------------------------------------------------------------- the notebook --- */
+
+.school-book {
+  margin-top: calc(var(--lead) * 2);
+  animation: said 900ms ease-out;
+}
+
+.school-book .ruled {
+  position: relative;
+  border-top: 1px solid var(--rule);
+}
+
+/* The line at the edge that every school notebook has. */
+.school-book .ruled::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2.6rem;
+  border-left: 1px solid color-mix(in srgb, var(--cinnabar) 46%, transparent);
+}
+
+.school-book .ruled li {
+  display: flex;
+  align-items: baseline;
+  gap: 0 0.7em;
+  height: 37px;
+  padding-left: 3.5rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: 24px;
+  line-height: 40px;
+  white-space: nowrap;
+}
+
+.school-book .hand {
+  font-style: italic;
+  letter-spacing: 0.012em;
+}
+
+.school-book .is {
+  font-size: 16px;
+  color: var(--ink-3);
+}
+
+.school-book .edge {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 17.5px;
+  color: var(--ink-2);
+}
+
+.school-book .ruled.on li > * {
+  animation: said var(--calm) ease-out;
+}
+
+.school-book .ruled.back li > * {
+  animation: said var(--calm) ease-out;
+}
+
+.school-book .turn {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+  font-size: 18px;
+  line-height: 27px;
+  color: var(--ink-2);
+}
+
+.school-book .turn [disabled] {
+  visibility: hidden;
+}
+
+/* -------------------------------------------------------------------------------------------------- the margins --- */
+
+.house .winters,
+.house .edge-of-page {
+  grid-row: 1;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: calc(100vh - 52px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 92px 0 40px;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--ink-3);
+  transition: opacity 600ms, visibility 600ms;
+}
+
+.house .winters {
+  grid-column: 1;
+}
+
+.house .edge-of-page {
+  grid-column: 3;
+}
+
+.house .winters.away {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.winters h2 {
+  margin-top: 17px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.winters section:first-of-type h2 {
+  margin-top: 0;
+}
+
+.winters .tonight {
+  margin-bottom: 17px;
+  color: var(--ink);
+}
+
+.winters li {
+  padding-left: 1rem;
+}
+
+.winters a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.winters a:hover {
+  text-decoration: underline;
+}
+
+.winters [aria-current] {
+  color: var(--ink);
+}
+
+.house .voice {
+  color: var(--ink-3);
+}
+
+.house .voice[aria-checked='true'] {
+  color: var(--ink-2);
+}
+
+.house .noted {
+  margin-top: calc(25vh - 92px + 8px);
+  animation: said 900ms ease-out;
+}
+
+.house .noted li {
+  padding: 1px 0 2px;
+}
+
+.house .noted .word {
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.house .noted .word.on {
+  color: var(--accent);
+}
+
+.house .hint {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 22px;
+  text-align: center;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--ink-3);
+  pointer-events: none;
+  animation: said 900ms ease-out 2.4s backwards;
+}
+
+.house .outside .row.room {
+  margin-top: var(--lead);
+  padding-left: var(--in);
+  font-size: 0.84em;
+  font-style: italic;
+  color: var(--ink-2);
+}
+
+/* ---------------------------------------------------------------------------------------------- narrow and touched --- */
+
+@media (max-width: 1240px) {
+  .house {
+    --size: 24px;
+    --lead: 36px;
+    --in: 2.2rem;
+    grid-template-columns: minmax(8.6rem, 1fr) minmax(0, 35rem) minmax(8.6rem, 1fr);
+    column-gap: 2.4rem;
+    padding: 0 24px;
+  }
+}
+
+@media (max-width: 960px) {
+  /* One column: first tonight, then what was. */
+  .house {
+    display: flex;
+    flex-direction: column;
+    padding: 0 max(34px, calc(50vw - 17rem));
+  }
+  .house > * {
+    flex: none;
+  }
+  .house .winters {
+    order: 1;
+  }
+  .house .column {
+    padding: 15vh 0 22vh;
+  }
+  .house .winters,
+  .house .edge-of-page {
+    position: static;
+    max-height: none;
+    padding: 0 0 30px;
+  }
+  .house .winters.away {
+    display: none;
+  }
+  .house .noted {
+    margin-top: 24px;
+    columns: 2;
+  }
+}
+
+@media (max-width: 560px) {
+  .house {
+    --size: 20.5px;
+    --lead: 31px;
+    --dash: 1.1rem;
+    --in: 1.5rem;
+    padding: 0 20px 0 26px;
+    mask-image: linear-gradient(transparent, #000 40px);
+  }
+  .choosing .begun {
+    display: block;
+  }
+  .choosing .lead {
+    text-align: left;
+  }
+  .choosing .begun > ul > li {
+    padding-left: 1.4rem;
+  }
+  .choosing .whole {
+    font-size: 27px;
+    line-height: 37px;
+  }
+  .choosing .many,
+  .choosing .sentences,
+  .choosing .to-read {
+    font-size: 18.5px;
+    line-height: 29px;
+  }
+  .school-book .ruled::before {
+    left: 1.1rem;
+  }
+  .school-book .ruled li {
+    padding-left: 1.7rem;
+    font-size: 21px;
+    gap: 0 0.5em;
+  }
+  .school-book .edge {
+    font-size: 15.5px;
+    white-space: normal;
+    line-height: 17px;
+    text-align: right;
+  }
+  .house .hint {
+    bottom: 12px;
+    font-size: 15px;
+  }
+}

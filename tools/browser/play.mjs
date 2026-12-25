@@ -28,7 +28,7 @@ page.on('console', (m) => m.type() === 'error' && wrong.push(m.text().slice(0, 3
 
 if (shots) mkdirSync(shots, { recursive: true });
 process.on('uncaughtException', async (e) => {
-  console.log(String(e.message ?? e).split('\n')[0]);
+  console.log(String(e.message ?? e).split('\n')[0], /play\.mjs:\d+/.exec(String(e.stack))?.[0] ?? '');
   console.log([...new Set(wrong)].slice(0, 6).join('\n'));
   if (shots) await page.screenshot({ path: `${shots}/stuck.png` }).catch(() => undefined);
   await browser.close();
@@ -91,7 +91,11 @@ const summer = async (year) => {
   await page.waitForSelector('.section canvas');
   await page.locator('.plan').focus();
   for (const [key, how] of [['', 'a sounding'], ['ArrowRight', 'the whole square'], ['ArrowRight', 'the whole square']]) {
-    if (key) await page.keyboard.press(key);
+    if (key) {
+      await page.locator('.plan').focus();
+      await page.keyboard.press(key);
+      await page.waitForTimeout(100);
+    }
     await page.locator('.order').getByText(how, { exact: true }).click();
     const go = page.locator('.order .go').first();
     if (await go.count()) await go.click();
@@ -128,49 +132,221 @@ const refused = async () => {
   for (const x of await page.locator('.refused').allInnerTexts()) if (x) refusals.push(x);
 };
 
+const button = (name) => page.getByRole('button', { name, exact: true });
+
+/** What is asked in a winter: how the sentence goes on, and what is chosen then. A part of it in every winter, so that all come. */
+const ASK = [
+  ['about …', '.choosing .many button'],
+  ['for a story'],
+  ['the hills'],
+  ['show her the signs', undefined, 'show him the signs'],
+  ['leave her a notebook and a pencil', undefined, 'leave him a notebook and a pencil'],
+  ['how one says …', '.choosing .sentences button:not(.had)'],
+  ['how the story goes on'],
+  ['read to her from …', '.choosing .to-read button:not(.photo)', 'read to him from …'],
+  ['ask for nothing, and sit'],
+];
+
+/** Six evenings, or as many as somebody opens. What is said comes at once: how long it takes otherwise is for a reader. */
+const winter = async (year) => {
+  for (let k = 0; k < 6; k++) {
+    if (await page.locator('.nobody').count()) break;
+    await page.waitForSelector('.choosing .end');
+    // The desk may still be being laid out: what is read and shown comes from there.
+    const ends = await page.locator('.choosing .end').allInnerTexts();
+    const [how, then, or] = ASK.map((_, i) => ASK[(i + k + (year - 1) * 4) % ASK.length]).find(([a, , b]) => ends.includes(a) || ends.includes(b));
+    await page.locator('.choosing .end').getByText(ends.includes(how) ? how : or, { exact: true }).click();
+    if (then) await page.locator(then).nth(Math.min(k, (await page.locator(then).count()) - 1)).click();
+    const t = Date.now();
+    await button('Go in').click();
+    await page.waitForSelector('.telling .breath', { timeout: 60000 });
+    (times['an evening'] ??= []).push(Date.now() - t);
+    if (k < 2) await page.waitForTimeout(3500);
+    if (k === 1) await shot(`house-${year}`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.house.talking'), undefined, { timeout: 60000 });
+    if (!(await button('Another evening').count())) break;
+    await button('Another evening').click();
+    await page.waitForTimeout(700);
+  }
+  // Somebody else has opened.
+  if (!(await page.locator('.nobody').count())) return;
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.house.talking'), undefined, { timeout: 60000 });
+  await page.waitForTimeout(1200);
+  await shot(`nobody-${year}`);
+};
+
+/** One paper of each kind there is, each with another word for how sure one is. */
+const spring = async () => {
+  for (const [k, what] of ['sound', 'languages', 'order', 'question'].entries()) {
+    await page.waitForSelector('.printing .end');
+    const b = page.locator('.printing .end', { hasText: what });
+    if (!(await b.count())) continue;
+    await b.first().click();
+    if (what === 'question') await page.locator('.printing .numbered button').nth(k).click();
+    await page.locator('.how-sure button').nth(k + 1).click();
+    await button('Print it').click();
+    await page.waitForFunction(() => document.querySelector('.printing .begun, .printing .refused'), undefined, { timeout: 60000 });
+    await refused();
+    if (await button('Something else').count()) await button('Something else').click();
+  }
+};
+
+/** Every answer gets a line with the keys, then a text is read to its end. */
+const answers = async () => {
+  await page.waitForSelector('.question-sheet');
+  for (let k = 0; k < 7; k++) {
+    await page.locator('.drawn-out').nth(k % 3).focus();
+    for (let i = 0; i <= k; i++) await page.keyboard.press('PageUp');
+    const sum = (await page.locator('.question-sheet .nr').allInnerTexts()).reduce((a, x) => a + Number(x), 0);
+    if (sum !== 100) wrong.push(`question ${k + 1}: the lines are ${sum} together`);
+    if (k === 0) await shot('answers');
+    await page.locator('.question-sheet .step').click();
+  }
+  await page.waitForFunction(() => document.querySelector('.last-text .to-read, .last-text .step'), undefined, { timeout: 300000 });
+  await shot('last-text');
+  const texts = page.locator('.last-text .to-read button:not(.photo)');
+  if (await texts.count()) await texts.first().click();
+  await page.locator('.last-aloud .over .step, .last-text .step').first().click({ timeout: 300000 });
+  await page.waitForSelector('.between');
+  await page.locator('.between button').click();
+};
+
+/** The book of the end, page by page. */
+const last = async () => {
+  await page.waitForSelector('.spread', { timeout: 180000 });
+  for (let k = 1; ; k++) {
+    await page.waitForTimeout(500);
+    await shot(`end-${k}`);
+    const on = page.locator('.foot .step');
+    if (await on.isDisabled()) break;
+    await on.click();
+  }
+};
+
+const sheet = (name) => page.locator('.register nav button', { hasText: name }).click();
+
+/** A piece of work for the student, on their sheet of the desk. */
+const student = async (what) => {
+  await sheet('Student');
+  const b = page.locator('.tasks button', { hasText: what });
+  if (!(await b.count()) || (await b.isDisabled())) return;
+  const before = await page.locator('.found-reports > li').count();
+  const t = Date.now();
+  await b.click();
+  await page.waitForFunction((x) => document.querySelectorAll('.found-reports > li').length > x || document.querySelector('.desk .refused'), before, { timeout: 180000 }).catch(() => undefined);
+  (times[what.toLowerCase()] ??= []).push(Date.now() - t);
+};
+
+/** Before anybody has told a word one can only write what one thinks: a sound under the first sign of a word. */
+const byHand = async (year) => {
+  if (!(await page.locator('.text .w[data-w]').count())) return void console.log(`year ${year}: nothing to read`);
+  await page.locator('.text .w[data-w]').first().click();
+  await page.locator('.word-card .big input').first().fill('sha');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  if (!(await page.locator('.text .v.pencil', { hasText: 'ša' }).count())) wrong.push(`year ${year}: a sound was written, and the text does not show it`);
+  await shot(`sound-${year}`);
+  await page.locator('.register .back').click();
+  await page.waitForTimeout(400);
+  if (await page.locator('.text .v.pencil', { hasText: 'ša' }).count()) wrong.push(`year ${year}: a sound could not be taken back`);
+  console.log(`year ${year}: nobody has told a word that could be laid under another`);
+};
+
+/**
+ * One word, as a player finds it: a sign stands alone beside figures, the student says what it looks like, the word beside it is
+ * taken in hand, a told word is laid under it and written in pencil. Without a picture the name of a place has to do.
+ */
+const decipher = async (year) => {
+  await sheet('Texts');
+  const away = page.locator('.in-hand .what button');
+  if (await away.count()) await away.click();
+  const laid = page.locator('.word-card .laid:not(.ill) > button:first-child');
+  const pictured = page.locator('.things .hold li:has(.sign-of):has(.word-of)');
+  const signs = await pictured.evaluateAll((all) => all.map((li) => li.querySelector('.sign-of').dataset.s));
+  for (const s of signs) {
+    await page.locator(`.things .hold .sign-of[data-s="${s}"]`).first().click();
+    await page.waitForSelector('.sign-card');
+    const thing = page.locator('.sign-card .kinds button', { hasText: 'a word or a thing' });
+    if (await thing.count()) await thing.click();
+    const ask = page.locator('.sign-card button', { hasText: 'Ask the student' });
+    if (await ask.count()) await ask.click();
+    await page.waitForFunction(() => document.querySelector('.sign-card .eyes') || /sees nothing/.test(document.querySelector('.sign-card')?.textContent ?? ''), undefined, { timeout: 60000 });
+    const seen = page.locator('.sign-card .eyes button').first();
+    if (await seen.count()) {
+      await seen.click();
+      await page.waitForTimeout(200);
+      await page.locator('.sign-card .with-count .word-of').first().click();
+      await page.waitForSelector('.word-card');
+      await page.waitForTimeout(300);
+      if (await laid.count()) break;
+    }
+    await page.locator('.in-hand .what button').click();
+    await page.waitForSelector('.things');
+  }
+  if (!(await laid.count())) {
+    for (const w of await page.locator('.things .place .word-of').evaluateAll((all) => all.map((x) => x.dataset.w))) {
+      await page.locator(`.things .place .word-of[data-w="${w}"]`).click();
+      await page.waitForSelector('.word-card');
+      const name = page.locator('.question button', { hasText: 'name of the place' });
+      if (await name.count()) await name.click();
+      await page.waitForTimeout(200);
+      if (await laid.count()) break;
+      await page.locator('.in-hand .what button').click();
+      await page.waitForSelector('.things');
+    }
+  }
+  if (!(await laid.count())) return byHand(year);
+  await laid.first().click();
+  await page.waitForSelector('.follows');
+  await page.waitForTimeout(600);
+  await shot(`word-tried-${year}`);
+  const t = Date.now();
+  await page.locator('.hands-on button', { hasText: 'Pencil it in' }).click();
+  await page.waitForSelector('.word-card .matched');
+  (times['a word written'] ??= []).push(Date.now() - t);
+  await page.mouse.move(700, 80);
+  await page.waitForTimeout(400);
+  const [word, read] = await page.evaluate(() => [document.querySelector('.word-card .big').dataset.w, document.querySelector('.word-card .reads').innerText]);
+  console.log(`year ${year}: ${word} is ${read.replace(/\s+/g, ' ')}`);
+  if (!(await page.locator(`.text [data-w="${word}"] .v.pencil`).count())) wrong.push(`year ${year}: ${word} was written, and the text does not show it`);
+  await shot(`word-${year}`);
+  // What was written can be taken back, and stands there again when it is written again.
+  await page.keyboard.press('u');
+  await page.waitForFunction(() => !document.querySelector('.word-card .matched'), undefined, { timeout: 5000 }).catch(() => wrong.push(`year ${year}: ${word} could not be taken back`));
+  await laid.first().click();
+  await page.locator('.hands-on button', { hasText: 'Pencil it in' }).click();
+  await page.waitForTimeout(500);
+};
+
 for (let year = 1; year <= years; year++) {
   await summer(year);
   await page.locator('.between button').click();
-  await page.waitForSelector('.plain', { timeout: 60000 });
+  await page.waitForSelector('main.desk, .page', { timeout: 60000 });
   const wait = Date.now();
-  await page.waitForFunction(() => !/being sorted/.test(document.querySelector('.plain')?.textContent ?? ''), undefined, { timeout: 120000 });
+  await page.waitForFunction(() => document.querySelector('main.desk') && !/being sorted/.test(document.querySelector('main.desk')?.textContent ?? ''), undefined, { timeout: 180000 });
   (times['the desk laid'] ??= []).push(Date.now() - wait);
-  for (const what of ['count the signs', 'try to read it']) {
-    const b = page.getByText(what, { exact: true });
-    if (!(await b.count())) continue;
-    const before = await page.locator('.reports > li').count();
-    const t = Date.now();
-    await b.click();
-    await page.waitForFunction((x) => document.querySelectorAll('.reports > li').length > x || document.querySelector('.plain .refused'), before, { timeout: 180000 }).catch(() => undefined);
-    (times[what] ??= []).push(Date.now() - t);
-  }
-  const jot = page.getByText('Put it into the notebook in pencil');
-  if (await jot.count()) await jot.first().click();
+  await student('Count the signs');
+  await student('Try to read it');
+  const over = page.locator('.leaf button', { hasText: 'Take it all over' });
+  if (await over.count()) await over.first().click();
   await page.waitForTimeout(300);
+  await refused();
+  await decipher(year);
   await refused();
   await shot(`desk-${year}`);
   await page.locator('.dig .step').click();
   await page.waitForSelector('.between');
   await page.locator('.between button').click();
   await page.waitForSelector('.house');
-  for (const what of ['Ask', 'the mounds', 'Ask for the story', 'Read', 'sit there and ask for nothing']) {
-    const b = page.locator('.asking').getByText(what, { exact: true });
-    if (!(await b.count())) continue;
-    const had = await page.locator('.scene').count();
-    const t = Date.now();
-    await b.first().click();
-    await page.waitForFunction((x) => document.querySelectorAll('.scene').length > x || document.querySelector('.plain .refused'), had, { timeout: 60000 }).catch(() => undefined);
-    (times['an evening'] ??= []).push(Date.now() - t);
-  }
+  await winter(year);
   await refused();
-  await shot(`house-${year}`);
   await page.locator('.dig .step').click();
   await page.waitForSelector('.between');
   await page.locator('.between button').click();
-  await page.waitForSelector('.plain .asking');
-  await page.waitForTimeout(500);
-  for (const b of await page.locator('.asking').getByText('Print it').all()) await b.click();
-  await page.waitForTimeout(500);
+  await page.waitForSelector('.printing .end');
+  await spring(year);
   await refused();
   await shot(`letters-${year}`);
   if (year < years || years < 3) {
@@ -183,17 +359,8 @@ for (let year = 1; year <= years; year++) {
     await page.getByText('Write that it is over').click();
     await page.waitForSelector('.between');
     await page.locator('.between button').click();
-    await page.waitForSelector('.chance');
-    await page.locator('.chance input').first().fill('70');
-    const take = page.getByText('Take this one');
-    if (await take.count()) await take.click();
-    await page.waitForTimeout(300);
-    await shot('answers');
-    await page.getByText('Hand in the answers').click();
-    await page.waitForSelector('.between');
-    await page.locator('.between button').click();
-    await page.waitForFunction(() => document.querySelector('.plain h1')?.textContent === 'What was', undefined, { timeout: 180000 });
-    await shot('end');
+    await answers();
+    await last();
   }
 }
 

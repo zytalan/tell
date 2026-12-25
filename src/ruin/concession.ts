@@ -12,6 +12,7 @@ import { countKeys } from '../text/keys.ts';
 import type { Genre } from '../text/types.ts';
 import type { LectId } from '../tongue/types.ts';
 import type { Assay, Paper } from './assay.ts';
+import { footholds, type Footholds, type HoldKind } from './footholds.ts';
 import type { Concession, FieldNotebook, Site } from './types.ts';
 
 /** Below this the game asks for another seed. */
@@ -29,6 +30,8 @@ const ACCOUNTS: ReadonlySet<Genre> = new Set<Genre>(['receipt', 'ration-list', '
 const LETTERS: ReadonlySet<ScriptKind> = new Set<ScriptKind>(['alphabet', 'abjad', 'abugida']);
 /** So many texts are written out to see what stands in them. It takes some seconds. */
 const SAMPLE = 60;
+/** So many texts in the script that is met most a player has after five or six summers. */
+const DUG = 80;
 
 /** What a town brings to a concession, boiled down so that thousands of sets can be weighed. */
 interface Share {
@@ -62,6 +65,8 @@ interface Proof {
   things: number;
   /** Different names that stand in letters here and in syllables there. */
   names: number;
+  /** Of as many texts of one script as a player digs up in some years: words that give themselves away and still live. */
+  holds: Footholds | undefined;
 }
 
 interface Mark {
@@ -69,6 +74,8 @@ interface Mark {
   weight: number;
   /** Without it there is no game, however good the rest. */
   must: boolean;
+  /** Only the texts can tell. It has no part in the choice, but says how good the choice is. */
+  late?: boolean;
   of(set: readonly Share[], proof?: Proof): number;
   note(set: readonly Share[], proof: Proof): string;
 }
@@ -91,10 +98,16 @@ const drawn = (set: readonly Share[], proof?: Proof): number => Math.round(sum(s
 /** The rarer of the two is what counts. */
 const both = (set: readonly Share[]): number => Math.min(sum(set, (s) => s.letters.length), sum(set, (s) => s.syllables.length));
 
+const NAMED: Record<HoldKind, readonly [string, string]> = {
+  town: ['name of a mound', 'names of mounds'], number: ['number beside its figure', 'numbers beside their figures'], ware: ['ware beside its picture', 'wares beside their pictures'],
+  measure: ['measure', 'measures'], date: ['word of the date', 'words of the date'], title: ['title beside a name', 'titles beside names'],
+};
+
 const MARKS: readonly Mark[] = [
   { what: 'an archive in a script with few signs', weight: 3, must: true, of: (x) => grade(richest(x).worth, 25, 90), note: (x) => richest(x).note },
   { what: 'texts in a language that leads to a known one', weight: 3, must: true, of: (x) => grade(sum(x, (s) => s.akin), 30, 200), note: (x) => `${sum(x, (s) => s.akin)} texts, ${sum(x, (s) => s.line)} of them in the line of the last speaker` },
   { what: 'accounts with the word beside a picture of the thing, in such a language', weight: 3, must: true, of: (x, p) => grade(drawn(x, p), 25, 200), note: (x, p) => `${drawn(x, p)} texts, ${p.things} different things in the ${Math.min(SAMPLE, drawn(x))} that were looked at` },
+  { what: 'words that give themselves away and still live', weight: 3, must: true, late: true, of: (_, p) => grade(p?.holds?.all ?? 0, 10, 30), note: (_, p) => `${p.holds?.all ?? 0} different ones in ${p.holds?.texts ?? 0} texts in script ${p.holds?.script ?? '-'}: ${[...(p.holds?.by ?? [])].map(([k, n]) => `${n} ${NAMED[k][n === 1 ? 0 : 1]}`).join(', ') || 'none'}` },
   { what: 'names on the map that stand in the texts of their own town', weight: 2, must: true, of: (x) => grade(sum(x, (s) => (s.named ? 1 : 0)), 3, 7), note: (x) => x.filter((s) => s.named).map((s) => s.town).join(', ') || 'none' },
   { what: 'enough mounds', weight: 1, must: true, of: (x) => grade(x.length, LEAST, MOST - 2), note: (x) => `${x.length}` },
   { what: 'enough writing', weight: 1.5, must: true, of: (x) => grade(sum(x, (s) => s.papers), 100, 450), note: (x) => `${sum(x, (s) => s.papers)} texts at ${x.filter((s) => s.papers > 0).length} sites` },
@@ -105,18 +118,20 @@ const MARKS: readonly Mark[] = [
   { what: 'different ends', weight: 1, must: false, of: (x) => grade(union(x, (s) => s.fates).size, 3, 7), note: (x) => [...union(x, (s) => s.fates)].sort().join(', ') },
   { what: 'not too far to ride', weight: 0.5, must: false, of: (x) => clamp01(1.35 - sum(x, (s) => s.km) / Math.max(1, x.length) / 600), note: (x) => `${Math.round(sum(x, (s) => s.km) / Math.max(1, x.length))} km from the house of the last speaker on average` },
 ];
-const WHOLE = MARKS.reduce((a, m) => a + m.weight, 0);
 
 function weigh(set: readonly Share[], proof?: Proof): number {
   if (set.length === 0) return 0;
   let all = 0;
+  let whole = 0;
   let least = 1;
   for (const m of MARKS) {
+    if (m.late && !proof) continue;
     const x = m.of(set, proof);
     all += x * m.weight;
+    whole += m.weight;
     if (m.must) least = Math.min(least, x / ENOUGH);
   }
-  return (all / WHOLE) * (0.4 + 0.6 * least);
+  return (all / whole) * (0.4 + 0.6 * least);
 }
 
 const diggable = (s: Site): boolean => s.state !== 'under-sea' && s.state !== 'eroded' && s.height > 0.3 && s.strata.some((x) => x.kind === 'occupation');
@@ -198,8 +213,21 @@ function namesIn(x: unknown, into: Set<string>): Set<string> {
   return into;
 }
 
+/** The best foothold that a script of these mounds offers, as far as so many of its texts show it. */
+function hold(a: Assay, set: readonly Share[], notebooks: readonly FieldNotebook[]): Footholds | undefined {
+  const mounds = new Set(set.map((s) => s.town));
+  const papers = set.flatMap((s) => a.own(s.town).papers);
+  const count = new Map<ScriptId, Paper[]>();
+  for (const p of papers) for (const s of new Set(p.scripts)) count.set(s, [...(count.get(s) ?? []), p]);
+  return [...count]
+    .sort((x, y) => y[1].length - x[1].length || x[0] - y[0])
+    .slice(0, 2)
+    .flatMap(([script, of]) => footholds(a, some(of, DUG).map((p) => a.doc(p.plan.id)), mounds, notebooks).filter((h) => h.script === script))
+    .sort((x, y) => y.all - x.all)[0];
+}
+
 /** Looks into the texts of the chosen mounds, whether what was expected of them is there. */
-function prove(a: Assay, set: readonly Share[]): Proof {
+function prove(a: Assay, set: readonly Share[], notebooks: readonly FieldNotebook[]): Proof {
   const accounts = some(set.flatMap((s) => s.drawn), SAMPLE).map((p) => a.doc(p.plan.id));
   const beside = accounts.filter((d) => countKeys([d], a.scripts, a.history).scripts.some((k) => k.entries.both > 0)).length;
   const said = (list: readonly Paper[]): Set<string> => some(list, 4 * SAMPLE).reduce((all, p) => namesIn(a.corpus.writers.compose(p.plan).utterances, all), new Set<string>());
@@ -208,6 +236,7 @@ function prove(a: Assay, set: readonly Share[]): Proof {
     beside: accounts.length === 0 ? 0 : beside / accounts.length,
     things: Math.max(0, ...countKeys(accounts, a.scripts, a.history).scripts.map((k) => k.shown)),
     names: [...here].filter((n) => there.has(n)).length,
+    holds: hold(a, set, notebooks),
   };
 }
 
@@ -232,7 +261,7 @@ export function makeConcession(a: Assay, notebooks: readonly FieldNotebook[]): C
   const { centre, radius, set } = best;
   // So far only the sense of the texts was looked at. Now whether the names can really be read on the pieces, and the pictures seen.
   for (const s of set) s.named &&= a.ownName(s.town) !== undefined;
-  const proof = prove(a, set);
+  const proof = prove(a, set, notebooks);
   return {
     centre,
     radius,

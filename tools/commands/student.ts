@@ -6,6 +6,8 @@ import type { Evidence } from '../../src/desk/index.ts';
 import { nameCase, scholar } from '../../src/tongue/phon/index.ts';
 import { num, str, type Args, type Command } from '../args.ts';
 import { digOf, evenings, loadDesk, textsAt, townsNear, wordList, type DeskWorld, type TextInfo } from '../desk.ts';
+import { clueTable } from '../clues.ts';
+import { readingTable } from '../reading.ts';
 import { columns } from '../tongues.ts';
 
 /** "38:8100,191:8150": languages and the years in which their words were taken down. */
@@ -107,8 +109,10 @@ function experiment(args: Args): void {
 
 export default {
   name: 'student',
-  summary: 'the student at work: --seed a --lect 275 --script 3 --n 60 [--towns 220,159] [--notebooks 38:8100] [--evenings 24] [--loss 0.1] [--true]; --experiment --plan "name/seed/lect/script/notebooks/n;..."',
+  summary: 'the student at work: --seed a --lect 275 --script 3 --n 60 [--towns 220,159] [--notebooks 38:8100] [--evenings 24] [--loss 0.1] [--true]; --clues or --reading [--seeds a,b,c] [--years 1,2,3,5,8] [--scripts 1] [--all] [--months 12 --gods 10 --towns 40: as if these names had been asked for]: the desk of a sensible player; --experiment --plan "name/seed/lect/script/notebooks/n;..."',
   run(args) {
+    if (args.clues === 'true') return console.log(clueTable(str(args, 'seeds', 'a,b,c').split(','), str(args, 'years', '1,2,3,5,8').split(',').map(Number), num(args, 'scripts', 1), args.all === 'true'));
+    if (args.reading === 'true') return readingTable(str(args, 'seeds', 'a,b,c').split(','), str(args, 'years', '1,2,3,5,8').split(',').map(Number), num(args, 'scripts', 1), args.all === 'true', { months: num(args, 'months', 0), gods: num(args, 'gods', 0), towns: num(args, 'towns', 0) });
     if (args.experiment === 'true') return experiment(args);
     one(loadDesk(str(args, 'seed', 'a')), args);
   },

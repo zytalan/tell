@@ -29,12 +29,13 @@ export function ending(r: Reveal, v: View): string[] {
   for (const s of r.signs.slice(0, 30)) out.push(`  ${s.name.padEnd(6)} ${String(s.uses).padStart(4)}  ${s.truly}${s.form ? ` ${scholar(s.form)}` : ''}${s.yours ? `   yours: ${s.yours.t === 'sound' ? scholar(s.yours.form) : JSON.stringify(s.yours)} ${s.right ? 'right' : 'wrong'}` : ''}`);
   out.push(`  ... ${r.signs.length} in all`, '', 'WORDS', '');
   for (const [name, list] of [['best', r.readings.best], ['strangest', r.readings.strangest]] as const) for (const w of list) out.push(`  ${name.padEnd(9)} ${scholar(w.yours).padEnd(18)} ${scholar(w.truly).padEnd(18)} ${w.means}${w.gloss ? ` (yours: ${w.gloss})` : ''} ${w.alike.toFixed(2)}`);
+  if (r.readings.best.length === 0) out.push('  None was read.');
   out.push('', 'LANGUAGES', '');
   for (const l of r.languages.list) out.push(`  ${scholar(l.name).padEnd(18)} ${l.words} words, ${pc(l.share)}${l.read ? ', read' : ''}`);
   out.push('', 'WHAT HAPPENED', '');
   for (const c of r.chronicle) {
-    out.push(`  Mound ${v.mounds[c.mound]!.no}, ${scholar(c.was)}`);
-    for (const l of c.layers) out.push(`      ${l.label.padEnd(8)} ${l.from} to ${l.to}: ${l.what}`);
+    out.push(`  Mound ${v.mounds[c.mound]!.no}, ${scholar(c.was)}${c.plain ? `, which is ${c.plain}` : ''}`);
+    for (const l of c.layers) out.push(`      ${l.label.padEnd(8)} ${l.from === l.to ? l.from : `${l.from} to ${l.to}`}: ${l.what}`);
   }
   out.push('', 'THE STORY', '');
   for (const x of r.story) out.push(`  ${x.told}\n      ${x.was}`);

@@ -21,7 +21,7 @@ let shop: Workshop | undefined;
 const keyOf = (id: PieceId): string => `${game.peek()?.seed}/${game.peek()?.no}/${id}`;
 
 /** The address of a small photograph. */
-function photographOf(id: PieceId): Promise<string> {
+export function photographOf(id: PieceId): Promise<string> {
   const key = keyOf(id);
   let p = kept.get(key);
   if (!p) {

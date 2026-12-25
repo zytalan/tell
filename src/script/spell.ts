@@ -50,6 +50,13 @@ const SIGN = 0.3;
 /** Dearer than this no single sound may be. */
 const TOO_WRONG = 2.3;
 
+/**
+ * r, its tap and its glide are one and the same to the table of distances. A people that has two of them does not think so, and
+ * where there is a letter for each the school keeps them apart: such twins count as far from each other as o from u.
+ */
+const TWINS = 0.16;
+const unlike = (a: number, b: number): number => (a === b ? 0 : distance(a, b) || TWINS);
+
 const LETTERS: ReadonlySet<ScriptKind> = new Set(['abjad', 'alphabet']);
 
 /** Which consonant signs can stand for a vowel in a script that has none for it: w for u, j for i, the throat for a. */
@@ -112,13 +119,13 @@ export class Speller {
     for (const entry of this.entries) {
       const f = entry.form;
       const c = f.charCodeAt(0);
-      let first = WRONG * distance(s, c);
+      let first = WRONG * unlike(s, c);
       if (vowel && !isVowel(c) && this.kind === 'abjad' && f.length === 1) for (const [m, price] of MOTHERS) if (m === c) first = Math.min(first, price(s));
       // A vowel is no consonant, whatever the mouth does.
       if (vowel !== isVowel(c) && this.kind !== 'abjad') first += 1.2;
       if (first <= TOO_WRONG) list.push({ entry, first, tail: false });
       if (!vowel && f.length === 2 && isVowel(c) && !isVowel(f.charCodeAt(1))) {
-        const last = WRONG * distance(s, f.charCodeAt(1));
+        const last = WRONG * unlike(s, f.charCodeAt(1));
         if (last <= TOO_WRONG) list.push({ entry, first: last, tail: true });
       }
     }
@@ -200,7 +207,7 @@ export class Speller {
           if (!isVowel(want) && !isVowel(f.charCodeAt(k - 1))) while (p < n && isVowel(b.charCodeAt(p))) c += this.skip(b, form, p++);
           const got = p < n ? b.charCodeAt(p) : 0;
           if (got !== 0 && isVowel(got) === isVowel(want)) {
-            const d = WRONG * distance(got, want);
+            const d = WRONG * unlike(got, want);
             if (d > TOO_WRONG) ok = false;
             c += d;
             p++;

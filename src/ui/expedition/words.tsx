@@ -5,8 +5,9 @@ import type { Form } from '../../tongue/types.ts';
 import { nameCase, scholar } from '../../tongue/phon/ipa.ts';
 import { Hear } from '../parts/hear.tsx';
 
-/** A name as one writes it on a map, without the marks of the notebook. */
-export const nameOf = (m: Pick<MoundView, 'name'>): string => nameCase(m.name);
+/** A name as one writes it on a map, without the marks of the notebook. The catch in the throat is set as a proper apostrophe. */
+export const named = (form: Form): string => nameCase(form).replace(/'/g, '\u2019');
+export const nameOf = (m: Pick<MoundView, 'name'>): string => named(m.name);
 
 /** The word as it was taken down, with every mark. */
 export const taken = (form: Form): string => scholar(form);
@@ -52,6 +53,16 @@ export const numeralOf = (v: Pick<View, 'layers'>, id: LayerId): string => {
   return l ? numeral(l) : '';
 };
 
+/** Plain text as a compositor sets it: curly quotes, one sign for three points, a dash that is a dash. */
+export const typeset = (s: string): string =>
+  s
+    .replace(/\.\.\./g, '\u2026')
+    .replace(/(^|[\s(\u2014\u2013])"/g, '$1\u201c')
+    .replace(/"/g, '\u201d')
+    .replace(/(^|[\s(\u201c])'(?=\w)/g, '$1\u2018')
+    .replace(/'/g, '\u2019')
+    .replace(/ - /g, ' \u2013 ');
+
 /** A sentence of the engine with its foreign words set in italics, each to be heard. */
 export function Sentence({ of, names, quiet }: { of: Said; names?: boolean; quiet?: boolean }) {
   return (
@@ -60,7 +71,7 @@ export function Sentence({ of, names, quiet }: { of: Said; names?: boolean; quie
         const at = /^\{(\d+)\}$/.exec(part)?.[1];
         if (at === undefined) return part;
         const form = of.said?.[Number(at)] ?? '';
-        const written = names === false ? taken(form) : nameCase(form);
+        const written = names === false ? taken(form) : named(form);
         return (
           <span key={i} class="heard">
             {names === false ? <i class="word">{written}</i> : <span title={taken(form)}>{written}</span>}

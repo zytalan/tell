@@ -105,6 +105,126 @@ export const BY_CONCEPT: Partial<Record<ConceptId, Shelf<WordRemark>>> = {
   path: ['If two can walk on it side by side and quarrel, it is a road.'],
   horn: ['One you drink from and one you blow. Do not mix them up, there was one who did.'],
 
+  // -- The yard ---------------------------------------------------------------------------------------------------------------
+  cow: [
+    (x) => x.herd('cow') && 'Ours has a name. You do not call her by the word, or she looks round to see who is meant.',
+    (x) => x.herd('cow') && 'You put your forehead against her. So early in the morning nobody else lets you.',
+    (x) => x.herd('cow') && 'When she lies down in the middle of the field it will rain, or she is tired. My father said that this was how one knew.',
+    (x) => !x.herd('cow') && 'They had them in the next village. We got the milk, and the talk about the milk.',
+  ],
+  ox: [
+    'He was a bull once and does not remember. One wants him like that.',
+    'They go in twos. If one of them died you did not have half a team. You had an ox that stood about.',
+    (x) => x.pa.trade === 'farmer' && 'My father talked to his, out there. In the house he did not talk so much. We used to go and listen behind the wall.',
+  ],
+  bull: ['There was one for the whole village, and nobody wanted to have him.', 'He was fetched once a year, and always there was a new piece of fence to pay for.', gentle('He let himself be led by a girl of six, on a string. It was the string that he believed in.')],
+  calf: [(x) => x.herd('cow') && 'If you stand still it sucks at your coat. I have had coats that were longer on one side.', 'One also says it of a big boy who has sat down on something.'],
+  pig: [
+    (x) => x.herd('pig') && 'He had a name until the autumn. From then on one said the pig.',
+    (x) => x.herd('pig') && 'They know when the day has come. Everybody is so friendly.',
+    (x) => !x.herd('pig') && 'Those who keep them say that they are clean. They say it while they are washing their hands.',
+  ],
+  donkey: [
+    (x) => x.herd('donkey') && 'When he stops you can hit him or you can sit down. It takes the same time.',
+    (x) => x.herd('donkey') && 'If you talked too long he went home without you. You met him at the gate, and he looked at you.',
+    (x) => !x.herd('donkey') && 'We had the word and no donkey. The word was not lying idle.',
+  ],
+  ram: ['There was one who waited behind the wash house. Not every day. That was the bad thing about it.', (x) => x.herd('sheep') && 'For eleven months you can talk to him.'],
+  ewe: [
+    (x) => x.herd('sheep') && 'If she will not have the lamb you tie the skin of her dead one round it. Then she will. I was always sent out for that, and always looked through the crack.',
+    'You say that when you are buying. Once she is at home she is a sheep.',
+  ],
+  kid: [(x) => x.herd('goat') && 'On the first day it stands on its mother, and on the second it stands on the table.', (x) => x.herd('goat') && 'You must not laugh at it. It does it again if you laugh.', 'You say it to children too, and they are proud until they have seen one.'],
+  hen: [
+    (x) => x.herd('hen') && 'If you want to find out where she lays you have to look as if you were looking for something else.',
+    (x) => x.herd('hen') && 'She can count to one. You leave her one egg, and for her they are all there.',
+    (x) => !x.herd('hen') && 'Too cold for them here, or they do not like us.',
+  ],
+  goose: [
+    (x) => x.herd('goose') && 'Better than a dog. A dog you can give something.',
+    (x) => x.herd('goose') && x.sib !== undefined && `${Cap(x.my(x.sib))} was bitten by one, and from then on ${he(x.sib)} could run.`,
+    (x) => !x.herd('goose') && 'They fly over. When they fly over, my mother said, one counts the wood.',
+  ],
+
+  // -- The storeroom -----------------------------------------------------------------------------------------------------------
+  barley: [
+    (x) => x.grows('barley') && 'It pricks. You still have it in your shirt when it is snowing.',
+    (x) => x.grows('barley') && 'The bread of it you have to eat today. Tomorrow you can build with it.',
+    (x) => !x.grows('barley') && 'That came in sacks, for people with a weak stomach.',
+  ],
+  wheat: [
+    (x) => x.grows('wheat') && 'You bite on a grain. If it cracks you may cut, and if it gives you go home again.',
+    (x) => x.grows('wheat') && (x.grows('barley') || x.grows('millet')) && 'That one we sold. What we ate was the other.',
+    (x) => !x.grows('wheat') && 'White bread. That was when somebody had died.',
+  ],
+  millet: [
+    (x) => x.grows('millet') && 'The birds know the day better than you do. We stood there with pot lids, all the children, and hated it.',
+    (x) => x.grows('millet') && x.herd('hen') && 'At weddings one threw it. So the hens came to every wedding.',
+    (x) => !x.grows('millet') && 'The teacher’s wife had some for a bird in a cage. For people I have never seen it.',
+  ],
+  rice: [
+    (x) => x.grows('rice') && 'Your feet are in the water and your head is in the sun, and between them is your back.',
+    (x) => x.grows('rice') && 'If there was none of it you had not eaten. You had only had something.',
+    (x) => !x.grows('rice') && 'It is sold in bags. The word is older than the bags, I do not know how that can be.',
+  ],
+  flour: ['The door of the cupboard always had my mother’s hand on it, in flour. One could see how tall she was.', 'One sifts it because of the beetles. If there are guests one says: because of the lumps.'],
+  bean: [
+    (x) => x.grows('bean') && 'They climb up everything that stands still. My grandfather did not sit in the garden for long.',
+    'You put them in water the evening before. If you forgot, then there was no dinner, and everybody knew whose turn it had been.',
+  ],
+  wine: ['It is for guests, and the guests know where it stands.', 'My father took it for his stomach. His stomach was at its worst at weddings.'],
+  jar: [
+    (x) => x.me.trade === 'potter' && 'To pull it up takes one breath. Then you wait for nine days to see whether it cracks.',
+    'The lid is always from another one.',
+    'You carry it on the hip, and in time that hip is higher. Look at the old women when they stand and wait.',
+  ],
+  basket: ['With the bottom you quarrel until the third row. After that it makes itself.', 'There was one with a lid, for eggs and for the cat. The cat remembered it.'],
+  sack: ['When it is worn out you make an apron of it. I went to school in one. One could still read what had been in it.', 'Two people carry it better than one, and both of them carry more than the other.'],
+  cheese: [
+    (x) => (x.herd('goat') || x.herd('sheep') || x.herd('cow')) && 'You turn it every day and say nothing while you do. Why, I do not know. One said nothing.',
+    'The knife ought to come out clean. If it does not come out at all, it is from my aunt.',
+  ],
+
+  // -- Metals and weights ---------------------------------------------------------------------------------------------------------
+  copper: [
+    (x) => x.me.trade === 'smith' && 'That one is good-natured. It lets you take a thing back. Iron forgives nothing.',
+    'We had a kettle of it. One saw oneself in it with a very big nose, and pulled faces, and then the milk boiled over.',
+  ],
+  bronze: ['The bell is of that. For a funeral it is a good bell. For a wedding it does what it can.', 'It is the same colour as the other one, only it knows more.'],
+  tin: ['A man came round and put it into the pans. He slept in the shed and he sang, and after that we could eat out of them again.', 'It cries when you bend it. You did not know that. Bend some.'],
+  iron: [
+    (x) => x.me.trade === 'smith' && 'While it is red you may have opinions. After that you have what you have.',
+    (x) => x.land.snow && 'Do not put your tongue on it in winter. Everybody has been told that, and everybody has done it.',
+    'A nail was something. You pulled it out, you hit it straight, you put it in your pocket, and then you sat down.',
+  ],
+  lead: [
+    (x) => (x.land.sea || !!x.land.river) && 'It hung on the nets, below. A boy from our row used to chew on it. He is a policeman now.',
+    'You pour it into water when the year turns, and then it is a ship, or a man on a horse. It is always a lump.',
+  ],
+  pound: ['Ours was a stone by the door. When we bought, my mother took the other one.'],
+  ounce: ['That is for medicine, and for people who sell gold. We had a pinch.'],
+  cubit: [
+    (x) => x.soul('uncle') && 'From here to the elbow. So one sent my uncle to buy cloth. He had the arms for it.',
+    'Mine has got shorter. The door has not.',
+  ],
+  heavy: ['Of a sack. Of bread that has not risen. Of a child that has gone to sleep.', 'The way there it is not. On the way back it is.'],
+  timber: [
+    (x) => x.me.trade === 'carpenter' && 'It goes on working long after you have stopped. At night you hear it, up in the roof.',
+    'As long as it stands there it is a tree. When somebody owes you money for it, it is this.',
+  ],
+
+  // -- Counting ----------------------------------------------------------------------------------------------------------------------
+  one: ['When two people lift something, nobody lifts at that one.', 'When you call a child it is still nothing. At three it comes.'],
+  two: ['Eyes, shoes, and the opinions in my sister’s house.'],
+  three: ['At that one you lift. The guest lifts one too early, always.'],
+  four: ['A table, a beast, a house. With one less it rocks.'],
+  five: [(_, f) => f.also.includes('hand') && 'That is the hand as well. So far anybody can count.', 'For the next one you have to put down what you are holding.'],
+  six: ['There it gets difficult, because the first hand is full.'],
+  seven: ['We had a game with stones, and whoever had so many had to shut his eyes. I do not remember what for.'],
+  eight: [(x) => x.sib !== undefined && `When we played at hiding, ${x.my(x.sib)} went straight from seven to nine. ${Cap(he(x.sib))} found everybody.`],
+  ten: ['Then the fingers are used up, and one makes a mark on the door post. There are still some there, from my father. Nobody knows what of.'],
+  twenty: ['Fingers and toes. For more you need a second person.'],
+
   // -- Sky and weather ------------------------------------------------------------------------------------------------------
   sky: [brusque('What about it? It is up there.'), 'You look at it in the morning. Then you look at the neighbour’s washing, whether she thinks the same.'],
   sun: ['My father took his hat off to it. In the evening he kept it on.', (x) => x.land.wet && 'I will tell you the word and you must imagine the rest.'],
@@ -160,7 +280,7 @@ export const BY_CONCEPT: Partial<Record<ConceptId, Shelf<WordRemark>>> = {
   bread: ['Yesterday’s is better. With milk on it.', 'Never upside down. If it lies upside down somebody at the table is lying. We turned it over behind my uncle’s back.'],
   meat: ['Twice a month, and when something died.'],
   milk: [(x) => x.me.souls.some((q) => q.key.startsWith('younger')) && 'The skin on it was for the youngest. I had it for two years, and then there was a new one.', 'If it turns you say nothing and make cheese.'],
-  oil: ['You put it on hinges, on salad and on the dead. Not from the same jug.'],
+  oil: ['You put it on hinges, on salad and on the dead. Not from the same jug.', 'It finds the hole in the jar before you do.'],
   eat: [
     (x) => `You say that to a guest before he sits down. ${x.phrase('Eat.', do_('eat'))}. You do not ask him if he is hungry. What is he to say?`,
     'It is not the same as having supper. For supper there was an order.',
@@ -357,12 +477,12 @@ export const BY_CONCEPT: Partial<Record<ConceptId, Shelf<WordRemark>>> = {
   buy: ['Twice a year. Iron and shoes. The rest one had or did not have.'],
   sell: ['You say you do not want to. Then you have to wait. My mother could wait until it was dark.'],
   price: ['He says it and you laugh. Then you say it and he laughs. Then it is the price.'],
-  silver: ['We had one piece. It was in the wall. It is not there now, you need not look.'],
+  silver: ['We had one piece. It was in the wall. It is not there now, you need not look.', 'It goes black when nobody looks at it. My mother rubbed it once a year. Both spoons.'],
   weigh: ['With the thumb, if you are the shopkeeper.'],
   measure: ['Three fingers, a hand, an arm. My mother’s arm. After that the cloth got shorter.'],
   debt: ['You do not ask for it. You go and sit in his kitchen.'],
   deceive: [(x) => cattle(x) !== 'dog' && `With a ${cattle(x)} it is not called that. With a ${cattle(x)} it is called selling.`],
-  gold: ['I have seen some. In a mouth.'],
+  gold: ['I have seen some. In a mouth.', 'If somebody says of you that you have a heart of it, he wants something carried.'],
   share: ['Whoever cuts takes last.'],
 
   // -- Counting ------------------------------------------------------------------------------------------------------------------------------
@@ -379,7 +499,11 @@ export const BY_CONCEPT: Partial<Record<ConceptId, Shelf<WordRemark>>> = {
   near: ['If you call and they answer.'],
   carry: ['The women on the head, the men on the back, the priest in front.'],
   cart: ['Ours had a wheel that sang. My mother heard it from the bend and put the soup on.'],
-  horse: [(x) => x.has('horse') && 'I sat on one once. It noticed.'],
+  horse: [
+    (x) => x.has('horse') && 'I sat on one once. It noticed.',
+    (x) => x.herd('horse') && 'You do not say that one is good while the owner is standing there. It gets dearer.',
+    (x) => !x.herd('horse') && 'One came with the doctor. Later the doctor came without it. For us children that was a loss.',
+  ],
   wander: ['Of people. Of a cow one says that she is looking for something.'],
 
   // -- War --------------------------------------------------------------------------------------------------------------------------------------

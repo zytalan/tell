@@ -17,7 +17,7 @@ function core(f: Form): [consonant: number, vowel: number] {
 }
 
 /** Alike enough that somebody who says it so would be understood: the same place and nearly the same manner, the next vowel at most. */
-const near = (a: number, b: number, limit: number): boolean => (a === 0 || b === 0 ? a === b : distance(a, b) <= limit);
+export const near = (a: number, b: number, limit: number): boolean => (a === 0 || b === 0 ? a === b : distance(a, b) <= limit);
 
 export interface SortScore {
   /** Share of specimens that are the main sign of their type; share that stand in the main type of their sign; types and signs. */

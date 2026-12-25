@@ -10,8 +10,8 @@ import type { God } from './gods.ts';
 import type { Page } from './page.ts';
 import type { Clause, ConceptId, Named, NP, Utterance } from './say.ts';
 import {
-  a, about, against, along, and, as, asIf, asks, at, before, both, but, c, can, cannot, did, do_, does, doing, dont, during, ere, for_, from, gap, has, he, I, if_, is, isit, it, like, may, mayBe,
-  mayNot, more, my, named, not, of, on, our, pl, price, r, s, since, some, someone, soThat, that, the, the_, then, thepl, they, this1, this_, through, to, under, until, wants, was, we, when,
+  a, about, against, along, and, andThen, as, asIf, asks, at, before, both, but, c, can, cannot, did, do_, does, doing, dont, during, ere, for_, from, gap, has, he, I, if_, is, isit, it, like, may, mayBe,
+  mayNot, more, my, named, not, of, on, our, pl, price, r, s, since, some, someone, soThat, that, the, the_, thepl, they, this1, this_, through, to, under, until, wants, was, we, when,
   where, will, with_, you, your,
 } from './say.ts';
 import { stateName, tale, townName } from './tidings.ts';
@@ -62,7 +62,7 @@ const REMARKS: Partial<Record<HEventType, Pool>> = {
   siege: [[is(c('bread'), 'expensive', 'there')], [does('come', some('no', 'news'), from(the('town')))]],
   conquest: [[is(the('king', { adj: ['new'] }), like(the('king', { adj: ['old'] })))], [will('pay', we, the('tax'), 'still')]],
   raid: [[do_('to-guard', the('sheep', { num: 'pl' }))]],
-  death: [[then(did('weep', we), did('drink', we))], [does('know', nobody, asks('who', will('reign', it)))]],
+  death: [[andThen(did('weep', we), did('drink', we))], [does('know', nobody, asks('who', will('reign', it)))]],
   accession: [[does('say', others, that(is(man, 'just'))), does('say', they, that_, 'always')], [does('know', nobody, of('mother', man))]],
   rebellion: [[dont('speak', about(it), at(the('street')))]],
   treaty: [[can(thepl('merchant'), 'come', 'again')], [does('believe', my('father'), it, not)]],

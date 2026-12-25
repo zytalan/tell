@@ -17,6 +17,9 @@ Everything is made on demand from the seed; nothing is stored.
 | `fate.ts` | `Papers`: follows every document through use, sacks, fires, booty, reuse, rubbish and ground to the pieces that are left |
 | `object.ts` | `ObjectMaker`: layout of the text on the object, chiselled names, `objectSpec`, `signs` with their legibility |
 | `index.ts` | `makeRuins(planet, history, corpus, scripts)`; `Country` is the part that needs no documents |
+| `assay.ts`, `notebooks.ts`, `questions.ts` | what a town kept and in which languages; the visitors' word lists; the questions of the Institute with their evidence |
+| `concession.ts` | where the Institute gets leave to dig: circles around the last speaker's house, weighed by `MARKS` |
+| `footholds.ts` | words that give themselves away and still live: names of mounds, numbers beside figures, wares beside pictures, measures, dates, titles |
 
 ## Rules the code keeps
 
@@ -26,6 +29,13 @@ Everything is made on demand from the seed; nothing is stored.
 - What an army might take (`worthTaking`) is looked for in the capital of whoever took it, and nowhere else.
 - `legible` is an estimate at nine points of each sign from the renderer's own wear field (`wearAt`, same seed) and the scars. Against `legibility` of a rendered find it differs by 0.02 to 0.15, most where signs are only a few pixels high in the picture.
 - Lines are the lines of the text (`SeenSign.line`, `nth`). When these would not fit on the object the writer runs on, and one line of the text can stand in two rows.
+
+## The score of a concession
+
+`MARKS` in `concession.ts`: what must be there, or there is no game (`must`), and what is good to have. Thousands of sets are weighed without looking into a text; the one that is
+chosen is then looked into (`prove`), and only then come the marks that are `late`. They change the score and not the choice, so a and b have the mounds they always had. `footholds` takes
+80 texts of each of the two scripts met most, what a player has after five or six summers, and counts different words whose meaning shows without reading (`docs/spec/keys.md`, section 6) and whose child is in
+the mouth of the speaker or in a notebook: ten are enough, thirty are plenty. Every change in `src/ruin` makes all tables anew, half a minute to a minute for each world.
 
 ## Commands
 

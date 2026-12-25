@@ -41,6 +41,14 @@ export class Numbers {
     return Math.max(1, Math.round(x));
   }
 
+  /** The whole curve as points: the head counts, then every ten years, and year by year from a year on. */
+  curve(from: number): [year: number, heads: number][] {
+    const out: [number, number][] = this.counts.map((c) => [c.year, c.heads]);
+    for (let y = this.end + 10; y < from; y += 10) out.push([y, this.speakers(y)]);
+    for (let y = Math.max(from, this.end + 1); y <= this.now; y++) out.push([y, this.speakers(y)]);
+    return out;
+  }
+
   /** The first year in which there were no more than so many. */
   downTo(n: number): number {
     let year = this.now;

@@ -6,7 +6,8 @@
  * side met them, mounds by their distance from the speaker's house, layers and wares as they came to light. Whoever adds a field here adds
  * it to `seen.ts`, and `test/game.test.ts` walks through it looking for what must not be known.
  */
-import type { Direction, Evidence, Fact, KnownId, MoundId, PieceId, SignList, SpecimenId, Text, TypeId, Value, Weight } from '../desk/types.ts';
+import type { Direction, Evidence, Fact, Hand, KnownId, MoundId, PieceId, SignList, SpecimenId, Text, TypeId, Value, Weight } from '../desk/types.ts';
+import type { PictureSign } from '../desk/pictures.ts';
 import type { ConceptId } from '../history/types.ts';
 import type { Soil } from '../ruin/types.ts';
 import type { Support } from '../text/types.ts';
@@ -46,10 +47,11 @@ export type Action =
   | { t: 'relink'; context: ContextId; layer: LayerId | 'new' }
   | { t: 'call'; layer: LayerId; name: string }
   // The desk
-  | { t: 'value'; type: TypeId; value?: Value }
+  /** Written in ink if `hand` does not say otherwise: pencil is a guess, which the student may rub out. */
+  | { t: 'value'; type: TypeId; value?: Value; hand?: Hand }
   | { t: 'meaning'; word: string; means?: string }
   | { t: 'ending'; ending: string; does?: string }
-  | { t: 'equate'; word: string; known?: KnownId; mound?: MoundId }
+  | { t: 'equate'; word: string; known?: KnownId; mound?: MoundId; hand?: Hand }
   | { t: 'unequate'; word: string }
   | { t: 'laws'; from: number; to: number; rules: string[] }
   | { t: 'join'; a: PieceId; b: PieceId }
@@ -86,6 +88,8 @@ export type AskedFor =
   | { t: 'write'; script: number }
   /** A school notebook and a pencil are left: what comes to them until the next winter stands in it. Once in a game. */
   | { t: 'book' }
+  /** Drawings are laid on the table, at most `MOST_SHOWN` (src/speaker/types.ts): of every sign the clearest there is. */
+  | { t: 'show'; types: TypeId[] }
   | { t: 'sit' };
 
 export type Publication =
@@ -220,6 +224,8 @@ export interface MoundView {
   relief: number[];
   /** Weeks somebody walked it with a drawing board. */
   walked: number;
+  /** The year in which that was done last: the rains of later winters may have opened something since. */
+  walkedIn?: number;
   /** Per square what shows of the topmost walls: index into `SHOWS`, or -1 where nothing does. Empty before the first walk. */
   sketch: number[];
   pits: PitView[];
@@ -409,6 +415,8 @@ export interface ScriptView {
   runs: Direction;
   sure: number;
   texts: Text[];
+  /** Signs that stand beside figures and are pictures of what is counted, by all that can be seen: those that do so most first. What one would lay before the speaker. */
+  pictures: PictureSign[];
   /** Each count beside what the same values dealt out at random would give. */
   weights: Weight[];
 }
@@ -453,6 +461,8 @@ export interface Reveal {
   /** What each recorder did not hear. */
   recorders: { source: number; notes: string[] }[];
   languages: { spoken: number; read: number; list: LanguageReveal[] };
+  /** The house: when they were born and in which year they died (missing while they live), and how many spoke the language in which year. */
+  house: { born: number; died?: number; spoke: [year: number, heads: number][] };
 }
 
 export interface QuestionReveal {
@@ -461,7 +471,8 @@ export interface QuestionReveal {
   options: Said[];
   truth: number;
   chances: number[];
-  ways: { how: string; witnesses: { says: Said; mound?: MoundId; held: boolean; near?: string }[] }[];
+  /** `piece`: the one in hand. `lies`: where the one lay that nobody found, at a mound where somebody dug. */
+  ways: { how: string; witnesses: { says: Said; mound?: MoundId; held: boolean; near?: string; piece?: PieceId; lies?: { square: SquareNo; depth: number } }[] }[];
 }
 
 export interface SignReveal {
@@ -486,8 +497,12 @@ export interface WordReveal {
 
 export interface ChronicleReveal {
   mound: MoundId;
+  /** Its sheet in the Observatory. */
+  town: number;
   /** The town as it was called in its own time, and what that meant. */
   was: Form;
+  /** The same in plain English, as the questions, the story and the layers call it: "Black-Harbour". */
+  plain?: string;
   layers: { label: string; from: number; to: number; what: string }[];
 }
 

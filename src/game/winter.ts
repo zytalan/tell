@@ -1,6 +1,7 @@
 /** The evenings. The player says what to ask for; what is read aloud and what is taught comes out of the notebook as it stands. */
 import { read, textsOf } from '../desk/index.ts';
-import type { Asked, Aloud, Scene, TaughtSign } from '../speaker/types.ts';
+import type { Glyph } from '../script/types.ts';
+import { MOST_SHOWN, type Asked, type Aloud, type Scene, type TaughtSign } from '../speaker/types.ts';
 import { TOPICS } from '../tongue/concepts/index.ts';
 import type { Desk } from './autumn.ts';
 import { notebookOf } from './autumn.ts';
@@ -42,10 +43,21 @@ export function askFor(t: Table, s: State, desk: () => Desk, a: AskedFor): Asked
     }
     case 'book':
       return s.evenings.some((e) => e.asked.t === 'book') ? 'The notebook is there already.' : { t: 'book' };
+    case 'show': {
+      const types = [...new Set(a.types)];
+      if (types.length === 0) return 'Nothing has been laid out to be shown.';
+      if (types.length > MOST_SHOWN) return `More than ${MOST_SHOWN} drawings are too many for one evening.`;
+      const d = desk();
+      if (types.some((id) => !d.signs.types[id]?.members.length)) return 'There is no such sign.';
+      return { t: 'show', signs: types.map((id) => ({ name: d.signs.types[id]!.name, glyph: clearest(d, id) })) };
+    }
     case 'sit':
       return { t: 'sit' };
   }
 }
+
+/** The drawing of a sign that one would show somebody. */
+const clearest = (d: Desk, type: number): Glyph => d.evidence.specimens[d.signs.types[type]!.best]!.glyph;
 
 /** The signs that are used most among those with a sound, first those that were not taught yet. */
 function lesson(s: State, d: Desk, script: number): TaughtSign[] {
@@ -57,7 +69,7 @@ function lesson(s: State, d: Desk, script: number): TaughtSign[] {
     })
     .sort((a, b) => Number(taught.has(a.x.name)) - Number(taught.has(b.x.name)) || b.x.members.length - a.x.members.length || a.x.id - b.x.id)
     .slice(0, LESSON)
-    .map(({ x, form }) => ({ name: x.name, glyph: d.evidence.specimens[x.best]!.glyph, sound: form }));
+    .map(({ x, form }) => ({ name: x.name, glyph: clearest(d, x.id), sound: form }));
 }
 
 /** What was said goes onto cards, each word once: the first time they said it. */

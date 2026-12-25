@@ -1,4 +1,4 @@
-/** Everything the tests of the writing systems need, in one place, because they load it in a way of their own: see `test/ruin.test.ts`. */
+/** Everything the tests of the writing systems need. */
 export { describe as lookAt, distance } from '../../src/script/compare.ts';
 export { goodsIn, isCounted, isGoods, isPictured } from '../../src/script/goods.ts';
 export { dehydrateScripts, hydrateScripts, makeScripts } from '../../src/script/index.ts';

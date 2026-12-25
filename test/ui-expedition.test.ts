@@ -327,7 +327,8 @@ describe('the page between two seasons', () => {
     const { head, text } = turning(view({}), 'autumn');
     expect(head).toBe('Autumn');
     expect(text[0]).toBe(`31 pieces are on the desk, all of them from the burnt rooms at ${nameCase('tata')}.`);
-    expect(text[1]).toContain('12.4 m down');
+    // A number and its unit are never parted at the end of a line.
+    expect(text[1]).toContain('12.4\u00a0m down');
     expect(turning(view({ pieces: [] }), 'autumn').text[0]).toBe('Nothing with writing on it came up this summer.');
   });
 

@@ -2,12 +2,9 @@
  * The game as a player meets it: that the same actions give the same game, that it refuses with a reason, that a view holds
  * nothing that nobody has seen, and that what is asked of a rule is so.
  */
-import { tsImport } from 'tsx/esm/api';
 import { beforeAll, describe, expect, it } from 'vitest';
+import * as kit from './fixtures/game.ts';
 import type { Action, Expedition, Outcome, Table, View } from './fixtures/game.ts';
-
-// vitest's own loader takes `src/text/say.ts` for a promise, since it exports a `then`.
-const kit = (await tsImport('./fixtures/game.ts', import.meta.url)) as typeof import('./fixtures/game.ts');
 
 let t: Table;
 let g: Expedition;
@@ -17,7 +14,7 @@ const shown: unknown[] = [];
 beforeAll(() => {
   t = kit.loadTable('a');
   const week = (news: unknown, v: View): void => void shown.push(news, v);
-  g = kit.play(t, { years: 3, quick: true, week });
+  g = kit.play(t, { years: 3, teams: 1, quick: true, week });
   shown.push(g.view, g.desk);
 }, 240_000);
 
@@ -62,6 +59,23 @@ describe('replay', () => {
   }, 60_000);
 });
 
+describe('layers', () => {
+  it('lie in one order on the whole mound, and in every pit as the pit shows them', () => {
+    let seen = 0;
+    for (const x of shown) {
+      const v = x as View;
+      if (!v.mounds) continue;
+      for (const m of v.mounds)
+        for (const pit of m.pits) {
+          const places = pit.contexts.map((c) => m.layers.indexOf(v.contexts[c]!.layer));
+          expect(places.every((at, i) => at >= 0 && (i === 0 || at > places[i - 1]!)), `mound ${m.no}, square ${pit.square}: ${places.join(' ')}`).toBe(true);
+          seen += places.length;
+        }
+    }
+    expect(seen).toBeGreaterThan(300);
+  });
+});
+
 describe('refusals', () => {
   it('say in a sentence why, and change nothing', () => {
     const x = new kit.Expedition(t);
@@ -89,11 +103,42 @@ describe('refusals', () => {
   });
 });
 
+describe('the letters', () => {
+  it('hold no number and no name that is not so', () => {
+    const v = g.view;
+    const mine = v.letters.filter((l) => l.from === 'institute');
+    expect(mine.length).toBe(3);
+    expect(mine.at(-1)!.text.some((x) => x.text.includes(`${kit.inFigures(v.pieces.length)} inscribed pieces`))).toBe(true);
+    for (const l of mine) {
+      const n = v.pieces.filter((p) => p.year === l.year).length;
+      expect(l.text[0]!.text).toContain(n === 0 ? 'no inscribed pieces' : n === 1 ? 'one inscribed piece' : `${kit.inFigures(n)} inscribed pieces`);
+      // The last letter closes the account, and nobody wires any more.
+      const wire = l.text.find((x) => x.text.startsWith('Your foreman'));
+      if (!wire) {
+        expect(l).toBe(mine.at(-1));
+        continue;
+      }
+      const sent = /telegraphed: ([^.]*)\./.exec(wire.text)![1]!;
+      expect(wire.text.toLowerCase()).toContain(`${kit.inFigures(sent.split(' ').length)} words`);
+      // He names mounds on which the water came down in the winter that has just gone by.
+      for (const name of wire.said ?? []) expect(t.mounds.some((m) => m.name === name && kit.cloudburst(t, m, l.year + 1))).toBe(true);
+    }
+  });
+});
+
+describe('the rains', () => {
+  it('lay bare what lies a hand under the turf, and nothing before the first of them', () => {
+    const bare = g.view.pieces.filter((p) => p.context === undefined);
+    expect(bare.length).toBeGreaterThan(5);
+    for (const p of bare) expect(p.depth).toBeLessThanOrEqual(p.year === 1 ? kit.rules.ON_THE_SURFACE : kit.rules.GULLY_DEEP[1]);
+  });
+});
+
 describe('what nobody can know', () => {
   /** Words that are only used inside the simulation. A key of a view that is called so holds what it should not. */
   const FORBIDDEN = /^(doc|docs|stratum|strata|lect|comm|polity|event|events|person|token|tokens|truth|truly|answer|answers|deity|settlement|site|sites|born|died|find|finds|origin|origins|reading\w*|concept|seed32|habits|heard|commId|lectId|witness\w*|ways|k)$/;
   /** Where a word of that list means something the player has. */
-  const MEANT = /\.asked\.|\.may\.|errands|letters\[\]\.reading|\.told\.(words|heard|book)|\.leavings\./;
+  const MEANT = /\.asked\.|\.may\.|errands|letters\[\]\.reading|\.told\.(words|heard|book|saw)|\.leavings\./;
 
   it('is not in any view, nor in the news', () => {
     const bad = new Set<string>();

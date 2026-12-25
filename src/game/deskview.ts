@@ -10,7 +10,9 @@ export function deskView(s: State, d: Desk): DeskView {
     if (x.blocks.length === 0) return [];
     const layout = layoutOf(d.evidence, d.signs, script);
     const texts = textsOf(d.evidence, d.signs, script, layout);
-    return [{ script, name: x.name, runs: layout.dir, sure: direction(d.evidence, x.blocks).sure, texts, weights: weighAll(d.evidence, texts, n) }];
+    // Reading the texts has told the pictures from the signs that are read.
+    const pictures = [...(layout.pictures?.values() ?? [])].sort((a, b) => b.beside * b.sure - a.beside * a.sure || a.type - b.type);
+    return [{ script, name: x.name, runs: layout.dir, sure: direction(d.evidence, x.blocks).sure, texts, pictures, weights: weighAll(d.evidence, texts, n) }];
   });
   return {
     evidence: d.evidence,

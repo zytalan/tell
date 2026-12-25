@@ -2,12 +2,9 @@
  * The one who still speaks it: that everything said on an evening is so in the simulated world, that nothing is said twice in
  * a game, and that an evening depends on nothing but the evenings before it.
  */
-import { tsImport } from 'tsx/esm/api';
 import { beforeAll, describe, expect, it } from 'vitest';
+import * as kit from './fixtures/speaker.ts';
 import type { Evening, Leavings, Line, Own, Person, Scene, When } from './fixtures/speaker.ts';
-
-// vitest's own loader takes `src/text/say.ts` for a promise, since it exports a `then`.
-const kit = (await tsImport('./fixtures/speaker.ts', import.meta.url)) as typeof import('./fixtures/speaker.ts');
 
 interface Game {
   seed: string;
@@ -102,6 +99,43 @@ describe('an evening', () => {
   it('is there at once', () => {
     const took = games.flatMap((g) => g.took.slice(1)).sort((a, b) => a - b);
     expect(took[Math.floor(took.length * 0.95)]).toBeLessThan(150);
+  });
+});
+
+describe('an evening with drawings', () => {
+  const shows = (): { g: Game; s: Scene; signs: readonly { name: string }[] }[] =>
+    games.flatMap((g) => g.scenes.flatMap((s, i) => {
+      const { asked } = g.past[i]!;
+      return asked.t === 'show' ? [{ g, s, signs: asked.signs }] : [];
+    }));
+
+  it('gives an answer to every drawing, and the word for whatever was seen', () => {
+    let [seen, blank] = [0, 0];
+    for (const { g, s, signs } of shows()) {
+      expect(s.told.saw?.map((x) => x.sign)).toEqual(signs.map((x) => x.name));
+      for (const x of s.told.saw!) {
+        const lines = s.lines.filter((l) => l.sign === x.sign);
+        expect(lines.some((l) => l.who === 'speaker'), `${g.seed} ${g.key} ${x.sign}`).toBe(true);
+        if (x.concept === undefined) blank++;
+        else {
+          seen++;
+          expect(x.form).toBe(g.own.form(x.concept));
+          expect(lines.some((l) => l.said?.some((f) => f.join('') === x.form)), `${g.seed} ${g.key} ${x.concept}`).toBe(true);
+          expect(s.told.words.some((w) => w.concept === x.concept && w.note !== undefined)).toBe(true);
+        }
+      }
+    }
+    expect(shows().length).toBeGreaterThan(9);
+    expect(seen).toBeGreaterThan(100);
+    expect(blank).toBeGreaterThan(5);
+  });
+
+  it('has a plain drawing seen as what it is', () => {
+    const { person, own } = games[0]!;
+    const things = ['fish', 'sheep', 'jar', 'house', 'axe', 'goat'] as const;
+    const signs = things.map((t) => ({ name: t, glyph: kit.pictogram(t)!.glyph }));
+    const saw = person.evening([], { t: 'show', signs }, { year: 1, evening: 0 }).told.saw!;
+    expect(saw.map((x) => x.concept)).toEqual(things.map((t) => (own.has(t) ? t : expect.any(String))));
   });
 });
 

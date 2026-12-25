@@ -1,222 +1,262 @@
 /**
- * The desk, as a plain working page: the student, the signs with their values, the texts. It will be replaced by the real desk;
- * everything one needs to play on is here.
+ * The desk: on the left, in the dark, the object and all others; in the middle what is written on it; on the right the card of what
+ * one has in hand. What the hand points at is lit in all three.
  */
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { SpecimenId, Text, TypeId, Value } from '../../../desk/types.ts';
-import type { DeskView, ScriptView, StudentTask, View } from '../../../game/types.ts';
-import { toPath } from '../../../script/draw.ts';
+import { effect, signal } from '@preact/signals';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { accentOf } from '../../accent.ts';
 import type { PlaceProps } from '../index.tsx';
-import { Photograph } from '../photograph.tsx';
-import { act, busy, desk, lookAtDesk, wish } from '../play.ts';
-import { count, pieceName, taken, upper } from '../words.tsx';
-import '../pages.css';
+import { beginning, desk, lookAtDesk } from '../play.ts';
+import { SymbolsAtHand } from './glyphs.tsx';
+import { listen } from './keys.ts';
+import { LawsSheet } from './laws.tsx';
+import { ToldSheet, WordsSheet } from './lists.tsx';
+import { Contacts, Object_, take } from './object.tsx';
+import { card, lit, NARROW, open, past, piece, pointed, refused, script, sheet, SHEETS, spot, takeBack, width, type SheetName } from './state.ts';
+import { OrderSheet } from './order.tsx';
+import { SignPage } from './sign.tsx';
+import { SignsSheet } from './signs.tsx';
+import { StudentSheet } from './student.tsx';
+import { TextSheet } from './text.tsx';
+import { Things } from './things.tsx';
+import { WordPage } from './word.tsx';
+import './desk.css';
 
-const TASKS: [StudentTask, string][] = [
-  ['counts', 'count the signs'], ['kind', 'say what kind of script it is'], ['numbers', 'look for numbers'], ['endings', 'look for endings'], ['grid', 'lay the signs in a grid'],
-  ['names', 'look for names'], ['edges', 'try which edges fit'], ['where', 'say where to dig next'], ['try', 'try to read it'],
-];
+export { Reading, said } from './plain.tsx';
 
-export function said(v: Value | undefined): string {
-  if (!v) return '';
-  switch (v.t) {
-    case 'sound':
-      return taken(v.form);
-    case 'word':
-      return v.means;
-    case 'class':
-      return `(${v.field})`;
-    case 'num':
-      return String(v.n);
-    case 'divider':
-      return '|';
-  }
-}
+const TITLES: Record<SheetName, string> = { text: 'Texts', signs: 'Signs', words: 'Words', told: 'Told words', laws: 'Laws', order: 'Order', student: 'Student' };
 
-function Sign({ d, of, size = 26 }: { d: DeskView; of: SpecimenId; size?: number }) {
-  const { glyph } = d.evidence.specimens[of]!;
-  return (
-    <svg class="sign" width={Math.max(6, glyph.width * size)} height={size} viewBox={`-3 -3 ${glyph.width * 100 + 6} 106`} aria-hidden="true">
-      <path d={toPath(glyph, 100)} />
-    </svg>
-  );
-}
-
+/** The desk does not care for every movement of the game: only a new season or a new piece brings it up to date. */
 export function Desk({ v }: PlaceProps) {
-  const d = desk.value;
-  const [chosen, setChosen] = useState(0);
   const [why, setWhy] = useState('');
-  useEffect(() => void lookAtDesk().catch((e: unknown) => setWhy(String(e))), [v]);
-  if (!d) return <main class="page plain">{why || 'The signs are being sorted.'}</main>;
-  const script = d.scripts[Math.min(chosen, d.scripts.length - 1)];
+  const now = `${v.year}/${v.season}/${v.pieces.length}/${v.speaker.evenings.length}`;
+  useEffect(() => {
+    past.value = [];
+    spot.value = undefined;
+    void lookAtDesk().catch((e: unknown) => setWhy(String(e)));
+  }, [now]);
+  if (why) return <main class="page plain">{why}</main>;
+  return INSIDE;
+}
+
+const INSIDE = <Inside />;
+
+function Inside() {
+  useEffect(() => {
+    const turn = (): void => void (width.value = innerWidth);
+    turn();
+    window.addEventListener('resize', turn);
+    const quiet = listen();
+    // The place in the text the hand was on belongs to one piece.
+    const stop = effect(() => {
+      const id = piece.value;
+      if (spot.peek() && spot.peek()!.piece !== id) spot.value = undefined;
+    });
+    return () => {
+      window.removeEventListener('resize', turn);
+      quiet();
+      stop();
+      pointed.value = undefined;
+    };
+  }, []);
+  const { night } = accentOf(beginning.value?.count?.pigment);
+  const there = desk.value !== undefined;
   return (
-    <main class="page plain">
-      <h1>The desk</h1>
-      <p>
-        {upper(count(v.pieces.filter((p) => p.onDesk).length, 'piece'))} with writing on them, in {count(d.scripts.length, 'script')}.
-      </p>
-      {d.scripts.length > 1 && (
-        <p class="choices" role="radiogroup" aria-label="Script">
-          {d.scripts.map((s, i) => (
-            <button key={s.script} type="button" role="radio" aria-checked={s === script} onClick={() => setChosen(i)}>
-              Script {s.name}, {count(s.texts.length, 'text')}
-            </button>
-          ))}
-        </p>
-      )}
-      <Student v={v} script={script} />
-      {script && <Signs d={d} s={script} />}
-      {script && <Texts v={v} d={d} s={script} />}
+    <main class={`desk${card.value ? ' with-card' : ''} on-${sheet.value}`} style={{ '--lamp': night, '--drawer': drawer.value }} onPointerOver={(e) => point(e.target as Element)} onPointerLeave={() => (pointed.value = undefined)} onClick={(e) => touch(e.target as Element)}>
+      <SymbolsAtHand />
+      <Light />
+      <section class="night" aria-label="The object">
+        {there && <Object_ />}
+        {there && <Contacts />}
+      </section>
+      <section class="paper">
+        <Register />
+        <Leaf there={there} />
+      </section>
+      <aside class="in-hand" aria-label="In hand">
+        {there && <Card />}
+      </aside>
     </main>
   );
 }
 
-function Student({ v, script }: { v: View; script: ScriptView | undefined }) {
-  const [why, setWhy] = useState('');
-  const [at, setAt] = useState('');
-  const may = v.may.student;
-  const ask = async (task: StudentTask, what: string): Promise<void> => {
-    setWhy('');
-    setAt(what);
-    const n = script?.script ?? 0;
-    const found = task === 'try' ? await wish('study', { script: n }) : undefined;
-    const o = await act({ t: 'student', task, script: n, ...(found ? { found } : {}) });
-    setAt('');
-    if (!o.ok) setWhy(o.why);
-  };
+function Register() {
+  const now = sheet.value;
+  const last = past.value.at(-1);
   return (
-    <section>
-      <h2>The student</h2>
-      {may === true ? (
-        <p>
-          {at ? (
-            <>Is at work: {at}.</>
-          ) : (
-            <>
-              {v.student.free > 0 ? `Has time for ${count(v.student.free, 'piece')} of work this autumn, and could` : 'What more is asked costs a team-week next summer. Could'}{' '}
-              {TASKS.map(([task, what], i) => (
-                <span key={task}>
-                  {i > 0 && (i === TASKS.length - 1 ? ' or ' : ', ')}
-                  <button type="button" class="link" disabled={busy.value} onClick={() => void ask(task, what)}>
-                    {what}
-                  </button>
-                </span>
-              ))}
-              .
-            </>
-          )}
-        </p>
-      ) : (
-        <p class="quiet">{may}</p>
-      )}
-      {why && <p class="refused">{why}</p>}
-      <ol class="reports">
-        {[...v.student.done].reverse().map((r) => (
-          <li key={r.id}>
-            <p>{r.what}</p>
-            <ul class="quiet">
-              {r.why.map((w, i) => (
-                <li key={i}>{w}</li>
-              ))}
-            </ul>
-            <p class="quiet">
-              {r.sure >= 0.8 ? 'Quite sure.' : r.sure >= 0.5 ? 'Thinks so.' : r.sure >= 0.25 ? 'Not sure.' : 'A guess.'}{' '}
-              {r.found && r.found.values.length + r.found.equations.length > 0 && (
-                <button type="button" class="link" onClick={() => void act({ t: 'jot', report: r.id }).then((o) => setWhy(o.ok ? '' : o.why))}>
-                  Put it into the notebook in pencil
-                </button>
-              )}
-            </p>
-          </li>
+    <header class="register">
+      <nav aria-label="Sheets of the desk">
+        {SHEETS.map((s) => (
+          <button key={s} type="button" aria-current={s === now ? 'page' : undefined} onClick={() => open({ sheet: s })}>
+            {TITLES[s]}
+          </button>
         ))}
-      </ol>
-    </section>
+      </nav>
+      <p>
+        {refused.value && (
+          <span class="refused" role="alert">
+            {refused.value}
+          </span>
+        )}
+        {last && (
+          <button type="button" class="back" title={`Take back ${last.what} (u)`} onClick={() => void takeBack()}>
+            Take back
+          </button>
+        )}
+      </p>
+    </header>
   );
 }
 
-function Signs({ d, s }: { d: DeskView; s: ScriptView }) {
-  const [why, setWhy] = useState('');
-  const values = useMemo(() => new Map(d.values.map((x) => [x.type, x])), [d]);
-  const mine = d.signs.types.filter((t) => t.script === s.script && t.members.length > 0).sort((a, b) => b.members.length - a.members.length);
-  const set = (type: TypeId, text: string): void => {
-    const x = text.trim();
-    const value: Value | undefined = x === '' ? undefined : /^\d+$/.test(x) ? { t: 'num', n: Number(x) } : x === '|' ? { t: 'divider' } : { t: 'sound', form: x };
-    void act({ t: 'value', type, ...(value ? { value } : {}) }).then((o) => setWhy(o.ok ? '' : o.why));
-  };
+/** How far down one was in each sheet. A text is always begun at the top. */
+const tops = new Map<string, number>();
+
+function Leaf({ there }: { there: boolean }) {
+  const key = sheet.value === 'text' ? `text/${piece.value}` : sheet.value;
+  const el = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const leaf = el.current!;
+    if (width.peek() > NARROW) {
+      leaf.scrollTop = tops.get(key) ?? 0;
+      return;
+    }
+    // On a phone all of it is one long page: another sheet begins under the register, and the object is above it.
+    const [page, paper] = [leaf.closest('.desk')!, leaf.closest<HTMLElement>('.paper')!];
+    const above = paper.offsetTop - (page as HTMLElement).offsetTop;
+    if (page.scrollTop > above) page.scrollTop = above;
+  }, [key, there]);
   return (
-    <section>
-      <h2>
-        Signs of script {s.name} <small>{mine.length}</small>
-      </h2>
-      <p class="quiet">What stands beside a sign is what it says: a sound, a number, or | where words end.</p>
-      {why && <p class="refused">{why}</p>}
-      <ul class="sign-list">
-        {mine.map((t) => {
-          const x = values.get(t.id);
-          return (
-            <li key={t.id}>
-              <Sign d={d} of={t.best} size={34} />
-              <small>{t.members.length}</small>
-              <input key={said(x?.value)} class={x?.hand === 'pencil' ? 'pencil' : undefined} aria-label={`Value of ${t.name}`} defaultValue={x && (x.value.t === 'sound' ? x.value.form : said(x.value))} onChange={(e) => set(t.id, e.currentTarget.value)} />
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <div class="leaf" ref={el} onScroll={(e) => sheet.peek() !== 'text' && tops.set(key, e.currentTarget.scrollTop)}>
+      {there ? <Sheet /> : <p class="sorting">The signs are being sorted.</p>}
+    </div>
   );
 }
 
-/** A text as far as the notebook reads it, and its signs. */
-export function Reading({ d, of }: { d: DeskView; of: Text }) {
-  const values = useMemo(() => new Map(d.values.map((x) => [x.type, x.value])), [d]);
+/** A summer may bring nothing with writing on it. */
+function Nothing() {
+  const told = desk.value?.evidence.words.length ?? 0;
+  return (
+    <article class="nothing">
+      <h1>Nothing to read yet</h1>
+      <p>No piece with writing on it has come out of the ground.</p>
+      <p>
+        {told > 0 && (
+          <>
+            The words that were told lie under{' '}
+            <button type="button" class="link" onClick={() => open({ sheet: 'told' })}>
+              Told words
+            </button>
+            .{' '}
+          </>
+        )}
+        <button type="button" class="link" onClick={() => open({ sheet: 'student' })}>
+          The student
+        </button>{' '}
+        can say where it is worth digging.
+      </p>
+    </article>
+  );
+}
+
+function Sheet() {
+  if (!script.value && ['text', 'signs', 'words', 'laws'].includes(sheet.value)) return <Nothing />;
+  switch (sheet.value) {
+    case 'text':
+      return <TextSheet />;
+    case 'signs':
+      return <SignsSheet />;
+    case 'words':
+      return <WordsSheet />;
+    case 'told':
+      return <ToldSheet />;
+    case 'laws':
+      return <LawsSheet />;
+    case 'order':
+      return <OrderSheet />;
+    case 'student':
+      return <StudentSheet />;
+  }
+}
+
+function Card() {
+  const c = card.value;
+  if (!c) return <Things />;
   return (
     <>
-      <p class="line-of-signs">
-        {of.words.map((w, i) => (
-          <span key={i}>
-            {w.signs.map((x) => (
-              <Sign key={x} d={d} of={x} size={22} />
-            ))}
-          </span>
-        ))}
-      </p>
-      <p class="as-read">
-        {of.words
-          .map((w) => w.types.map((t) => said(values.get(t)) || '·').join(w.types.every((t) => values.get(t)?.t === 'sound') ? '' : '-'))
-          .join(' ')}
-      </p>
+      {width.value <= NARROW && <Handle />}
+      {c.t === 'word' ? <WordPage word={c.word} /> : <SignPage type={c.type} />}
     </>
   );
 }
 
-const FEW = 12;
+/** Parts of the window the drawer may take. */
+const STOPS = [0.36, 0.6, 0.88];
+const drawer = signal(STOPS[1]!);
 
-function Texts({ v, d, s }: { v: View; d: DeskView; s: ScriptView }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? s.texts : s.texts.slice(0, FEW);
+/** On a phone the card is a drawer: it is pulled up to read it, and down to see the text. Pulled down all the way it is put away. */
+function Handle() {
+  const [from, setFrom] = useState<number | undefined>();
+  const at = (y: number): number => Math.max(0.1, Math.min(0.92, 1 - (y - (from ?? 0)) / innerHeight));
+  const rest = (): void => {
+    if (from === undefined) return;
+    setFrom(undefined);
+    if (drawer.peek() < 0.24) {
+      drawer.value = STOPS[1]!;
+      open({ card: undefined });
+    } else drawer.value = [...STOPS].sort((a, b) => Math.abs(a - drawer.peek()) - Math.abs(b - drawer.peek()))[0]!;
+  };
   return (
-    <section>
-      <h2>
-        Texts <small>{s.texts.length}</small>
-      </h2>
-      <ul class="texts">
-        {shown.map((t) => (
-          <li key={`${t.piece}/${t.block}`}>
-            <Photograph piece={v.pieces[t.piece]!} />
-            <div>
-              <p class="quiet">
-                {t.piece + 1}. {pieceName(v.pieces[t.piece]!)}
-              </p>
-              <Reading d={d} of={t} />
-            </div>
-          </li>
-        ))}
-      </ul>
-      {!all && s.texts.length > FEW && (
-        <button type="button" class="link" onClick={() => setAll(true)}>
-          {s.texts.length - FEW} more
-        </button>
-      )}
-    </section>
+    <div
+      class="handle"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Pull the card up or down"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setFrom(e.clientY - e.currentTarget.parentElement!.getBoundingClientRect().top);
+      }}
+      onPointerMove={(e) => from !== undefined && (drawer.value = at(e.clientY))}
+      onPointerUp={rest}
+      onPointerCancel={rest}
+    />
   );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Light
+// ---------------------------------------------------------------------------------------------------------------
+
+/** What lies under the hand: every sign carries its type and every word its signs. */
+function point(el: Element): void {
+  const sign = el.closest('[data-s]');
+  const word = el.closest('[data-w]');
+  const type = sign?.getAttribute('data-s');
+  const key = word?.getAttribute('data-w');
+  const was = pointed.peek();
+  if (type == null && key == null) {
+    if (was) pointed.value = undefined;
+    return;
+  }
+  const next = { ...(type == null ? {} : { type: Number(type) }), ...(key == null ? {} : { word: key }) };
+  if (was?.type !== next.type || was?.word !== next.word) pointed.value = next;
+}
+
+/** A sign in the text was touched. */
+function touch(el: Element): void {
+  const word = el.closest('.text [data-at]');
+  const id = piece.peek();
+  if (!word || id === undefined) return;
+  const [block, at] = word.getAttribute('data-at')!.split('.').map(Number) as [number, number];
+  take({ piece: id, block, word: at, sign: Number(el.closest('[data-i]')?.getAttribute('data-i') ?? 0) });
+}
+
+/** One rule for each thing that is lit, instead of a class on a thousand signs: nothing is drawn anew when the hand moves. */
+function Light() {
+  const { type, word } = lit.value;
+  const at = spot.value;
+  const rules: string[] = [];
+  if (type !== undefined) rules.push(`.desk .s${type}>.ink{color:var(--lit)}`);
+  if (word !== undefined) rules.push(`.desk [data-w="${word}"]>.cells{box-shadow:0 2px 0 -0.5px var(--lit)}`);
+  if (at) rules.push(`.desk .text [data-at="${at.block}.${at.word}"] .c:nth-child(${at.sign + 1})>.ink,.desk .text [data-at="${at.block}.${at.word}"] .c:nth-child(${at.sign + 1})>.gone{outline:1px solid var(--ink-3);outline-offset:3px}`);
+  return <style>{rules.join('')}</style>;
 }

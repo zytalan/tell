@@ -1,6 +1,7 @@
 /** The voice behind a word. Nothing sounds by itself: every sound was asked for with a click. */
 import { signal } from '@preact/signals';
 import type { Form } from '../../tongue/types.ts';
+import type { Mode, Voice } from '../../voice/types.ts';
 
 /** What is being said, by the key of the mark that was clicked, and the word the voice has come to. */
 export const saying = signal<{ key: string; word: number } | undefined>(undefined);
@@ -10,7 +11,7 @@ let voice: Promise<typeof import('../../voice/play.ts')> | undefined;
 const wake = (): Promise<typeof import('../../voice/play.ts')> => (voice ??= import('../../voice/play.ts'));
 
 /** Say words one after the other, or, where they are being said already, be silent. */
-export async function say(words: readonly Form[], key = words.join(' '), mode: 'word' | 'sentence' = words.length > 1 ? 'sentence' : 'word'): Promise<void> {
+export async function say(words: readonly Form[], key = words.join(' '), mode: Mode = words.length > 1 ? 'sentence' : 'word', who?: Partial<Voice>): Promise<void> {
   const { play, stop } = await wake();
   if (saying.peek()?.key === key) {
     stop();
@@ -22,7 +23,14 @@ export async function say(words: readonly Form[], key = words.join(' '), mode: '
   const over = (): void => {
     if (saying.peek()?.key === key) saying.value = undefined;
   };
-  await play([...words], { mode, onword: (word) => (word < 0 ? over() : saying.peek()?.key === key && (saying.value = { key, word })) }).then(over, over);
+  await play([...words], { mode, ...(who ? { voice: who } : {}), onword: (word) => (word < 0 ? over() : saying.peek()?.key === key && (saying.value = { key, word })) }).then(over, over);
+}
+
+/** Fall silent, whoever is speaking. */
+export async function hush(): Promise<void> {
+  if (!saying.peek()) return;
+  saying.value = undefined;
+  (await wake()).stop();
 }
 
 /** A quiet mark beside a word: sound going out from a point. */

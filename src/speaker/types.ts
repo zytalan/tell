@@ -32,6 +32,16 @@ export interface TaughtSign {
   sound: Form;
 }
 
+/** A drawing of a sign that the player lays on the table: *What is this?* */
+export interface ShownSign {
+  /** The player's name for it, "A 17". */
+  name: string;
+  glyph: Glyph;
+}
+
+/** Drawings that somebody of eighty looks at on one evening. */
+export const MOST_SHOWN = 12;
+
 /** What the player asks for. */
 export type Asked =
   | { t: 'words'; topic: string }
@@ -42,6 +52,8 @@ export type Asked =
   | { t: 'write'; signs: TaughtSign[] }
   /** A school notebook is left in the house. On the first evening of every later winter it is handed back, with what stands in it since. */
   | { t: 'book' }
+  /** Drawings of picture signs, at most `MOST_SHOWN`. They say what they see, and are sure of it. */
+  | { t: 'show'; signs: ShownSign[] }
   | { t: 'sit' };
 
 export interface Evening {
@@ -56,6 +68,8 @@ export interface Line {
   text: string;
   /** Words or whole sentences (one form a word) of their language, as they are said, for the page and for the voice. */
   said?: Form[][];
+  /** The drawing that is being looked at while this is said, by the player's name for it. Only on an evening with drawings. */
+  sign?: string;
 }
 
 /** A line of the school notebook, in the order in which it was written: each word led to the next. */
@@ -80,6 +94,11 @@ export interface Told {
   story?: { part: number; lines: { en: string; words: { form: Form; gloss: string }[] }[] };
   /** What they heard in a reading: which stretch, what they took it for. */
   heard: { line: number; place: number; concept?: ConceptId; site?: SettlementId; sure: number }[];
+  /**
+   * What they took each drawing for, in the order in which the drawings were laid out; the words are among `words` as well.
+   * Without a concept they could make nothing of it. It is what they saw, not what it is.
+   */
+  saw?: { sign: string; concept?: ConceptId; form?: Form }[];
   /** The notebook, handed back. Its words are among `words` as well, with a note of how they are written there. */
   book?: Jotting[];
   /** What they wrote themselves, line by line, in their own hand: their name first. A sign without a name is one of their own. */
@@ -124,4 +143,6 @@ export interface Speaker {
   /** How one learns of it. Only when they are not alive any more. `when` is the evening on which one comes; without it, the next one. */
   passing(past: readonly Evening[], when?: When): Scene;
   leavings(past: readonly Evening[], when?: When): Leavings;
+  /** For the end of a game: when they were born, the year of the first winter, and how many spoke the language in which year. */
+  readonly years: { born: number; now: number; spoke: [year: number, heads: number][] };
 }

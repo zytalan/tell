@@ -106,11 +106,10 @@
   color: var(--cinnabar);
 }
 
+/* A line of its own under the page: many pages have something at their foot. */
 .lost {
-  position: absolute;
-  z-index: 3;
-  left: 34px;
-  bottom: 12px;
+  grid-row: 3;
+  padding: 6px 34px 9px;
   font-size: 15px;
 }
 

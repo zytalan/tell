@@ -1,11 +1,7 @@
-import { tsImport } from 'tsx/esm/api';
 import { describe, expect, it } from 'vitest';
+import * as kit from './fixtures/scripts.ts';
 import type { Script, ScriptKind, Sign, SignToken } from '../src/script/types.ts';
 import type { Doc, DocPlan, Genre } from '../src/text/types.ts';
-
-/** Loaded by tsx and not by vitest, like the ruins: the text stage exports a function called `then`. */
-type Kit = typeof import('./fixtures/scripts.ts');
-const kit = (await tsImport('./fixtures/scripts.ts', import.meta.url)) as Kit;
 
 /** Three worlds for what is quickly counted, the first of them for texts. */
 const worlds = ['a', 'b', 'c'].map((seed) => ({ seed, ...kit.loadScripts(seed) }));
@@ -36,7 +32,8 @@ function some(n: number, which: (p: DocPlan) => boolean): Doc[] {
   const fit = plans.filter(which);
   return Array.from({ length: Math.min(n, fit.length) }, (_, i) => corpus.doc(fit[Math.floor((i * fit.length) / Math.min(n, fit.length))]!.id));
 }
-const texts = [...scripts.scripts.flatMap((s) => some(14, (p) => p.versions[0]!.tradition === s.id && LISTS.has(p.genre))), ...some(60, (p) => !LISTS.has(p.genre))];
+const lists = (s: Script, which: (p: DocPlan) => boolean = () => true): Doc[] => some(14, (p) => p.versions[0]!.tradition === s.id && LISTS.has(p.genre) && which(p));
+const texts = [...scripts.scripts.flatMap((s) => lists(s)), ...some(60, (p) => !LISTS.has(p.genre))];
 const versions = texts.flatMap((d) => d.versions.map((v) => ({ d, v, tokens: v.lines.flat(), at: `text ${d.plan.id}` })));
 const wordOf = (tokens: readonly SignToken[], i: number): SignToken[] => tokens.filter((t) => t.word === i);
 const spelled = (tokens: readonly SignToken[]): string => tokens.map((t) => t.sign).join(' ');
@@ -147,11 +144,13 @@ describe('words in signs', () => {
         const read = scripts.write([{ ...w, form: before.form, morphs: [...before.morphs] }], v.script, v.lect, std.from, MASTER, { terse: 0 });
         if (read.some((t) => t.slip)) continue;
         all++;
-        if (read.map((t) => (t.reading.t === 'sound' ? t.reading.form : '')).join('') === form) good++;
+        // A script that does not write a sound twice does not say that it is said twice.
+        const seen = s.habits.doubled === 'twice' ? form : form.replace(/(.)\1/gsu, (two, one: string) => (kit.isVowel(one.charCodeAt(0)) ? two : one));
+        if (read.map((t) => (t.reading.t === 'sound' ? t.reading.form : '')).join('') === seen) good++;
       }
     }
     expect(all).toBeGreaterThan(100);
-    expect(good / all).toBeGreaterThan(0.9);
+    expect(good / all).toBeGreaterThan(0.97);
   });
 
   it('are spelled as they were said when the spelling was fixed', () => {
@@ -224,8 +223,16 @@ describe('pictures of wares', () => {
   });
 
   it('give the word away: there are texts with the word and its picture in every script with figures and sounds', () => {
+    // Before a script had sounds nobody could write the word, so only what was written since is asked.
+    const since = scripts.scripts.flatMap((s) => lists(s, (p) => kindAt(s, p.year) !== 'proto'));
+    let asked = 0;
+    for (const s of kit.countKeys(since, scripts, history).scripts)
+      if (s.texts >= 14) {
+        expect(s.entries.both, `script ${s.script}`).toBeGreaterThan(5);
+        asked++;
+      }
+    expect(asked).toBeGreaterThan(5);
     const keys = kit.countKeys(texts, scripts, history);
-    for (const s of keys.scripts) if (s.kind !== 'proto' && s.texts >= 14) expect(s.entries.both, `script ${s.script}`).toBeGreaterThan(2);
     // Counting heaps apart or together makes no difference.
     const [a, b] = [kit.countKeys(texts.slice(0, 60), scripts, history), kit.countKeys(texts.slice(60), scripts, history)];
     const sum = (k: typeof keys): number => k.scripts.reduce((n, s) => n + s.entries.both + s.entries.picture + s.entries.word, 0);

@@ -6,12 +6,12 @@ import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { View } from '../../game/types.ts';
 import { accentOf } from '../accent.ts';
-import { address, go, type Digging, type DigPlace } from '../router.ts';
+import { address, go, point, type Digging, type DigPlace } from '../router.ts';
 import { night, rememberSeed } from '../settings.ts';
 import { Country } from './country/index.tsx';
 import { Desk } from './desk/index.tsx';
 import { End } from './end/index.tsx';
-import { Between, Frame, homeOf, page, placesNow, visit } from './frame.tsx';
+import { Between, Frame, homeOf, page, placesNow, visit, whenIs } from './frame.tsx';
 import { House } from './house/index.tsx';
 import { Letters } from './letters/index.tsx';
 import { Morning } from './morning.tsx';
@@ -19,7 +19,8 @@ import { MoundPage } from './mound/index.tsx';
 import { Opening } from './opening.tsx';
 import { Lamp } from './photograph.tsx';
 import { Questions } from './questions.tsx';
-import { beginning, game, lost, openGame, view } from './play.ts';
+import { beginning, game, lost, openGame, openPrepared, view } from './play.ts';
+import { count, upper } from './words.tsx';
 import './expedition.css';
 
 export interface PlaceProps {
@@ -39,9 +40,17 @@ export function Expedition({ at }: { at: Digging }) {
   const [read, setRead] = useState(false);
 
   useEffect(() => {
-    openGame(seed, at.game);
+    if (at.from) void openPrepared(seed, at.from);
+    else openGame(seed, at.game);
     rememberSeed(seed);
-  }, [seed, at.game]);
+  }, [seed, at.game, at.from]);
+  // Once a prepared game lies on the table the address names its place: a reload goes on with it.
+  useEffect(() => {
+    if (at.from && b?.laid && game.value) {
+      const { from: _, ...rest } = at;
+      point({ ...rest, from: undefined, game: game.value.no });
+    }
+  }, [at.from, b?.laid]);
 
   const pigment = b?.count?.pigment;
   const dark = night();
@@ -58,7 +67,7 @@ export function Expedition({ at }: { at: Digging }) {
     if (v && now !== place) go({ page: 'dig', seed, place: now, ...(at.game === undefined ? {} : { game: at.game }) });
   }, [v, now, place]);
   useEffect(() => {
-    document.title = v ? `${game.value?.stands ?? 'Expedition'} · Tell` : 'Tell';
+    document.title = v ? `${whenIs(v)} · Tell` : 'Tell';
   }, [v, game.value]);
 
   if (!v || !b?.laid) return <Opening seed={seed} />;
@@ -67,7 +76,7 @@ export function Expedition({ at }: { at: Digging }) {
   return (
     <div class="dig">
       <Frame v={v} />
-      {lost.value > 0 && <p class="lost quiet">This game was begun in an earlier edition of the world. {lost.value} steps could not be repeated.</p>}
+      {lost.value > 0 && <p class="lost quiet">This game was begun in an earlier edition of the world. {upper(count(lost.value, 'step'))} could not be repeated.</p>}
       <Place v={v} at={at} />
       <Lamp v={v} />
       {page.value && <Between />}

@@ -99,3 +99,61 @@ Two things had to change before any anchor held.
 - *Nobody else may speak yet.* `solve` lets the words of known meaning settle among themselves (`grow` with no other word), then `spread`: another word
   speaks about its signs only when the others make it nearly certain. Letting all words speak at once (`ripen`) drowned right anchors in guesses that
   proved each other: said 0.93, right 0.15.
+
+## The table first: what a sensible player really has (2026-12-25, afternoon)
+
+`npx tsx tools/cli.ts student --clues --years 1,3,8 --seeds a,b,c [--all]` prints what the desk claims and what is so; the truth lives only in
+`tools/clues.ts` and `tools/evidence.ts` (the desk of the auto-player at the end of each winter, kept in `out/cache/desks`). Main script of each world,
+after three and eight years; "living" are words whose child is alive in the language of the speaker, in brackets those that are on the list already.
+
+| | texts | running words | different words | living (on the list) | words said beside figures | dates, pictures, measures, total, titles with a living child |
+| --- | --- | --- | --- | --- | --- | --- |
+| a, 3 y | 23 | 1013 | 248 | 46 (13) | 0 | 1 to 3 |
+| a, 8 y | 25 | 1064 | 252 | 49 (18) | 0 | 1 to 3 |
+| b, 3 y | 28 | 1127 | 185 | 46 (12) | 0 | 1 to 3 |
+| b, 8 y | 42 | 1892 | 369 | 75 (46) | 0 | 1 to 3 |
+| c, 3 y | 34 | 1283 | 163 | 33 (12) | 0 | 1 to 3 |
+| c, 8 y | 61 | 2683 | 253 | 44 (15) | 0 | 1 to 3 |
+
+- **Numbers said beside figures do not exist in the player's evidence**: only contracts write them, and no contract is among his finds (whole
+  concession: a 20 pieces, b 13 pieces, c only in a tongue that no list is kin to). The best clue of the spec is not there to be used.
+- **The best clues that are there are names of mounds**: long, regular, on the map, behind a class sign for towns. In the texts of the main script stand 2
+  names of the map in a, 4 in b (8 y), 7 in c; examples b isiyeɾɾūnčī → hiyɛɾūŋčā, ecītuɾūnčī → ciɛ̄ṯoɾūŋčā; c ɾemibaɾuno → ɾimibaɾula.
+- Clay and ink hands of one script count as two scripts for the sorter (a A/I, b B/D, c A/B/C): the evidence is halved for no good reason.
+
+## The joint solver (`joint.ts`): which way round
+
+Each equation has one side in the texts (a word as sign types) and one side today (a listed word, a name on the map). Two directions are possible.
+
+- *Every word of the texts chooses a word of today.* Degenerate: a reading in which all similar words are the same name beats the truth by a hundred
+  nats (b 37 against 130, c −41 against 119), and penalties for doubles do not cure it.
+- *Every word of today chooses a word of the texts, or none.* This is what `joint.ts` does. A form of today is explained once; the texts are given.
+
+Given the right equations the alignments come out nearly perfect (sign by sign 0-0-hi-yɛ-ɾū-ŋ-čā), so alignment is not what is in the way.
+
+## The names of the mounds open the script (`places.ts`, `read.ts`)
+
+The way of Ventris (Knossos, Amnisos, Tylissos) is there in all three worlds, and it is made by the world and not by us:
+
+- One class sign stands before the towns. Its words are the longest of all groups (5.4 to 6.3 signs, others 2 to 5), few (5 to 25), and hardly ever
+  twice in one text. By that alone the right group comes first in b B, c A, c B, second in a A.
+- *Of these words the one met most often on a mound is the name of the mound itself or a form of it*: 19 of 22 cases (c mound 4 ɾbeeloa x12 =
+  biyiiɾoa, mound 10 wrəpɛuyerə x7 = ɾebauyɾu, b mound 6 isiyeɾɾūnčī and siyelulūsī x11 = hiyɛɾūŋčā). `namesAmong` turns that into chances.
+- A word with all its forms names one town, never two (`families`): without that rule two names that end alike share one word and win.
+
+Evidence of the truth beside the best solution found, in nats over "no names here" (main script, group of the towns):
+
+| | right names on the desk | truth | found | of the found right |
+| --- | --- | --- | --- | --- |
+| all class-signed words as candidates, b 8 y / c 8 y | 4 / 6 | −18 / −10 | 12 / 10 | 0 of 3 / 0 of 5 |
+| only the group of towns, own names likelier, hand-made K | 4 / 6 | −13 / 0 | 6 / 12 | 2 of 3 / 3 of 5 |
+| the same with K learnt from worlds d, e, f, forms taken together | 4 / 6 | 11 / 16 | 12 / 19 | 3 of 4 / 3 of 6 |
+| a 8 y | 2 | −1 | 5 | 1 of 3 |
+
+So the model is now nearly right (truth and best solution within 1 to 5 nats), and it is the number of equations that is too small to decide.
+
+What becomes of sounds is learnt: `npm run cli -- drift --write` counts 184 lines of descent of 2000 and 3000 years in worlds d, e, f (160 000 words,
+every line one voice) into `drift-table.ts`. First consonants stay in 0.74, others in 0.63 (lost 0.14), vowels in 0.65 (lost 0.10); 0.07 sounds grow
+per old sound; two cases of one sound in one line went the same way in 0.85.
+
+Certainty: solutions are weighed with half their evidence (`HEAT`) and shaken (`Joint.shake`). `student --reading` prints the table below.

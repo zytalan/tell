@@ -28,7 +28,10 @@ const dark = window.matchMedia('(prefers-color-scheme: dark)');
 const systemNight = signal(dark.matches);
 dark.addEventListener('change', (e) => (systemNight.value = e.matches));
 
-export const night = (): boolean => (paper.value === 'as the system' ? systemNight.value : paper.value === 'night');
+/** In the house of the last speaker it is evening, whatever paper somebody has chosen for the day. */
+export const evening = signal(false);
+
+export const night = (): boolean => evening.value || (paper.value === 'as the system' ? systemNight.value : paper.value === 'night');
 
 /** True for people who do not want things to move by themselves. */
 export const calm = window.matchMedia('(prefers-reduced-motion: reduce)');

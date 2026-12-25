@@ -4,8 +4,9 @@
  */
 import { clamp01, dexp } from '../kernel/index.ts';
 import type { Layer, QuarterKind, Site } from '../ruin/types.ts';
-import { CLEARING, COVER, HAUL, NOTICED, ON_THE_SURFACE, PER_FLOOR, PER_PIECE, PER_THING, SOUNDING, SOUNDING_SPEED, SPEED, WEEKS, WITHIN_MOUND } from './rules.ts';
+import { CLEARING, COVER, GULLY_DEEP, HAUL, NOTICED, ON_THE_SURFACE, PER_FLOOR, PER_PIECE, PER_THING, SOUNDING, SOUNDING_SPEED, SPEED, WEEKS, WITHIN_MOUND } from './rules.ts';
 import { foremanSays } from './foreman.ts';
+import { open } from './rain.ts';
 import { linkUp } from './layers.ts';
 import type { PitState, State, TeamState } from './state.ts';
 import type { Table } from './table.ts';
@@ -117,7 +118,7 @@ export function refusal(t: Table, s: State, team: number, mound: number, how: Te
   const m = t.mounds[mound];
   if (!m) return 'There is no such mound on the map.';
   if (!s.teams[team]) return 'There is no such team.';
-  if (how === 'walk') return s.walked[mound]! >= 3 ? 'It has been walked three times. There is nothing more to see from above.' : undefined;
+  if (how === 'walk') return s.walked[mound]! >= 3 && s.walkedIn[mound] === s.year ? 'It has been walked three times. There is nothing more to see from above before the next rains.' : undefined;
   const { w, h } = m.at.plan;
   if (square === undefined || square < 0 || square >= w * h) return OUTSIDE;
   const { trench } = t.square(mound, square);
@@ -210,19 +211,22 @@ function walk(t: Table, s: State, team: TeamState, report: TeamReport): void {
   const { at, site } = t.mound(mound);
   s.walked[mound]!++;
   meet(s, at.surface.wares.slice(0, 12).map((w) => w.ware));
+  s.walkedIn[mound] = s.year;
   const sharp = NOTICED[wooded(at) ? 'forest' : 'open'];
-  let missed = 1;
-  for (let i = 0; i < s.walked[mound]!; i++) missed *= 1 - sharp;
+  // Before the first summer every slope has been as it is for a long time; what later winters open lies deeper.
+  const deepest = s.year > 1 ? GULLY_DEEP[1] : ON_THE_SURFACE;
   const have = new Set(s.pieces.map((p) => p.find));
   const n = at.plan.w * at.plan.h;
   for (const f of t.ruins.finds(site)) {
     if (have.has(f.id)) continue;
-    // Only what the turf does not cover: the depth is worked out for the squares that could have such a thing.
+    // Only what neither turf nor earth covers: the depth is worked out for the squares that could have such a thing.
     let above = 0;
-    for (let k = 0; k < f.stratum && above < ON_THE_SURFACE; k++) above += at.thickness[k * n + f.square]!;
-    if (above >= ON_THE_SURFACE) continue;
+    for (let k = 0; k < f.stratum && above < deepest; k++) above += at.thickness[k * n + f.square]!;
+    if (above >= deepest) continue;
+    const bare = open(t, t.mound(mound), f.square, f.id, s.year);
+    if (above >= bare || !t.rng.fork('noticed', f.id, s.walked[mound]!).chance(sharp)) continue;
     const here = t.square(mound, f.square).pieces.find((x) => x.find.id === f.id);
-    if (!here || here.depth >= ON_THE_SURFACE || t.rng.fork('noticed', f.id).float() < missed) continue;
+    if (!here || here.depth >= bare) continue;
     report.pieces.push(take(s, f.id, mound, f.square, -1, here.depth));
   }
   report.done = true;

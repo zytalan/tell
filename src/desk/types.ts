@@ -82,12 +82,23 @@ export interface KnownWord {
   means: string;
 }
 
+/** A name somebody told: of a month, a god, a river. What bears it is said in words only. */
+export interface KnownName {
+  source: number;
+  form: Form;
+  of: 'mounds' | 'land' | 'stars' | 'months' | 'gods' | 'people';
+  /** "third month", "for war". */
+  is: string;
+}
+
 export interface Evidence {
   readonly pieces: readonly Piece[];
   readonly specimens: readonly Specimen[];
   readonly mounds: readonly Mound[];
   readonly sources: readonly Source[];
   readonly words: readonly KnownWord[];
+  /** Names the speaker told, if they were asked for. */
+  readonly names?: readonly KnownName[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -56,6 +56,11 @@ export class Person implements Speaker {
     this.who = portrait(this.x({ year: 1, evening: 0 }, new Memory()));
   }
 
+  get years(): Speaker['years'] {
+    // From a generation before them on, year by year: there every step is a person.
+    return { born: this.life.born, now: this.numbers.now, spoke: this.numbers.curve(this.life.born - 30) };
+  }
+
   x(when: When, past: Memory): X {
     return new X(this.life, this.own, this.land, this.numbers, when, past, Rng.of('speaker', this.world.planet.seed, this.key, 'evening', index(when)), this.story);
   }

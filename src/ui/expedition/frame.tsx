@@ -3,6 +3,7 @@ import { signal } from '@preact/signals';
 import type { Season, View } from '../../game/types.ts';
 import { standing } from '../../worker/play/standing.ts';
 import { address, format, go, type Digging, type DigPlace } from '../router.ts';
+import { learnt, unread } from './house/read.ts';
 import { act, busy, view } from './play.ts';
 import { turning, type Turning } from './turning.ts';
 import { count, inWords } from './words.tsx';
@@ -82,6 +83,12 @@ function Purse({ v }: { v: View }) {
   );
 }
 
+/**
+ * When it is. The engine knows one evening earlier than the player that nobody will open: until then nothing here says so. And an
+ * evening lasts until it has been read.
+ */
+export const whenIs = (v: View): string => standing({ ...v, evening: unread(v) === undefined ? v.evening : v.evening - 1, speaker: { here: !learnt(v) } });
+
 export function Frame({ v }: { v: View }) {
   const a = address.value as Digging;
   const here = a.place === 'mound' ? 'country' : a.place;
@@ -91,8 +98,9 @@ export function Frame({ v }: { v: View }) {
     <header class="line">
       <p class="when">
         <a href="#/" title="To the first page. The game is kept.">
-          {standing(v)}
+          {whenIs(v)}
         </a>
+        {learnt(v) && <span class="spoken-now">Languages spoken: 0</span>}
       </p>
       <nav aria-label="Places">
         {placesNow(v).map((p) => (

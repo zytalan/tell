@@ -52,7 +52,8 @@ start from remembered shapes, but not from pictures of wares.
 the stretches it used to write have become in most of the common words. This is a vote over the lexicon, not a rule of sound change.
 
 **Spelling** (`spell.ts`). Every sign covers a stretch of the word. Wrong sounds cost by their distance in the mouth, sounds left out cost
-by the habits of the script (`SpellingHabits`), each sign costs a little. The cheapest path wins. So the peculiarities of a spelling, such as
+by the habits of the script (`SpellingHabits`), each sign costs a little. r, its tap and its glide are the same to the table of distances; where a
+people has two of them and a letter for each, the letters are kept apart (`TWINS`). The cheapest path wins. So the peculiarities of a spelling, such as
 consonants left out or vowels that are not read, follow from the habits, three prices and the sign list; there is no table of rules.
 
 **Writing** (`write.ts`). A trained scribe writes the word as it was when the spelling was fixed (`soundsOf`). A word younger than the
@@ -184,8 +185,7 @@ Sizes of the sign lists over three seeds: proto 114 to 183, logosyllabic 187 to 
     npm run cli -- doc --seed a --id 3408846     a document in signs, with transcription, school and pupil
     npm run cli -- keys --seed a --town 29       what can be held on to in one town
 
-`test/script.test.ts` loads `src/text` with `tsImport`, because `say.ts` exports a function called `then` and vitest takes the module for a promise. The first run
-after a change in `src/script` rebuilds the caches of three seeds and takes 40 s, later ones about 12.
+The first run after a change in `src/script` rebuilds the caches of three seeds and takes 40 s, later ones about 12.
 
 ## To know when changing something
 

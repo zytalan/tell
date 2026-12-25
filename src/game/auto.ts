@@ -3,7 +3,9 @@
  * languages, but it is patient and it has dug before, and it shows what the rules of the game reward. Its summers are in
  * `digger.ts`.
  */
-import { orders } from './digger.ts';
+import { askFor, emptyNotebook, lexis, wordsShown, type Ground, type PictureSign } from '../desk/index.ts';
+import { MOST_SHOWN } from '../speaker/types.ts';
+import { orders, thrift } from './digger.ts';
 import { Expedition } from './expedition.ts';
 import { seriate } from './seriation.ts';
 import type { Table } from './table.ts';
@@ -11,8 +13,12 @@ import type { Action, AskedFor, News, Publication, View } from './types.ts';
 
 export interface AutoOptions {
   years?: number;
+  /** Sends no more than so many teams: a small game, quickly played. */
+  teams?: number;
   /** Without the long searches of the student. */
   quick?: boolean;
+  /** False: only the summers, and in spring what can be printed without a desk. */
+  desk?: boolean;
   /** Puts the truth beside each year. */
   truth?: boolean;
   /** Plays on to the last word: answers, reads aloud, closes. */
@@ -36,15 +42,16 @@ export function play(t: Table, o: AutoOptions = {}): Expedition {
   while (g.view.season !== 'answers') {
     const { year } = g.view;
     while (g.view.season === 'summer') {
-      orders(g, act);
+      orders(g, act, o.teams);
+      thrift(g, act);
       if (g.view.spending === 0 || !act({ t: 'week' })) act({ t: 'next' });
     }
     say(ledger(g.view, year));
-    autumn(g, act, o.quick === true, say);
+    if (o.desk !== false) autumn(g, act, o.quick === true, say);
     act({ t: 'next' });
-    winter(g, act, say);
+    if (o.desk !== false) winter(g, act, say);
     if (g.view.season === 'winter') act({ t: 'next' });
-    spring(g, act, o.quick === true, say);
+    spring(g, act, o, say);
     if (o.truth) say(`   truth: ${truth(g)}`);
     if (year >= years && act({ t: 'finish' })) break;
     act({ t: 'next' });
@@ -93,46 +100,71 @@ function autumn(g: Expedition, act: Act, quick: boolean, say: (line: string) => 
   if (report.sure >= 0.15) act({ t: 'jot', report: report.id });
 }
 
-const TOPICS_FIRST = ['kings', 'gods', 'counting', 'flock', 'field', 'kin', 'market', 'house', 'war', 'year', 'kitchen', 'writing', 'words', 'river', 'death', 'craft', 'road', 'village', 'body', 'sky', 'fire', 'heart', 'colours', 'night', 'beasts', 'mountain', 'garden', 'birth', 'pain', 'marriage', 'birds', 'sea'];
-
 function winter(g: Expedition, act: Act, say: (line: string) => void): void {
   const heard: string[] = [];
   while (g.view.season === 'winter' && g.view.may.evening === true) {
     const asked = evening(g);
     if (!act({ t: 'evening', asked }) && !act({ t: 'evening', asked: { t: 'sit' } })) break;
-    heard.push(asked.t === 'words' ? asked.topic : asked.t);
+    heard.push(asked.t === 'words' ? asked.topic : asked.t === 'show' ? `${asked.types.length} drawings` : asked.t);
   }
   const words = g.view.sources.filter((s) => s.kind === 'speaker').reduce((n, s) => n + s.words.length, 0);
   say(`   winter: ${heard.join(', ') || 'nobody to visit'}; ${words} words from the speaker`);
 }
 
-/** Three evenings for words, one for names or for the desk, one for the story, and one for whatever there is. */
+/** So many new pictures are worth an evening. */
+const ENOUGH_PICTURES = 4;
+
+/**
+ * What there is to ask on this evening. First the numbers, because they stand beside figures in every deed. Then the pictures, as soon
+ * as there are some that they have not seen: the word is written beside them already. Then the subjects of which the archives speak
+ * most. One evening of a winter belongs to names or to the desk, one to the story, and on the last of the first winter the school
+ * notebook stays there, so that it comes back full.
+ */
 function evening(g: Expedition): AskedFor {
   const v = g.view;
   const { evenings } = v.speaker;
   const had = (t: AskedFor['t']): number => evenings.filter((e) => e.asked.t === t).length;
   const topics = new Set(evenings.flatMap((e) => (e.asked.t === 'words' ? [e.asked.topic] : [])));
-  const words = TOPICS_FIRST.find((x) => !topics.has(x));
-  const ask: AskedFor = words ? { t: 'words', topic: words } : { t: 'sit' };
+  if (v.evening === v.evenings - 1 && had('book') === 0) return { t: 'book' };
+  if (!topics.has('counting')) return { t: 'words', topic: 'counting' };
+  const { ground, pictures } = overview(g);
+  const shown = new Set(evenings.flatMap((e) => (e.asked.t === 'show' ? e.asked.types : [])));
+  const fresh = pictures.filter((p) => !shown.has(p.type));
+  if (fresh.length >= ENOUGH_PICTURES && !evenings.some((e) => e.asked.t === 'show' && e.when.year === v.year)) return { t: 'show', types: fresh.slice(0, MOST_SHOWN).map((p) => p.type) };
+  const words = askFor(ground, emptyNotebook()).topics.find((x) => !topics.has(x.topic));
+  const ask: AskedFor = words ? { t: 'words', topic: words.topic } : { t: 'sit' };
   switch (v.evening) {
-    case 2: {
+    case 3: {
       const names = (['mounds', 'gods', 'people', 'land', 'months'] as const).find((of) => !evenings.some((e) => e.asked.t === 'names' && e.asked.of === of));
       return names ? { t: 'names', of: names } : ask;
     }
     case 4:
       return { t: 'story' };
     case 5: {
-      // Before the snow melts the notebook goes there, so that it comes back full.
-      if (had('book') === 0) return { t: 'book' };
       const script = readable(g);
       if (script === undefined) return { t: 'sit' };
       if (had('write') === 0) return { t: 'write', script };
-      const text = g.desk.scripts[script]!.texts.slice().sort((a, b) => b.words.length - a.words.length)[had('reading') % 5];
+      const text = g.desk.scripts.find((s) => s.script === script)!.texts.slice().sort((a, b) => b.words.length - a.words.length)[had('reading') % 5];
       return text ? { t: 'reading', piece: text.piece, block: text.block } : { t: 'sit' };
     }
     default:
       return ask;
   }
+}
+
+/** All words and pictures on the desk, over all scripts, as the desk wants them to say what is worth asking. The pictures that stand beside figures most come first. */
+function overview(g: Expedition): { ground: Ground; pictures: PictureSign[] } {
+  const d = g.desk;
+  return {
+    ground: {
+      e: d.evidence,
+      entries: d.scripts.flatMap((s) => lexis(s.texts)),
+      shown: new Map(d.scripts.flatMap((s) => [...wordsShown(s.texts, new Map(s.pictures.map((p) => [p.type, p])))])),
+      name: (t) => d.signs.types[t]!.name,
+      say: (f) => f,
+    },
+    pictures: d.scripts.flatMap((s) => s.pictures).sort((a, b) => b.beside * b.sure - a.beside * a.sure || a.type - b.type),
+  };
 }
 
 /** The script with the most signs that have a sound, if there are enough of them to say a word with. */
@@ -148,7 +180,7 @@ function readable(g: Expedition): number | undefined {
 // Spring
 // ---------------------------------------------------------------------------------------------------------------
 
-function spring(g: Expedition, act: Act, quick: boolean, say: (line: string) => void): void {
+function spring(g: Expedition, act: Act, o: AutoOptions, say: (line: string) => void): void {
   const v = g.view;
   const printed: string[] = [];
   const print = (what: Publication, name: string): void => void (act({ t: 'publish', what }) && printed.push(name));
@@ -159,13 +191,13 @@ function spring(g: Expedition, act: Act, quick: boolean, say: (line: string) => 
     const o = seriate(rich, v.mounds.map((m) => m.layers));
     print({ t: 'order', layers: o.rows.map((r) => r.layer), sure: 0.7 }, `a sequence of ${o.rows.length} layers`);
   }
-  const script = readable(g);
+  const script = o.desk === false ? undefined : readable(g);
   if (script !== undefined) {
     const d = g.desk;
     const n = d.values.filter((x) => x.value.t === 'sound' && d.signs.types[x.type]!.script === script).length;
-    const text = d.scripts[script]!.texts.slice().sort((a, b) => b.words.length - a.words.length)[0];
+    const text = d.scripts.find((s) => s.script === script)!.texts.slice().sort((a, b) => b.words.length - a.words.length)[0];
     if (text) print({ t: 'signs', script, piece: text.piece, block: text.block, sure: 0.6 }, `${n} signs`);
-    if (!quick) for (const e of g.view.errands) act({ t: 'post', found: g.errand(e) });
+    if (o.quick !== true) for (const e of g.view.errands) act({ t: 'post', found: g.errand(e) });
   }
   if (printed.length > 0) say(`   printed: ${printed.join(', ')}`);
 }
@@ -185,7 +217,7 @@ export function finish(g: Expedition): void {
 function end(g: Expedition, act: Act): void {
   for (const q of g.view.questions) act({ t: 'answer', question: q.no, chances: q.options.map(() => 1) });
   const script = readable(g) ?? 0;
-  const text = g.desk.scripts[script]?.texts.slice().sort((a, b) => b.words.length - a.words.length)[0];
+  const text = g.desk.scripts.find((s) => s.script === script)?.texts.slice().sort((a, b) => b.words.length - a.words.length)[0];
   if (text) act({ t: 'aloud', piece: text.piece, block: text.block });
   act({ t: 'close' });
 }

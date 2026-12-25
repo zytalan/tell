@@ -13,7 +13,8 @@ import { relink } from './layers.ts';
 import { reveal, tally, type Tally } from './end.ts';
 import { EARLIEST_END, EVENINGS, FOURTH_TEAM, MOST_ON_ORDER, TEAMS, WEEKS, YEARS } from './rules.ts';
 import { photograph, sceneView, viewOf } from './seen.ts';
-import { letters, publish, rivalLetter } from './spring.ts';
+import { letters, rivalLetter } from './letters.ts';
+import { publish } from './spring.ts';
 import { fresh, idle, type State } from './state.ts';
 import type { Table } from './table.ts';
 import { VERSION, type Action, type DeskView, type Errand, type Found, type News, type Outcome, type Reveal, type Saved, type View } from './types.ts';
@@ -159,7 +160,7 @@ export class Expedition {
         if (s.season !== 'summer') return 'One digs in summer.';
         if (spending(s) > s.money) return `There is money for ${s.money} team-weeks. Send somebody home.`;
         news.push(...week(t, s));
-        if (s.week >= WEEKS) this.on(s, news);
+        if (s.week >= WEEKS) this.on(s, news, desk);
         return undefined;
       case 'relink':
         return relink(s, a.context, a.layer);
@@ -205,11 +206,12 @@ export class Expedition {
       }
       case 'next':
         if (s.season === 'answers') return 'There is no other season.';
-        this.on(s, news);
+        this.on(s, news, desk);
         return undefined;
       case 'finish':
         if (s.season !== 'spring') return 'One can only end it in spring, when the letters are written.';
         if (s.year < EARLIEST_END) return `The Institute has paid for ${EARLIEST_END} years.`;
+        this.post(s, news, desk, true);
         s.season = 'answers';
         news.push({ t: 'season', year: s.year, season: 'answers' });
         return undefined;
@@ -238,7 +240,7 @@ export class Expedition {
   }
 
   /** The next season begins. */
-  private on(s: State, news: News[]): void {
+  private on(s: State, news: News[], desk: () => Desk): void {
     switch (s.season) {
       case 'summer':
         s.season = 'autumn';
@@ -257,9 +259,7 @@ export class Expedition {
         if (s.gone?.year === s.year) unpack(this.table, s);
         break;
       case 'spring': {
-        const had = s.letters.length;
-        letters(this.table, s);
-        for (let i = had; i < s.letters.length; i++) news.push({ t: 'letter', letter: i });
+        this.post(s, news, desk, s.year >= YEARS);
         if (s.year >= YEARS) s.season = 'answers';
         else {
           s.season = 'summer';
@@ -275,6 +275,13 @@ export class Expedition {
         return;
     }
     news.push({ t: 'season', year: s.year, season: s.season });
+  }
+
+  /** The letters of a spring, the last ones when no summer follows. */
+  private post(s: State, news: News[], desk: () => Desk, last: boolean): void {
+    const had = s.letters.length;
+    letters(this.table, s, desk, last);
+    for (let i = had; i < s.letters.length; i++) news.push({ t: 'letter', letter: i });
   }
 
   /** Whether there is still somebody to visit. Nobody says so before one stands at the door. */

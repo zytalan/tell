@@ -11,6 +11,7 @@ import type { Find, Site, Ware } from '../ruin/types.ts';
 import type { Scene } from '../speaker/types.ts';
 import { dugOf, goesOn, looksLike, sketchOf, spending } from './dig.ts';
 import { countedIn, basket, labelOf, layerAt } from './layers.ts';
+import { relief } from './rain.ts';
 import { ashIn, EARLIEST_END, EVENINGS, FREE_WORK, WEEKS } from './rules.ts';
 import type { ContextState, LetterState, ReportState, State } from './state.ts';
 import type { Mound, Table } from './table.ts';
@@ -123,19 +124,6 @@ export function layerView(t: Table, s: State, id: number): LayerView {
   };
 }
 
-/** Height of the mound over the ground around it, square by square, as a level and a staff give it. */
-function relief(m: Mound): number[] {
-  const { plan, thickness, strata, ground } = m.at;
-  const n = plan.w * plan.h;
-  let least = Infinity;
-  for (let q = 0; q < n; q++) if (!plan.water[q]) least = Math.min(least, ground[q]!);
-  return Array.from({ length: n }, (_, q) => {
-    let sum = ground[q]! - (Number.isFinite(least) ? least : 0);
-    for (let s = 0; s < strata.length; s++) sum += thickness[s * n + q]!;
-    return Math.round(Math.max(0, sum) * 10) / 10;
-  });
-}
-
 function moundView(t: Table, s: State, m: Mound): MoundView {
   const pits: PitView[] = s.pits.filter((p) => p.mound === m.id).map((p) => ({ square: p.square, sounding: Math.max(p.sounding, p.whole), whole: p.whole, contexts: p.contexts, ground: p.ground }));
   return {
@@ -152,8 +140,9 @@ function moundView(t: Table, s: State, m: Mound): MoundView {
     surface: { wares: m.at.surface.wares.slice(0, s.walked[m.id]! > 0 ? 12 : 4).map((w) => ({ ware: s.wares.indexOf(w.ware), sherds: w.sherds })), scratched: m.at.surface.glyphs },
     w: m.at.plan.w,
     h: m.at.plan.h,
-    relief: t.keep(`relief ${m.id}`, () => relief(m)),
+    relief: relief(t, m),
     walked: s.walked[m.id]!,
+    ...(s.walkedIn[m.id]! > 0 ? { walkedIn: s.walkedIn[m.id]! } : {}),
     sketch: s.walked[m.id]! > 0 ? t.keep(`sketch ${m.id} ${s.walked[m.id]}`, () => sketchOf(t, m.id, s.walked[m.id]!)) : [],
     pits,
     layers: s.order[m.id]!,
@@ -237,7 +226,8 @@ function speakerView(t: Table, s: State): SpeakerView {
   };
   if (s.gone) {
     out.passing = sceneView(t.speaker.passing(past, s.gone));
-    if (s.year > s.gone.year || s.season !== 'winter') out.leavings = t.speaker.leavings(past, s.gone);
+    // The box stands there on the same evening. What is written in it goes onto cards when the winter is over (`unpack`).
+    out.leavings = t.speaker.leavings(past, s.gone);
   }
   return out;
 }

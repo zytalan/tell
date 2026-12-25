@@ -1,6 +1,7 @@
 /** The page between two seasons: one or two sentences about what happened, made from what the player may know. */
 import type { Season, View } from '../../game/types.ts';
 import { ordinal } from '../../worker/play/standing.ts';
+import { learnt } from './house/read.ts';
 import { count, inWords, metres, nameOf, upper, whatStood } from './words.tsx';
 
 export interface Turning {
@@ -44,7 +45,8 @@ export function turning(v: View, to: Season): Turning {
       return { head: 'Autumn', text: down ? [...text, down] : text, on: 'To the desk' };
     }
     case 'winter':
-      return { head: 'Winter', text: v.speaker.here ? [`${v.speaker.who.called} has time for ${inWords(v.evenings)} evenings.`] : ['There is nobody to visit.'], on: v.speaker.here ? 'Go to the house' : 'Go on' };
+      // Whether anybody will open is not said here: in the first winter in which nobody does, the page is the same as in every other.
+      return learnt(v) ? { head: 'Winter', text: ['There is nobody to visit.'], on: 'Go on' } : { head: 'Winter', text: [`There is time for ${inWords(v.evenings)} evenings at the house.`], on: 'Go to the house' };
     case 'spring': {
       const mine = v.speaker.evenings.filter((e) => e.when.year === v.year);
       const words = mine.reduce((n, e) => n + e.scene.told.words.length + e.scene.told.names.length, 0);

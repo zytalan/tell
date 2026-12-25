@@ -131,7 +131,7 @@ export class Asker {
   private readonly find = (f: Find, says: string): Witness => ({ t: 'find', find: f.id, site: f.site, says });
   private readonly layer = (site: SettlementId, s: Stratum, says: string): Witness => ({ t: 'layer', site, stratum: s.index, says });
   private title(p: Paper): string {
-    return `${article(KIND[p.plan.genre] ?? p.plan.genre)} on ${SUPPORT[p.plan.support] ?? `a ${p.plan.support}`}`;
+    return `${aText(p.plan.genre)} on ${SUPPORT[p.plan.support] ?? `a ${p.plan.support}`}`;
   }
 
   /** Sites of the concession that were seats of kings in a year, with who sat there. */
@@ -876,6 +876,8 @@ function namesIn(x: unknown, t: NameRef['t'], out: number[] = []): number[] {
 const KIND: Partial<Record<DocPlan['genre'], string>> = {
   'ration-list': 'list of rations', 'letter-royal': 'letter to a king', 'letter-private': 'private letter', 'letter-merchant': "merchant's letter", 'king-list': 'list of kings', 'royal-inscription': "king's inscription", law: 'text of laws', boundary: 'boundary text', school: 'school text', omen: 'text about omens', label: 'label', 'last-word': 'last message', annals: 'chronicle', recipe: 'recipe',
 };
+/** A kind of text with its article: "a list of kings". */
+export const aText = (genre: DocPlan['genre']): string => article(KIND[genre] ?? genre);
 const SUPPORT: Partial<Record<DocPlan['support'], string>> = {
   tablet: 'a clay tablet', cylinder: 'a clay cylinder', potsherd: 'a potsherd', vessel: 'a vessel', stela: 'a stela', wall: 'a building stone', rock: 'a rock', statue: 'a statue', seal: 'a seal', bronze: 'a bronze', lead: 'a strip of lead', bone: 'a bone', wood: 'a board', papyrus: 'papyrus', skin: 'a skin', leaf: 'a leaf', coin: 'a coin', ring: 'a ring',
 };

@@ -1,6 +1,8 @@
 /** The one who still speaks it: portrait, single evenings, whole games. */
 import { Rng } from '../../src/kernel/index.ts';
 import { makeSpeaker, type Aloud, type Asked, type Evening, type Jotting, type Leavings, type Line, type Person, type Scene, type TaughtSign, type When } from '../../src/speaker/index.ts';
+import { hand } from '../../src/script/hand.ts';
+import type { Glyph } from '../../src/script/types.ts';
 import { bare, scholar } from '../../src/tongue/phon/index.ts';
 import { World } from '../../src/world.ts';
 import { num, str, type Command } from '../args.ts';
@@ -35,7 +37,7 @@ export const scene = (s: Scene, truth: boolean): string => s.lines.map((l, i) =>
 
 export default {
   name: 'speaker',
-  summary: 'the last speaker: --seed a [--person 1]; --game 1: every evening [--brief]; --evening words:house | sit | story:0 | sentence:4:not | names:mounds | reading:5900 | write:0 | book [--year 2]; --persons 10',
+  summary: 'the last speaker: --seed a [--person 1]; --game 1: every evening [--brief]; --evening words:house | sit | story:0 | sentence:4:not | names:mounds | reading:5900 | write:0 | show:0 | book [--year 2]; --persons 10',
   run(args) {
     const seed = str(args, 'seed', 'a');
     const world = World.of(loadScripts(seed));
@@ -48,7 +50,10 @@ export default {
     console.log(`${p.who.called}  ${scholar(p.who.name)}, of ${scholar(p.who.home)}\n${wrap(p.who.about, '', '')}\n`);
     const truth = 'truth' in args;
     if ('evening' in args) {
-      console.log(page(p.evening([], parse(world, p, str(args, 'evening', 'sit')), { year: num(args, 'year', 1), evening: 0 }), truth));
+      const asked = str(args, 'evening', 'sit');
+      const s = p.evening([], parse(world, p, asked), { year: num(args, 'year', 1), evening: 0 });
+      console.log(page(s, truth));
+      if (truth && s.told.saw) console.log(`\n${wrap(drawings(world, Number(asked.split(':')[1] ?? 0)).map((d, i) => `${d.is} > ${s.told.saw![i]!.concept ?? 'nothing'}`).join(', '), '  | ', '  | ')}`);
       return;
     }
     if ('game' in args) {
@@ -88,9 +93,9 @@ export function contents(box: Leavings): string {
 export const PLAN = `words:house names:mounds words:kitchen sit story:0 book
   words:river story:1 write:0 words:flock sit reading:5700
   story:2 words:beasts sit sentence:4 words:gods words:death
-  story:3 reading:5900 names:gods sit story:0 sentence:32
-  story:4 words:counting write:1 words:market sit words:year
-  story:5 words:field words:war sit names:people names:months
+  story:3 reading:5900 names:gods show:0 story:0 sentence:32
+  story:4 words:counting write:1 words:market sit show:1
+  story:5 words:field show:0 sit names:people names:months
   story:6 reading:6000 sit words:craft sentence:36:not words:heart`.trim().split(/\s+/);
 
 export function parse(world: World, p: Person, s: string): Asked {
@@ -110,6 +115,8 @@ export function parse(world: World, p: Person, s: string): Asked {
       return { t, signs: signs(world, Number(a ?? 0)) };
     case 'book':
       return { t };
+    case 'show':
+      return { t, signs: drawings(world, Number(a ?? 0)).map(({ name, glyph }) => ({ name, glyph })) };
     default:
       return { t: 'sit' };
   }
@@ -128,6 +135,23 @@ function aloud(world: World, p: Person, year: number): Aloud[][] {
       const cut = r.chance(0.18) ? 1 + r.int(Math.max(1, form.length - 1)) : 0;
       return cut > 0 ? { form: form.slice(0, cut), gaps: true } : { form, gaps: false };
     });
+  });
+}
+
+/** Twelve pictures of wares as clerks of all centuries drew them, each by another hand. `is` is what was meant. */
+export function drawings(world: World, sheet: number): { name: string; glyph: Glyph; is: string }[] {
+  const { scripts } = world;
+  const all = scripts.scripts.flatMap((s) =>
+    s.signs.flatMap((x) => {
+      const r = x.readings.find((q) => q.reading.t === 'goods') ?? x.readings.find((q) => q.reading.t === 'word');
+      return r ? [{ s, x, r }] : [];
+    }),
+  );
+  return Rng.of('cli', 'drawings', world.seed, sheet).sample(all, 12).map(({ s, x, r }) => {
+    const rng = Rng.of('cli', 'drawings', world.seed, sheet, x.id);
+    const last = Math.min(r.to, s.died > 0 ? s.died : 6000, 6000) - 1;
+    const year = Math.round(rng.range(r.from, last));
+    return { name: `${String.fromCharCode(65 + (s.id % 26))} ${x.id}`, glyph: hand(scripts.glyph(x.id, year), { training: rng.range(0.4, 1), care: rng.range(0.3, 1), hand: `clerk ${sheet}` }, rng), is: r.reading.t === 'goods' || r.reading.t === 'word' ? r.reading.concept : '' };
   });
 }
 

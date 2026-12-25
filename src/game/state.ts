@@ -122,8 +122,9 @@ export interface State {
   evening: number;
   money: number;
   teams: TeamState[];
-  /** Weeks each mound was walked. */
+  /** Weeks each mound was walked, and the year in which it was done last, 0 for never. */
   walked: number[];
+  walkedIn: number[];
   pits: PitState[];
   contexts: ContextState[];
   layers: LayerState[];
@@ -164,6 +165,7 @@ export function fresh(t: Table): State {
     money: FIRST_MONEY,
     teams: Array.from({ length: TEAMS }, (_, team) => idle(team)),
     walked: t.mounds.map(() => 0),
+    walkedIn: t.mounds.map(() => 0),
     pits: [],
     contexts: [],
     layers: [],

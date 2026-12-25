@@ -7,6 +7,7 @@ import type { Layer } from '../ruin/types.ts';
 import type { Support } from '../text/types.ts';
 import { goesOn } from './dig.ts';
 import { layerAt } from './layers.ts';
+import { ON_THE_SURFACE } from './rules.ts';
 import type { State, TeamState } from './state.ts';
 import type { Table } from './table.ts';
 import type { TeamReport } from './types.ts';
@@ -28,6 +29,7 @@ const GRAVES = ['Graves. We work with brushes now and nobody talks.', 'People li
 const GROUND = ['This is ground nobody has touched. There is nothing under it but more of it.', 'The end. Below this there were only animals.', 'Clean ground. We are through the whole of it, top to bottom.'];
 const GOAL = ['That is as deep as you wanted it.', 'We are down where you said. Tell me what comes next.', 'Done as ordered. I would have gone on, but it is your money.'];
 const WALKED = ['We have walked all of it, in lines, like people who have lost a ring.', 'You see the walls best in the evening, when the sun is low. I have drawn what I saw.', 'Walked and drawn. The goats helped.', 'Some of these lines are walls. Some are only where the sheep go.'];
+const WASHED = ['The rain has had the earth off it. It was not lying there when we first came.', 'In a gully, and the gully is new. Rain works for nothing.', 'The winter has dug there before us.', 'Washed out. Another few winters and the river would have had it.'];
 const FOREST = ['Under these trees one sees one tree at a time. I have drawn what there was.', 'Roots, moss, and now and then a stone that is too straight.'];
 const FIRE_AND_ARROWS = ['Arrowheads in the ash. I have stopped asking what happened here.', 'Points, bent ones. They were shot, not dropped.'];
 
@@ -61,7 +63,9 @@ export function foremanSays(t: Table, s: State, team: TeamState, r: TeamReport):
   if (team.how === 'walk') {
     if (!r.done) return say(ROAD, 'road');
     const stones = r.pieces.length > 0 ? ` And ${r.pieces.length === 1 ? 'a stone' : `${r.pieces.length} things`} with scratches on ${r.pieces.length === 1 ? 'it' : 'them'}, lying about for anybody.` : '';
-    return say(t.mound(team.mound).at.state === 'in-forest' ? [...FOREST, ...WALKED] : WALKED, 'walked') + stones;
+    // What lies deeper than the turf was under the earth when they first came here.
+    const washed = r.pieces.some((p) => s.pieces[p]!.depth >= ON_THE_SURFACE) ? ` ${say(WASHED, 'washed')}` : '';
+    return say(t.mound(team.mound).at.state === 'in-forest' ? [...FOREST, ...WALKED] : WALKED, 'walked') + stones + washed;
   }
   if (r.contexts.length === 0) return team.clearing > 0 || r.to === undefined ? say(team.road > 0 || team.clearing <= 0 ? ROAD : CLEARING_, 'road') : say(NOTHING, 'nothing');
   const written = r.pieces.map((p) => t.ruins.find(s.pieces[p]!.find)!.support);

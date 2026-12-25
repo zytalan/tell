@@ -1,0 +1,77 @@
+# Notes: the desk in the browser
+
+Order: `docs/spec/ui-desk.md`. Folder: `src/ui/expedition/desk/`. Tests: `test/ui-desk.test.ts` (what runs without a browser).
+
+## Working on it
+
+    npm run cli -- stages --seeds a                                                        out/dev/a.world, a.table (27 s)
+    npm run cli -- play --seed a --auto --quick --years 3 --until autumn --save out/dev/a3.json    a game on the first day of its third autumn (30 s)
+    npm run cli -- play --resume out/dev/a3.json --bench out/dev/a3.bench                  only the desk of a game that is there already
+
+`--save x.json` also writes `x.bench`, the desk of that game as the page gets it. In development:
+
+- `#/dig/a/desk?bench=a3` shows it without world and engine, in about a second. The notebook can be written in, nothing is kept, and what
+  needs the engine (joining, merging, the student's work) is refused. The tab remembers the bench until `?saved=` or another address asks for
+  something else, so a reload or a click on a sheet keeps it.
+- `#/dig/a/desk?saved=a3` opens the same game in the real engine; it takes a free place among the games of its world. When the world has
+  changed since, the page says how many steps could not be repeated.
+
+Vite allows one server for this folder. If somebody else runs one, build a snapshot and serve it statically; it also does not reload under
+your hands: `NODE_ENV=development npx vite build --mode development --outDir out/tmp/desk/site`, then any file server at the root of the project.
+
+`node tools/browser/play.mjs --years 3 --seed b` plays and in each autumn deciphers a word by clicking: picture, student's eye, word, told word,
+pencil, take back, pencil again.
+
+## How it is made
+
+| file | what |
+| --- | --- |
+| `state.ts` | where one is (the address: `desk/piece/12/word/3.4.5`), what is lit, the notebook, writing and taking back |
+| `corpus.ts` | the texts cut into cards: words, signs, forms, ends, concordance, company, sums, names of places. Counts only, no beliefs |
+| `reading.ts` | what the notebook makes of a word; words of the lists laid under signs; reasons for a meaning; what would follow |
+| `typed.ts` | typed letters to sounds. `kwa` is kʷa if kʷ was heard, else k-w-a |
+| `scales.worker.ts` | what takes longer than a blink: weighing, the student's eye, look-alikes |
+| `glyphs.tsx`, `register.ts` | signs drawn with one pen; where they lie on the object |
+| `object.tsx`, `text.tsx` | the left and the middle: lamp, hand copy, contact sheet; the text in stacks |
+| `word.tsx`, `match.tsx`, `sign.tsx`, `things.tsx` | the cards on the right; `match.tsx` is the trying of a word and the panel of what follows |
+| `signs.tsx`, `lists.tsx`, `laws.tsx`, `order.tsx`, `student.tsx` | the other sheets |
+| `keys.ts`, `index.tsx`, `desk.css` | keyboard; the page, the light, the drawer of the phone; the look |
+| `plain.tsx` | small things the end of the game uses too |
+
+- **Writing shows at once.** A line of the notebook is put into the page's own copy of the `DeskView` and sent to the engine behind it, in
+  turn. Fetching the desk again would cost 70 ms and more (7.7 MB). Only what changes signs or pieces (merge, split, join) waits: 0.3 s.
+- **Trying** (`trial`, `tried`) lies over the notebook: all that reads `belief` shows would-be values in the accent colour.
+- **Light** is one `<style>` element with a rule for the lit sign (`.s12`) and the lit word (`[data-w]`). Nothing is drawn anew when the hand moves.
+- A mouse that lies still points at nothing: after a click the page moves, and what comes to lie under the mouse must not be tried (`pointing`).
+- **Pictures speak only when somebody has looked**: a picture has the meaning the player gave it, or what the student said when asked. A
+  jar also stands for what is brought in jars (`standsFor`, `COMES_AS` of `src/desk`).
+- **Where nearly all texts come from one mound every word is at home there.** "Found only at" and names of places are said only of words
+  that stand at a mound much oftener than the mound has part in the texts (`telling`).
+- Contract: `Action` `value` and `equate` have an optional `hand` (ink if missing), so that a player can write in pencil too.
+- On a phone (up to 760 px) all is one page under each other, and the card a drawer with three heights. Sizes of the signs in the text are
+  chosen from the width of the window (`room` in `text.tsx`), which knows the columns of `desk.css`.
+
+## Times
+
+Third autumn of seed a, software rendering, from the hand to the next picture: a letter typed under a sign 14–29 ms, a value written 68 ms, a told
+word pointed at 1–2 ms and what follows with it, the light 20–40 ms. With 530 texts and 87,000 drawings: typing 11–21 ms, writing 48 ms,
+cards 75 ms, sheets 30–55 ms, the order sheet 150 ms. The student looks at a picture in 0.1 s; the first time their gallery has to be drawn,
+which takes 3 s and is said.
+
+## What deciphering by hand taught
+
+- The word beside a picture must lay out the told words for everything the picture may stand for, at once and without a click. One meaning
+  per click hides that "oil" fits where "jar" does not.
+- Words that cannot be laid under so many signs come last and faint; names of mounds that cannot are left out.
+- "The same end" is as telling as "the same beginning": in seed b the word that fitted the name of its mound ended like thirty others, so
+  the end was a case and the name was wrong.
+- One picture gives four candidates and nothing to choose by. What decides is a second word that shares a sign, so the panel shows other
+  words first, and the card of a matched word where to go on ("With its signs one can read").
+
+## Known weaknesses
+
+- `deal` (`src/desk/follow.ts`) gives a sign three sounds at most: long names of mounds cannot be laid under words of two or three signs.
+- Figures of many strokes are broken into lines of their own in some texts (see `src/script/layout.ts`, `blocks`: the size of a heap falls
+  to nothing with many rows and is negative from eleven rows on). The desk then shows words made of tally strokes.
+- A law is applied only where words are compared (laws sheet), not in the panel of what follows: there the engine compares sounds as they are.
+- Dragging (merge a sign, join a piece) needs a mouse; on a phone signs are merged with "the same" and pieces joined through the student.

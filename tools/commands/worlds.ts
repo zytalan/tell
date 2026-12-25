@@ -4,7 +4,7 @@ import { str, type Command } from '../args.ts';
 import { loadTable } from '../game.ts';
 
 /** The marks of a concession in the order in which it gives them. */
-const HEADS = ['signs', 'akin', 'drawn', 'names', 'sites', 'texts', 'letters', 'twice', 'folk', 'years', 'ends', 'ride'];
+const HEADS = ['signs', 'akin', 'drawn', 'holds', 'names', 'sites', 'texts', 'letters', 'twice', 'folk', 'years', 'ends', 'ride'];
 
 /** a to z, or 1 to 40. */
 function between(from: string, to: string): string[] {

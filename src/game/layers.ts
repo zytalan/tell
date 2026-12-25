@@ -159,7 +159,9 @@ export function linkUp(t: Table, s: State, pit: PitState, touched: readonly numb
     else j++;
   }
 
-  let at = lo;
+  // The layer above, to which the next one is laid: places move while new ones come in, layers do not.
+  let above: LayerId | undefined = order[lo];
+  const next = (): number => (above === undefined ? 0 : order.indexOf(above) + 1);
   mineNow.forEach((id, i) => {
     const c = s.contexts[id]!;
     if (free(id)) {
@@ -172,15 +174,21 @@ export function linkUp(t: Table, s: State, pit: PitState, touched: readonly numb
         c.why = marks[i]![there.indexOf(layer)]!.why;
         c.sure = clamp01(0.35 + (mark(layer) - SAME_LAYER) + 1.5 * (mark(layer) - (best === undefined ? SAME_LAYER : mark(best))));
       } else {
+        // One that is known from this square alone keeps its name, but not its place: what lies under it may have found its own by now.
         const alone = c.layer >= 0 && !s.contexts.some((x) => x.id !== id && x.layer === c.layer);
-        if (!alone || order.indexOf(c.layer) <= at) c.layer = newLayer(s, pit.mound, at + 1);
+        const below = is.slice(i + 1).find((x) => x !== undefined);
+        if (!alone) c.layer = newLayer(s, pit.mound, next());
+        else if (order.indexOf(c.layer) < next() || (below !== undefined && order.indexOf(c.layer) > order.indexOf(below))) {
+          order.splice(order.indexOf(c.layer), 1);
+          order.splice(next(), 0, c.layer);
+        }
         c.why = best === undefined ? ['the first time it is seen'] : [`nothing on this mound is like it; nearest is ${labelOf(s, best)}: ${marks[i]![there.indexOf(best)]!.why.join(', ')}`];
         c.sure = best === undefined ? 0.9 : clamp01(0.3 + 2 * (SAME_LAYER - mark(best)));
       }
       if (best !== undefined) c.other = best;
       else delete c.other;
     }
-    at = order.indexOf(c.layer);
+    above = c.layer;
   });
   sweep(s, pit.mound);
   return mineNow.flatMap((id) => runsThrough(t, s, s.contexts[id]!));

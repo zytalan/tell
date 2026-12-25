@@ -1,0 +1,433 @@
+/*
+ * Letters. On the left a pile of sheets, on the right what one answers with, like the two pages of an open book. A sheet is
+ * lighter than the table and throws a little shadow: it is the one place where paper lies on paper.
+ */
+
+.letters {
+  display: grid;
+  grid-template-columns: minmax(0, 37rem) minmax(0, 31rem);
+  justify-content: center;
+  align-items: start;
+  column-gap: clamp(2.6rem, 5.5vw, 6rem);
+  overflow-y: auto;
+  padding: 46px 34px 90px;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.letters .no-post {
+  padding: 24vh 0 0 56px;
+  font-size: 20px;
+  color: var(--ink-3);
+}
+
+.pile {
+  display: flex;
+  flex-direction: column;
+}
+
+.under-it {
+  order: -1;
+}
+
+.under-it .older {
+  margin: 0 0 9px 56px;
+  font-size: 16px;
+  color: var(--ink-3);
+}
+
+.under-it li {
+  position: relative;
+  left: var(--aside);
+  background: var(--sheet);
+  box-shadow: 0 0 1px rgb(28 34 32 / 0.5), 0 -6px 16px -10px rgb(28 34 32 / 0.34);
+}
+
+.under-it button:not(.older) {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 5px 56px 7px;
+  text-align: left;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--ink-2);
+  transition: color var(--quick);
+}
+
+.under-it li button:hover {
+  color: var(--ink);
+}
+
+.under-it .date {
+  color: var(--ink-3);
+}
+
+.post {
+  position: relative;
+  min-height: 27rem;
+  padding: 50px 56px 68px;
+  background: var(--sheet);
+  box-shadow: 0 0 1px rgb(28 34 32 / 0.5), 0 -8px 26px -12px rgb(28 34 32 / 0.4), 0 22px 44px -30px rgb(28 34 32 / 0.5);
+  font-size: 19px;
+  line-height: 30px;
+  animation: drawn-out var(--calm) var(--laid);
+  outline: none;
+}
+
+@keyframes drawn-out {
+  from {
+    transform: translateY(-18px);
+  }
+}
+
+.post header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 2rem;
+  margin-bottom: 44px;
+}
+
+.post h2 {
+  font: inherit;
+}
+
+.post header .no {
+  text-align: right;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.post header .date {
+  grid-column: 2;
+  text-align: right;
+  color: var(--ink-2);
+}
+
+.post > p {
+  text-wrap: pretty;
+}
+
+/* An office: a line left free between the paragraphs, as a machine does it. */
+.from-institute.post {
+  font-size: 18.5px;
+  line-height: 28px;
+}
+
+.from-institute.post h2 {
+  font-size: 23px;
+  line-height: 28px;
+}
+
+.from-institute.post > p + p {
+  margin-top: 28px;
+}
+
+/* A colleague writes by hand, and does not save paper. */
+.from-rival {
+  font-style: italic;
+}
+
+.from-rival.post {
+  font-size: 21.5px;
+  line-height: 36px;
+  padding-right: 48px;
+}
+
+.from-rival.post header {
+  margin-bottom: 36px;
+}
+
+.from-rival.post header h2 {
+  grid-column: 1;
+}
+
+.from-rival.post > p + p {
+  text-indent: 2.2em;
+}
+
+/* A sheet out of an exercise book: the writing stands on its lines. */
+.from-teacher.post {
+  font-size: 21px;
+  line-height: 34px;
+  background-image: repeating-linear-gradient(transparent 0 33px, color-mix(in srgb, var(--rule) 82%, transparent) 33px 34px);
+  background-position: 0 17px;
+}
+
+.from-teacher.post header {
+  margin-bottom: 34px;
+}
+
+.from-teacher.post > p + p {
+  margin-top: 34px;
+}
+
+/* An old-fashioned letter: wide margins, paragraphs that begin with a step in. */
+.from-family.post,
+.from-reader.post {
+  padding-inline: 84px;
+  font-size: 19.5px;
+  line-height: 31px;
+}
+
+.from-family.post > p + p,
+.from-reader.post > p + p {
+  text-indent: 1.6em;
+}
+
+.their-reading {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr));
+  gap: 12px 18px;
+  margin-top: 34px;
+  font-style: normal;
+  font-size: 19px;
+  line-height: 28px;
+}
+
+.their-reading li {
+  display: grid;
+  grid-template-columns: minmax(34px, auto) auto 1fr;
+  align-items: center;
+  column-gap: 9px;
+}
+
+.their-reading .nr {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.letters .drawn path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------------------------------------------------------------------------------------------- what one answers --- */
+
+.answers-to-them {
+  padding-top: 50px;
+}
+
+.printing {
+  --lead: 34px;
+  font-size: 22px;
+  line-height: var(--lead);
+}
+
+.printing .or-not {
+  grid-column: 2;
+  color: var(--ink-3);
+}
+
+.printing .whole {
+  font-size: 27px;
+  line-height: 38px;
+  text-wrap: pretty;
+}
+
+.printing .numbered li {
+  display: block;
+  padding-left: 1.5rem;
+  text-indent: -1.5rem;
+}
+
+.printing .numbered button {
+  text-align: left;
+}
+
+.printing .numbered .nr {
+  display: inline-block;
+  width: 1.5rem;
+  text-indent: 0;
+  color: var(--ink-3);
+}
+
+.printing .sentences {
+  font-size: 18px;
+  line-height: 27px;
+}
+
+.printing .sentences li + li {
+  margin-top: 7px;
+}
+
+.printing .which,
+.printing .options {
+  display: grid;
+  gap: 8px;
+  font-size: 19px;
+  line-height: 29px;
+}
+
+.printing .options li {
+  padding-left: 1.2rem;
+  text-indent: -1.2rem;
+}
+
+.printing .options button,
+.how-sure button {
+  text-align: left;
+}
+
+.layers-in-order {
+  font-size: 17px;
+  line-height: 27px;
+  color: var(--ink-2);
+}
+
+.how-sure .lead {
+  text-align: left;
+  color: var(--ink-3);
+  font-size: 19px;
+  line-height: 29px;
+}
+
+.how-sure li {
+  font-size: 19px;
+  line-height: 31px;
+}
+
+.how-sure button {
+  color: var(--ink-2);
+}
+
+.how-sure button:hover {
+  color: var(--ink);
+}
+
+.how-sure .nr {
+  font-size: 15px;
+  color: var(--ink-3);
+}
+
+.how-sure [aria-pressed='true'] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.22em;
+}
+
+.printing .go {
+  display: flex;
+  align-items: baseline;
+  gap: 2rem;
+}
+
+.printing .go .step {
+  font-size: 21px;
+}
+
+.printing .less {
+  font-size: 18px;
+  color: var(--ink-3);
+}
+
+/* ------------------------------------------------------------------------------------------------- what is in print --- */
+
+.in-print {
+  font-size: 17px;
+  line-height: 26px;
+}
+
+.printing + .in-print {
+  margin-top: 74px;
+}
+
+.in-print h2 {
+  margin-bottom: 9px;
+  font-size: 17px;
+  line-height: 26px;
+  color: var(--ink-3);
+}
+
+/* The year stands out in the margin, as beside the entries of an old chronicle. */
+.in-print dl > div {
+  display: grid;
+  grid-template-columns: 1.7rem minmax(0, 1fr);
+  padding: 7px 0 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.in-print dt {
+  color: var(--ink-3);
+}
+
+.in-print dd > p {
+  padding-left: 1.1rem;
+  text-indent: -1.1rem;
+  text-wrap: pretty;
+}
+
+.in-print dd > p + p {
+  margin-top: 5px;
+}
+
+.in-print .sure {
+  color: var(--ink-2);
+}
+
+.nothing-printed {
+  font-size: 17px;
+  color: var(--ink-3);
+}
+
+@media (max-width: 960px) {
+  .letters {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 46px;
+    padding: 30px max(24px, calc(50vw - 19rem)) 70px;
+  }
+  .letters > * {
+    flex: none;
+  }
+  /* In spring one prints first, and opens the post afterwards. */
+  .letters.spring .answers-to-them {
+    order: -1;
+  }
+  .answers-to-them {
+    padding-top: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .letters {
+    padding: 22px 12px 56px;
+  }
+  .answers-to-them {
+    padding: 0 10px;
+  }
+  .post,
+  .from-family.post,
+  .from-reader.post,
+  .from-rival.post {
+    min-height: 0;
+    padding: 30px 24px 44px;
+  }
+  .post header {
+    margin-bottom: 30px;
+  }
+  .from-rival.post {
+    font-size: 19.5px;
+    line-height: 32px;
+  }
+  .under-it button:not(.older) {
+    padding-inline: 24px;
+  }
+  .under-it .older {
+    margin-left: 24px;
+  }
+  .printing {
+    --lead: 31px;
+    font-size: 20px;
+  }
+  .printing .whole {
+    font-size: 23px;
+    line-height: 33px;
+  }
+}

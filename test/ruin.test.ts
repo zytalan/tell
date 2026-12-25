@@ -1,13 +1,6 @@
-import { tsImport } from 'tsx/esm/api';
 import { describe, expect, it } from 'vitest';
 import type { Find, Site } from '../src/ruin/types.ts';
-
-/**
- * Loaded by tsx and not by vitest: the text stage has a function called `then` among the exports of `say.ts`, which makes
- * the module look like a promise, and a loader that awaits its modules waits for it for ever.
- */
-type Kit = typeof import('./fixtures/ruins.ts');
-const kit = (await tsImport('./fixtures/ruins.ts', import.meta.url)) as Kit;
+import * as kit from './fixtures/ruins.ts';
 
 /** A great brick tell, a timber city in the forest, a middling town, a village. */
 const TOWNS = [29, 170, 220, 146];

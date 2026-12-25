@@ -54,7 +54,9 @@ function line(): Worker {
   return worker;
 }
 
-const send = (m: ToPlay): void => line().postMessage(m);
+/** While the interface is being worked on, something else may stand in for the engine. */
+let stand: ((m: ToPlay) => void) | undefined;
+const send = (m: ToPlay): void => (stand ? stand(m) : line().postMessage(m));
 
 function hear(m: FromPlay): void {
   if (m.t === 'answer') {
@@ -104,7 +106,33 @@ export function openGame(seed: string, no?: number, how: { begin?: true; from?: 
   view.value = undefined;
   places.value = undefined;
   beginning.value = { seed, stage: '', frac: 0, note: '', laid: false };
-  send({ t: 'open', seed, ...(no === undefined ? {} : { game: no }), ...how });
+  const open = (more: { from?: Saved } = {}): void => send({ t: 'open', seed, ...(no === undefined ? {} : { game: no }), ...how, ...more });
+  if (import.meta.env.DEV && (/[?&](bench|saved)=/.test(location.hash) || sessionStorage.getItem('bench'))) void prepared(open);
+  else open();
+}
+
+/** `?saved=a3` begins with the game in `out/dev/a3.json`, `?bench=a3` shows it without the engine (see `bench.ts`). */
+async function prepared(open: (more?: { from?: Saved }) => void): Promise<void> {
+  // The address changes with every step, and a change of the code loads the page anew: the tab remembers what lies on the bench.
+  const [, how = 'bench', name = sessionStorage.getItem('bench') ?? ''] = /[?&](bench|saved)=([\w-]+)/.exec(location.hash) ?? [];
+  if (how === 'bench') stand = await (await import('./bench.ts')).benchFor(name, hear);
+  if (stand) sessionStorage.setItem('bench', name);
+  else sessionStorage.removeItem('bench');
+  const file = how === 'saved' ? await fetch(`/out/dev/${name}.json`).then((r) => r.json() as Promise<Saved>, () => undefined) : undefined;
+  open(file ? { from: file } : {});
+}
+
+/**
+ * While working on the interface: a game that was played on the command line, by `?from=<name>` in the address. It takes a free
+ * place among the games of its world like one from a file, and from then on the address names that place.
+ *
+ *     npm run cli -- play --seed a --resume whole.json --stops out/dev/a      writes out/dev/a-2-winter.json and so on
+ */
+export async function openPrepared(seed: string, name: string): Promise<void> {
+  const r = import.meta.env.DEV ? await fetch(`/out/dev/${name}.json`).catch(() => undefined) : undefined;
+  const saved = r?.ok && !(r.headers.get('content-type') ?? '').includes('html') ? ((await r.json()) as Saved) : undefined;
+  if (saved) openGame(seed, undefined, { from: saved });
+  else openGame(seed);
 }
 
 /** Ask the engine for something. */
