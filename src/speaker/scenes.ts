@@ -128,7 +128,7 @@ export function words(t: Telling, asked: Of<'words'>): void {
 const TOUCH: Record<string, string[]> = {
   river: ['water', 'road'], sea: ['water', 'weather'], mountain: ['road', 'weather'], sky: ['weather'], night: ['night'], year: ['weather', 'winter'], fire: ['fire', 'house'], kitchen: ['food', 'mother'],
   body: ['body'], pain: ['body', 'nurse'], kin: ['mother', 'father', 'brother', 'child'], birth: ['child', 'names'], marriage: ['love', 'feast'], death: ['dead'], house: ['house'], village: ['village', 'quarrel'],
-  field: ['field', 'work'], garden: ['food', 'field'], flock: ['beast'], beasts: ['beast', 'dog'], birds: ['beast'], craft: ['work', 'things'], market: ['money', 'town'], counting: ['counting', 'money'], road: ['road', 'town'],
+  field: ['field', 'work'], garden: ['food', 'field'], flock: ['beast'], yard: ['beast'], store: ['food', 'things'], metal: ['money', 'things'], beasts: ['beast', 'dog'], birds: ['beast'], craft: ['work', 'things'], market: ['money', 'town'], counting: ['counting', 'money'], road: ['road', 'town'],
   war: ['dead', 'town'], kings: ['town', 'money'], gods: ['night', 'priest'], words: ['words', 'joke', 'song'], writing: ['words', 'school', 'visitor'], heart: ['love', 'quarrel'], colours: ['clothes', 'things'],
 };
 

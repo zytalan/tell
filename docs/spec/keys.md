@@ -36,3 +36,22 @@ They are asked for the words that stand beside pictures first. After the first w
 ## 5. Aim
 
 For a sensible player in a concession of score 0.8 and more: first goods words in the first autumn, the name of a town by the second or third, a tenth of the running words of the main language by the fourth year, half of them by the seventh. In a concession of 0.55 less, and later. If a world cannot do it, the concession must say so (its score has to contain these keys, counted) and the game proposes another world.
+
+## 6. More clues, and one solver for all (second round)
+
+What the first round taught: pictures are read well (docs/notes/desk.md), but there are too few goods words with a living relative in any one summer's texts. Meaning is known in many more places; all of these are *clues* of one kind, `{ word, means: [meaning, chance][], why }`:
+
+- **numbers said beside figures** ("two, 2", in 97 of 100 deeds): the words for one to ten, the best preserved words there are, and the speaker counts to twenty on the first evening. The figure itself is the meaning; no eye needed;
+- **date formulas**: the word before a figure that never passes 30 is *day*, never 13 *month*, else *year*; the word after the total sign or before the sum is *total*;
+- **pictures**: words before goods signs; measures;
+- **titles**: the word that always stands beside the name of a town in display texts is *king* or *god*; *son* between two names;
+- **names of mounds**: the meaning is the name itself, and the sound is known.
+
+Equation = clue + listed word. For a set of equations the evidence is closed form: a sign that stands in several equations is aligned with several stretches of living sound; ln of the sum over its possible old values v of P(v) times the product of K(stretch | v), less the logarithm of the chance of these stretches by themselves. K, how sounds change in two or three thousand years, is general knowledge of a historical linguist: learn it from other worlds than the one at hand (aligned pairs ancestor/descendant, by features and place in the word), store it as a small table in the code, and let the laws of the language at hand
+sharpen it as equations agree (regularity). Search over sets of equations (beam, or annealing on "not related" / "this list" / "that list" per clue), then words without clues whose signs are half known, then the rest. The old solver may do the last stretch.
+
+Measure first how many clues, of which kinds, with a living relative on which list, a player's evidence holds after 1, 2, 3, 5 and 8 years on seeds a, b, c (truth side): that table decides what the concession must hold and what the speaker must be asked.
+
+## 7. Showing the pictures
+
+New evening `{ t: 'show', signs: { name, glyph }[] }`: the player lays drawings of picture signs before the speaker: *What is this?* They say what they see, in their own language. They see well what they know: a cow after a thousand years of clerks is still a cow, or "a goat that has had bad news", or a man with two hats. What they see comes from the drawing alone (`looksLike` with the things their people know), so they can be wrong, and are sure all the same. Up to twelve an evening; the words go into the list like all others.

@@ -104,12 +104,21 @@ function homeOf(a: Assay, comm: CommId): number {
   return best < 0 ? a.history.communities[comm]!.origin : a.history.landCells[best]!;
 }
 
+/** What a visitor asks for first: numbers, and what stands about and can be pointed at. */
+const FIRST: ReadonlySet<string> = new Set(['counting', 'body', 'kin', 'house', 'yard', 'store', 'flock', 'field', 'kitchen', 'river', 'fire', 'sky']);
+
 /** Topics in the order in which this visitor came to ask for them. */
-const asked = (r: Rng): typeof TOPICS[number][] => r.fork('topics').shuffle([...TOPICS]);
+function asked(r: Rng): (typeof TOPICS)[number][] {
+  const pick = r.fork('topics');
+  const left = [...TOPICS];
+  const out: (typeof TOPICS)[number][] = [];
+  while (left.length > 0) out.push(...left.splice(pick.weighted(left.map((t) => (FIRST.has(t.id) ? 5 : 1))), 1));
+  return out;
+}
 
 function write(a: Assay, comm: CommId, lect: LectId, year: number, lost: number, r: Rng): FieldNotebook {
   const speech = a.tongues.speech(lect, year);
-  const want = r.fork('size').between(85, 195);
+  const want = r.fork('size').between(130, 250);
   const words: FieldNotebook['words'] = [];
   const seen = new Set<string>();
   // One asks for what one can point at, a topic at a time, until the light goes or the speaker is tired.
