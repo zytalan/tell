@@ -1,0 +1,104 @@
+/**
+ * Contract of the speaker: one person, the evenings with them, and what they leave.
+ *
+ * A scene depends on the person, on the evenings there have been, and on what is asked now, on nothing else.
+ */
+import type { ConceptId, SettlementId } from '../history/types.ts';
+import type { Glyph } from '../script/types.ts';
+import type { Form } from '../tongue/types.ts';
+
+/** Year of the expedition (1 = first) and evening of its winter (0 to 5). */
+export interface When {
+  year: number;
+  evening: number;
+}
+
+export type SentenceChange = 'many' | 'yesterday' | 'not' | 'question' | 'who' | 'you' | 'we';
+export type NameTopic = 'mounds' | 'land' | 'stars' | 'months' | 'gods' | 'people';
+
+/** A stretch of a text as the player reads it aloud. */
+export interface Aloud {
+  /** What is said; empty where the player has no value. */
+  form: Form;
+  /** Some of its signs were left out. */
+  gaps: boolean;
+}
+
+/** A sign the player teaches: how it looks and what the player believes it says. */
+export interface TaughtSign {
+  /** The player's name for it, "A 17". */
+  name: string;
+  glyph: Glyph;
+  sound: Form;
+}
+
+/** What the player asks for. */
+export type Asked =
+  | { t: 'words'; topic: string }
+  | { t: 'sentence'; sentence: number; changes: SentenceChange[] }
+  | { t: 'names'; of: NameTopic }
+  | { t: 'reading'; lines: Aloud[][] }
+  | { t: 'story'; part: number }
+  | { t: 'write'; signs: TaughtSign[] }
+  | { t: 'sit' };
+
+export interface Evening {
+  when: When;
+  asked: Asked;
+}
+
+export interface Line {
+  /** `room` is what one sees or hears. */
+  who: 'speaker' | 'you' | 'room';
+  /** Plain English. Words of their language stand in it as `{0}`, `{1}` and are found in `said`. */
+  text: string;
+  /** Words or whole sentences (one form a word) of their language, as they are said, for the page and for the voice. */
+  said?: Form[][];
+}
+
+/** What can be written down after an evening. Everything in it has really been said in the scene. */
+export interface Told {
+  words: { concept: ConceptId; form: Form; note?: string }[];
+  names: { of: NameTopic; form: Form; is: string; site?: SettlementId }[];
+  sentences: { en: string; words: { form: Form; gloss: string }[] }[];
+  /** Part of the story that was told. */
+  story?: { part: number; lines: { en: string; words: { form: Form; gloss: string }[] }[] };
+  /** What they heard in a reading: which stretch, what they took it for. */
+  heard: { line: number; place: number; concept?: ConceptId; site?: SettlementId; sure: number }[];
+}
+
+export interface Scene {
+  lines: Line[];
+  told: Told;
+}
+
+export interface Portrait {
+  name: Form;
+  /** Transliterated. */
+  called: string;
+  sex: 'f' | 'm';
+  age: number;
+  trade: ConceptId;
+  /** One plain paragraph, as the Institute describes them. */
+  about: string;
+  /** Their village, as they call it. */
+  home: Form;
+}
+
+/** What was in the box. */
+export interface Leavings {
+  things: string[];
+  /** The word list in their hand. */
+  words: { concept: ConceptId; form: Form }[];
+  /** If they were taught to write: lines of signs, by the player's names for them, or a shape of their own. */
+  letter?: { lines: { sign?: string; glyph: Glyph; gap: boolean }[][]; words: { form: Form; gloss: string }[][]; en: string[] };
+}
+
+export interface Speaker {
+  readonly who: Portrait;
+  evening(past: readonly Evening[], asked: Asked, when: When): Scene;
+  alive(when: When): boolean;
+  /** How one learns of it. Only when they are not alive any more. */
+  passing(past: readonly Evening[]): Scene;
+  leavings(past: readonly Evening[]): Leavings;
+}
