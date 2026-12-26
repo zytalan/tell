@@ -8,6 +8,7 @@ export type { Composition, NP, Utterance };
 export { lastStory, legendOf, makeWriters, plainNames, translate } from '../../src/text/index.ts';
 export { GENRES, type Claim, type DocPlan, type Genre, type Writers } from '../../src/text/types.ts';
 export { Lore, sexOf } from '../../src/text/lore.ts';
+export { Folk, type Small } from '../../src/text/folk.ts';
 export { loadHistory } from '../../tools/world.ts';
 
 /** Goes through a meaning and hands over every object in it. */

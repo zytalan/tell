@@ -110,9 +110,27 @@ that is news goes through `rng`. Never put chance into a formula or a formula in
 `folk.eponym(polity, year)` who gave his name to a year. A `Small` has a name, dates, a trade, a father and a `Tone`: how he
 talks. Persons of the history appear through `lore.great(id)`.
 
+**Nobody acts after his death.** A `Small` dies, and whoever signs, owes, witnesses, laughs or is written to must still live: until
+December 2026 one deed in ten had a dead man in it, which a careful reader finds out from his grave. So neighbours come from
+`friends(h, year)`, the one they cannot stand from `rivalOf(h, year)`, who speaks for the house from `master(h, year)`, and whoever is
+made for one story gets a life that reaches to the end of the papers (`reach`). `Chest.put` drops what the dead would write or
+receive, except in a grave. A house ends with its last grown man, unless a fire ended it: then somebody lived there to the end.
+Neighbours have different names from the head of the house and from each other, or the deed would not say who owes whom.
+
+**One god under two names is one.** A people and its daughters have a god from the same forebears, with one name but two entries in
+the history. `lore.sameGod` knows it, and `lore.pantheon(town, people, year)` is the list to greet and swear by.
+
+## English
+
+- **Things are "it".** In the interlingua a third person without a sex is a thing. A whole text (`Context.text`, set by `translate`)
+  has a sentence before each pronoun; only an example sentence that stands alone falls back on "he". Goods in the plural are "they".
+- Whoever takes up himself again needs a pronoun of his own: `oath(p, who, own, ...)`, `sealed(p, s, parties, ...)`.
+- A sum is taken up by `sum(x)` in `economy.ts`: silver is weighed and is one thing, coins are many.
+- Two kings of one name are not rare. Whoever denounces a third to a king of the same name calls him the man of his town.
+
 ## Checks
 
-    npx vitest run test/text                     grammar of the English, facts, sums, locality; under half a minute
+    npx vitest run test/text                     grammar of the English, facts, sums, days, lives; half a minute
     npm run cli -- archive --seed a              documents by genre over all towns
     npm run cli -- archive --seed a --town 61    by century, with titles
     npm run cli -- read --seed a --town 61 --genre king-list --n 3

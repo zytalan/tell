@@ -332,8 +332,16 @@ a.word {
 }
 
 .coming h2,
-.coming p {
+.coming p,
+p.coming {
   color: var(--ink-3);
+}
+
+/* What is still to come of a part whose beginning is there. */
+.sheet .more-of-it {
+  margin-top: 14px;
+  font-size: 15px;
+  line-height: 23px;
 }
 
 /* ---------------------------------------------------------------------------------- a word on its way --- */

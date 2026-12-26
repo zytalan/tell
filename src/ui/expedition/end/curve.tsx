@@ -55,12 +55,12 @@ export function Curves({ house, sex }: { house: Reveal['house']; sex: 'm' | 'f' 
             {spokeIn(points, born)} when {she} was born
           </span>
           {alone !== undefined && (
-            <span class="mark" style={{ left: x(alone), top: y(1) }}>
+            <span class={`mark${parseFloat(x(alone)) > 60 ? ' back' : ''}`} style={{ left: x(alone), top: y(1) }}>
               one, from {alone} on
             </span>
           )}
           {died !== undefined && (
-            <span class="mark none" style={{ left: x(died), top: '100%' }}>
+            <span class="mark none back" style={{ left: x(died), top: '100%' }}>
               none
             </span>
           )}

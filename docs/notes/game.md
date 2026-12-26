@@ -69,6 +69,8 @@ The game made out of the world: a table laid once per seed (`makeTable`), and an
   missing until something was. `says` is what the speaker thinks it is; the numbers may belong to a herd, to stitches or to sacks, so do not call them "the sheep" everywhere.
 - `Reveal.rhymes`: every relic there was, heard or not (`heard` is missing then): `now` all that is left of it, `was` the same in the first mouth, `way` the sentences from there to here.
 - Benches and the box are ordinary things of a layer (`ContextView.things`, `seat` and `box`, with a note). The foreman says once of each room that there are benches, and nothing about what for.
+- `ContextView.things` has equal things of a layer put together, and by the state they are in (`TELLING` in `dig.ts`): what still stands in its place, benches and a chest, comes first, lamps and beads
+  that somebody lost come last. A page that shows only the first few therefore shows the ones that tell what the room was.
 
 ## Worlds
 

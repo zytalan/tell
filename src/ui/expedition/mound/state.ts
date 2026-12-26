@@ -10,18 +10,19 @@ export const near = signal<SquareNo | undefined>(undefined);
 
 /** What the next team is to do in the chosen square, while the player makes up their mind. */
 export interface Plan {
-  how: How;
-  to: Target;
+  /** Left open until somebody says how, and how deep: `start.ts` knows what is meant till then. */
+  how?: How;
+  to?: Target;
   /** Squares that come after the first, in the same way and as deep. */
   then: readonly SquareNo[];
 }
-export const plan = signal<Plan>({ how: 'sounding', to: { t: 'ground' }, then: [] });
+export const plan = signal<Plan>({ then: [] });
 /** A click into the plan adds a square to the order instead of choosing another. */
 export const adding = signal(false);
 
 /** Nothing of one mound is meant on another. */
 export function clear(): void {
   over.value = picked.value = near.value = undefined;
-  plan.value = { how: 'sounding', to: { t: 'ground' }, then: [] };
+  plan.value = { then: [] };
   adding.value = false;
 }

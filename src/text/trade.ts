@@ -4,6 +4,7 @@
  */
 import type { HEvent } from '../history/types.ts';
 import type { Scene } from './desk.ts';
+import { sum } from './economy.ts';
 import { called, type Small } from './folk.ts';
 import { ask_, kin, type Line, type Pen, type Pool } from './letters.ts';
 import type { Clause, ConceptId, NP } from './say.ts';
@@ -87,17 +88,18 @@ export function order(pen: Pen, x: Affair): void {
   const cell = s.lore.cell(s.town);
   p.title = `${s.call(named(w))} orders ${s.call(goods(s, x))}`;
   pen.open('equal', kin('brother', x.b), named(w));
-  p.say(does('send', I, silver(s, x), r(you), along(called(x.carrier, 'trade')))).true('quantity');
-  p.say(do_('buy', goods(s, x), price(it)));
+  const paid = silver(s, x);
+  p.say(does('send', I, paid, r(you), along(called(x.carrier, 'trade')))).true('quantity');
+  p.say(do_('buy', goods(s, x), price(sum(paid))));
   pen.some(4, 'order', [
-    [is(it, under(my('seal'))), do_('weigh', it, before(he(x.carrier)))],
+    [is(sum(paid), under(my('seal'))), do_(paid.unit ? 'weigh' : 'to-count', sum(paid), before(he(x.carrier)))],
     [dont('buy', the('thing', { rel: did('buy', you, gap(), on(c('year', { adj: ['last'] }))) }))],
     [dont('buy', if_(is(theGoods(s, x), 'expensive'))), do_('wait')],
     [do_('send', lot(s, x), ere(does('come', c('winter'))))],
     [is(my(s.eco.carrier(s.year), { adj: ['black'] }), 'dead'), do_('hire', a(s.eco.carrier(s.year)))],
     [does('ask', the('palace'), about(theGoods(s, x)), 'daily')],
     [do_('choose', lot(s, x), 'alone')],
-    s.lore.planet.coastal[cell] === 1 && [dont('put', lot(s, x), to(a('ship', { adj: ['old'] })))],
+    s.lore.planet.coastal[cell] === 1 && [dont('put', lot(s, x), at(a('ship', { adj: ['old'] })))],
     [will('divide', we, the('profit'))],
   ]);
   pen.pet(0.4).news(0.3);
@@ -138,7 +140,7 @@ export function complaint(pen: Pen, x: Affair): void {
   p.say(has('arrive', theGoods(s, x)));
   const what = is(goods(s, x, x.said), 'bad');
   if (x.said === x.bad) p.say(what).true('quantity');
-  else p.say(what).claim('quantity', 'inflated', x.bad === 0 ? 'Nothing was wrong with them. He wanted a lower price.' : `${s.call(goods(s, x, x.bad))} were bad.`);
+  else p.say(what).claim('quantity', 'inflated', x.bad === 0 ? 'Nothing was wrong with them. He wanted a lower price.' : `${s.call(goods(s, x, x.bad))} ${x.bad === 1 ? 'was' : 'were'} bad.`);
   pen.some(1, 'flaw', flaws(s, x));
   pen.some(4, 'complaint', [
     [did('say', you, r(I), that(will('send', you, good(s, x, 'good'), r(I))))],
@@ -161,7 +163,7 @@ export function reply(pen: Pen, x: Affair): void {
   pen.open('equal', kin('brother', x.a), named(w), w.tone.blunt > 0.8);
   p.say(has('hear', I, your('letter')));
   p.say(was(theGoods(s, x), 'good', when(did('leave', lot(s, x), my('house')))));
-  if (x.bad > 0) p.claim('quantity', 'false', `${s.call(goods(s, x, x.bad))} were bad, and he knew it.`);
+  if (x.bad > 0) p.claim('quantity', 'false', `${s.call(goods(s, x, x.bad))} ${x.bad === 1 ? 'was' : 'were'} bad, and he knew it.`);
   else p.true('quantity');
   pen.some(4, 'reply', [
     [has('change', lot(s, x), at(the('road')), 'perhaps')],

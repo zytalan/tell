@@ -126,8 +126,8 @@ export type Part =
   | { t: 'row'; head: string; text: Rich[]; lines: SungSign[][]; show: number }
   /** Something that is still said and no longer understood: every piece as it was when somebody last knew what it was, and what is left of it. */
   | { t: 'rhyme'; head: string; text: Rich[]; was: string; now: string; lines: Beat[][]; today: { words: { text: string; means?: Ref }[]; say: string[] }[]; after: Rich[] }
-  /** Something that takes longer to find out: asked for by itself as soon as the sheet is there. */
-  | { t: 'later'; head: string; ask: Later };
+  /** Something that takes longer to find out: asked for by itself as soon as the sheet is there. For an object: how large such things usually are, so that room is kept for it. */
+  | { t: 'later'; head: string; ask: Later; size?: [number, number] };
 
 export interface PathStrand {
   rows: PathRow[];
@@ -166,7 +166,9 @@ export type Later =
   | { query: 'papers'; args: { town: number; year: number } }
   | { query: 'standsIn'; args: { sign: number } }
   | { query: 'voices'; args: { about: 'event' | 'war' | 'god' | 'person'; id: number } }
-  | { query: 'relics'; args: { script?: number } };
+  | { query: 'relics'; args: { script?: number } }
+  | { query: 'object' | 'wording'; args: { doc: number } }
+  | { query: 'strokes'; args: { sign: number; year: number } };
 
 export interface Voice {
   says: Rich;

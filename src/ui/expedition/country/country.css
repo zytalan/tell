@@ -87,6 +87,10 @@
   cursor: pointer;
 }
 
+.name.short .called {
+  display: none;
+}
+
 .on-map .name.on,
 .name.on .no {
   fill: var(--accent);
@@ -189,7 +193,7 @@
 
 .mounds li a {
   display: grid;
-  grid-template-columns: 1.4rem minmax(0, 1fr) auto;
+  grid-template-columns: 1.4rem minmax(0, 1fr) auto minmax(3.4rem, auto);
   gap: 0 6px;
   align-items: baseline;
   padding: 3px 0 4px;
@@ -217,6 +221,54 @@
 .mounds li small {
   font-size: 14px;
   color: var(--ink-2);
+}
+
+.mounds li small {
+  text-align: right;
+}
+
+.mounds sup {
+  font-size: 10.5px;
+  line-height: 0;
+  color: var(--ink-2);
+  font-variant-numeric: lining-nums;
+}
+
+.mounds li sup {
+  margin-left: 3px;
+}
+
+/* All mounds from the south and to one scale. */
+.hill {
+  display: block;
+  align-self: end;
+  margin-bottom: 5px;
+  overflow: visible;
+}
+
+.hill path {
+  fill: var(--ink-3);
+}
+
+.on .hill path {
+  fill: var(--accent);
+}
+
+.scratched path {
+  fill: none;
+  stroke: var(--cinnabar);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+}
+
+.mounds li .scratched {
+  margin-left: 7px;
+}
+
+.mounds .what {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .mounds li.on span {

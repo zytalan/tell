@@ -22,7 +22,7 @@ const MEANING = 'water';
 
 /** What is kept free around the river: on its left the families are named, on its right the last language. */
 function margins(sheeted: boolean): Inset {
-  if (window.innerWidth <= 760) return { left: 18, right: 18, top: 104, bottom: sheeted ? window.innerHeight * 0.46 : 20, spare: 0 };
+  if (window.innerWidth <= 760) return { left: 18, right: 18, top: 104, bottom: sheeted ? window.innerHeight * 0.46 : 112, spare: 0 };
   const sheet = window.innerWidth <= 1100 ? 440 : 520;
   // Beside a sheet every pixel is needed for the river itself.
   return sheeted ? { left: 190, right: sheet + 12, top: 104, bottom: 22, spare: 84 } : { left: 190, right: 18, top: 104, bottom: 22, spare: 164 };

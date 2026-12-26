@@ -4,12 +4,14 @@ import { find } from './find.ts';
 import { dictionary, grammar } from './grammar.ts';
 import { papers, standsIn, thing } from './papers.ts';
 import { relics } from './relics.ts';
+import { object, wording } from './sheets/document.ts';
 import { sheet } from './sheets/index.ts';
+import { strokes } from './sheets/sign.ts';
 import { signs } from './signs.ts';
 import { said, tree } from './tree.ts';
 import { voices } from './voices.ts';
 
-export const QUERIES = { ground, film, names, routes, sheet, grammar, dictionary, signs, papers, standsIn, thing, tree, said, find, voices, relics };
+export const QUERIES = { ground, film, names, routes, sheet, grammar, dictionary, signs, papers, standsIn, thing, tree, said, find, voices, relics, object, wording, strokes };
 
 export type Queries = typeof QUERIES;
 export type QueryName = keyof Queries;

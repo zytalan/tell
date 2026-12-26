@@ -9,7 +9,7 @@ import type { Form } from '../../../tongue/types.ts';
 import { desk } from '../play.ts';
 import { count } from '../words.tsx';
 import { courseFor, layTogether, order, type Order } from './along.ts';
-import type { Corpus } from './corpus.ts';
+import { times, type Corpus } from './corpus.ts';
 import { Sign } from './glyphs.tsx';
 import type { Course } from './laying.ts';
 import { RowSheet, Turns, Witnesses } from './rows.tsx';
@@ -214,7 +214,7 @@ function Chart({ d, c, types }: { d: DeskView; c: Corpus; types: readonly TypeId
           <ul>
             {frequent.map((t) => (
               <li key={t}>
-                <button type="button" class={`c s${t}`} data-s={t} title={`${d.signs.types[t]!.name}, ${c.signs.get(t)!.count} times`} onClick={() => open({ card: { t: 'sign', type: t } })}>
+                <button type="button" class={`c s${t}`} data-s={t} title={`${d.signs.types[t]!.name}, ${times(c.signs.get(t)!.count)}`} onClick={() => open({ card: { t: 'sign', type: t } })}>
                   <Sign type={t} size={24} />
                 </button>
               </li>

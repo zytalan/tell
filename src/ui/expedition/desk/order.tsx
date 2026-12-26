@@ -36,12 +36,19 @@ function fromTop(v: View, mound: number): number[] {
   return v.layers.filter((l) => l.mound === mound).sort((a, b) => deep(a) - deep(b)).map((l) => l.id);
 }
 
+/** Columns that can be told apart. */
+const MOST = 6;
+
 export function OrderSheet() {
   const d = desk.value;
   const v = view.value;
   const list = useMemo(() => (d && v ? beds(d, v) : []), [d?.scripts, v?.layers, v?.pieces]);
   if (!d || !v) return null;
-  const scripts = d.scripts.filter((s) => list.some((m) => m.layers.some((b) => b.pieces.has(s.script))));
+  const inGround = (script: number): number => list.reduce((n, m) => n + m.layers.reduce((k, b) => k + (b.pieces.get(script)?.length ?? 0), 0), 0);
+  const scripts = d.scripts.filter((s) => inGround(s.script) > 0);
+  // Scripts of a piece or two would make the table so broad that nothing can be seen in it: they share one column.
+  const few = scripts.length > MOST ? scripts.filter((s) => inGround(s.script) <= 2) : [];
+  const columns = [...scripts.filter((s) => !few.includes(s)).map((s) => ({ name: s.name, scripts: [s.script] })), ...(few.length > 0 ? [{ name: 'others', scripts: few.map((s) => s.script) }] : [])];
   return (
     <article class="order-sheet">
       <header>
@@ -50,15 +57,19 @@ export function OrderSheet() {
       </header>
       <section>
         <h2>Scripts in the layers</h2>
-        <div class="beds" role="table" style={{ '--scripts': scripts.length }}>
+        <div class="beds" role="table" style={{ '--scripts': columns.length }}>
           <div role="row" class="top">
             <span role="columnheader" />
             <span role="columnheader" />
-            {scripts.map((s) => (
-              <span key={s.script} role="columnheader">
-                <button type="button" aria-current={s === script.value ? 'true' : undefined} onClick={() => openScript(s.script)}>
-                  {s.name}
-                </button>
+            {columns.map((c) => (
+              <span key={c.name} role="columnheader">
+                {c.scripts.length > 1 ? (
+                  c.name
+                ) : (
+                  <button type="button" aria-current={c.scripts[0] === script.value?.script ? 'true' : undefined} onClick={() => openScript(c.scripts[0]!)}>
+                    {c.name}
+                  </button>
+                )}
               </span>
             ))}
           </div>
@@ -72,12 +83,12 @@ export function OrderSheet() {
                     {numeral(b.l)}
                     {b.l.name ? ` ${b.l.name}` : ''}
                   </span>
-                  {scripts.map((s) => {
-                    const ps = b.pieces.get(s.script) ?? [];
+                  {columns.map((c) => {
+                    const ps = c.scripts.flatMap((s) => b.pieces.get(s) ?? []);
                     return (
-                      <span key={s.script} role="cell">
+                      <span key={c.name} role="cell">
                         {ps.length > 0 && (
-                          <button type="button" title={`${ps.length} ${ps.length === 1 ? 'piece' : 'pieces'} in script ${s.name}`} onClick={() => open({ piece: ps[0]! })}>
+                          <button type="button" title={`${ps.length} ${ps.length === 1 ? 'piece' : 'pieces'} in ${c.scripts.length > 1 ? 'other scripts' : `script ${c.name}`}`} onClick={() => open({ piece: ps[0]! })}>
                             <span class="blot" style={{ width: `${Math.round(5 + Math.sqrt(ps.length) * 5)}px`, height: `${Math.round(5 + Math.sqrt(ps.length) * 5)}px` }} />
                             {ps.length}
                           </button>

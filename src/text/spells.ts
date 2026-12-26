@@ -6,7 +6,7 @@
 import type { HEvent, PolityId } from '../history/types.ts';
 import type { } from '../kernel/index.ts';
 import type { Desk, Note, Scene } from './desk.ts';
-import { alive, called, type House, type Small } from './folk.ts';
+import { alive, called, rivalOf, type House, type Small } from './folk.ts';
 import { titles, victimFor, type God } from './gods.ts';
 import { ask_, kin, type Line } from './letters.ts';
 import type { Page } from './page.ts';
@@ -52,7 +52,7 @@ function thief(p: Page, s: Scene, h: House, g: God): void {
   p.say(mayNot('sleep', him, until(does('bring', him, T, to(your('temple'))))));
   if (rng.chance(0.6)) p.say(...rng.pick<Line[]>([[mayBe(of('bread', him), 'bitter')], [may('see', him, T, at(some('every', 'dream')))], [both(may('fall', of('tooth', him, { num: 'pl' })), may('stay', of('hunger', him)))], [may('shake', of('hand', him, { num: 'pl' }))]]));
   // Nobody accuses anybody.
-  if (rng.chance(0.45)) p.say(does('say', I, not, that(did('steal', named(h.rival), T))), do_('ask', r(named(h.rival))));
+  if (rng.chance(0.45)) p.say(does('say', I, not, that(did('steal', named(rivalOf(h, s.year)), T))), do_('ask', r(named(rivalOf(h, s.year)))));
   else if (rng.chance(0.5)) {
     p.line(thepl('person', rel(was(gap(), at(the('house'))))));
     for (const x of h.circle.filter((y) => alive(y, s.year, 14)).slice(0, rng.between(2, 4))) p.line(called(x, 'trade'));
@@ -65,7 +65,7 @@ const matter = (on_: Support): NP => this1(on_ === 'lead' ? 'lead' : on_ === 'po
 
 function lawsuit(p: Page, s: Scene, h: House, g: God, on_: Support): void {
   const { rng } = s;
-  const x = h.rival;
+  const x = rivalOf(h, s.year);
   const him = he(x);
   p.title = `Curse on ${s.call(named(x))}, whom the writer will meet before the judge`;
   handOver(p, s, g, called(x, 'father'));
@@ -317,7 +317,7 @@ export function spells(d: Desk): void {
       const r_ = rng.fork('curse', 0);
       const year = r_.between(h.from, h.to);
       const young = [...h.sons, ...h.daughters].find((k) => year - k.born >= 16 && year - k.born < 28);
-      const kind = r_.pickWeighted(['thief', 'lawsuit', 'shop', 'desire'] as const, (k) => (k === 'thief' ? 4 : k === 'lawsuit' ? (alive(h.rival, year, 18) ? 2.4 : 0) : k === 'shop' ? (RIVALS[h.trade] && alive(h.head, year) ? 2 : 0) : young ? 2.4 : 0))!;
+      const kind = r_.pickWeighted(['thief', 'lawsuit', 'shop', 'desire'] as const, (k) => (k === 'thief' ? 4 : k === 'lawsuit' ? (alive(rivalOf(h, year), year, 18) ? 2.4 : 0) : k === 'shop' ? (RIVALS[h.trade] && alive(h.head, year) ? 2 : 0) : young ? 2.4 : 0))!;
       const support: Support = d.eco.known('lead', year) && r_.fork('on').chance(0.8) ? 'lead' : 'potsherd';
       const w = kind === 'desire' ? young! : alive(h.head, year) ? h.head : h.wife;
       const base = { key: `${h.key}/curse`, genre: 'curse' as const, year, day: r_.fork('day').int(lore.yearDays), voice: w, comm: w.comm, support, scribe: d.hand(w, year) };
@@ -329,7 +329,7 @@ export function spells(d: Desk): void {
         add({ ...base, place: 'tomb', to: g, write: (p, s) => lawsuit(p, s, h, g, support) });
       } else if (kind === 'shop') {
         const g = goodAt('death', 'fate');
-        const x = d.folk.make({ id: `${h.key}/competitor`, town, comm: h.comm, sex: h.head.sex, born: h.head.born + r_.fork('b').between(-9, 9), trade: h.trade, lives: 60 });
+        const x = d.folk.make({ id: `${h.key}/competitor`, town, comm: h.comm, sex: h.head.sex, born: h.head.born + r_.fork('b').between(-9, 9), trade: h.trade, lives: 80 });
         add({ ...base, place: 'tomb', to: g, write: (p, s) => shop(p, s, w, x, g, support) });
       } else {
         const g = goodAt('love', 'moon');

@@ -8,7 +8,7 @@ import type { Rng } from '../kernel/index.ts';
 import { adoption, apprentice, division, judgement, loan, marriage, owed, partPaid, partnership, release, sale, type Loan, type Ware } from './deeds.ts';
 import type { Desk, Note, Place, Scene } from './desk.ts';
 import { tally } from './accounts.ts';
-import { alive, called, master, type House, type Small } from './folk.ts';
+import { alive, called, friends, master, reach, rivalOf, type House, type Small } from './folk.ts';
 import {
   Pen, condolence, demand, fromBrother, fromCamp, fromDaughter, fromFather, fromHusband, fromMother, fromPhysician, fromPupil, fromWife, hunger, invitation, love, note, petition, plea, recommendation, runaway, toSteward, toTheDead, warning,
 } from './letters.ts';
@@ -46,16 +46,15 @@ class Chest {
     this.abroad = abroad(d, h);
   }
 
-  /** A moment in the life of the house, with so many years to go after it. */
-  moment(rng: Rng, left = 0): { year: number; day: number } {
-    const last = Math.max(this.h.from, this.h.to - left);
+  /** A moment in the life of the house, with so many years to go after it, and before somebody's death if it is about him. */
+  moment(rng: Rng, left = 0, until = this.h.to): { year: number; day: number } {
+    const last = Math.max(this.h.from, Math.min(this.h.to - left, until));
     return { year: rng.between(this.h.from, last), day: rng.int(this.d.lore.yearDays) };
   }
 
   /** Neighbours who can be asked to look on. */
   witnesses(rng: Rng, year: number, not: readonly Small[] = []): Small[] {
-    const free = this.h.circle.filter((w) => alive(w, year, 18) && !not.includes(w));
-    return rng.sample(free, rng.between(2, 4));
+    return rng.sample(friends(this.h, year, not), rng.between(2, 4));
   }
 
   private put(genre: Genre, t: { year: number; day: number }, voice: Small, write: Note['write'], x: Extra): void {
@@ -63,6 +62,9 @@ class Chest {
     // Nothing is kept from before the house or after its end.
     const end = h.end === undefined ? undefined : d.lore.ch.event(h.end);
     if (t.year > h.to || t.year < h.from || (end && t.year === end.year && t.day >= d.lore.dayOf(end))) return;
+    // Nothing is written by the dead, and to them only what is laid in their graves.
+    const to = x.to as Small | undefined;
+    if (!alive(voice, t.year) || (to?.died !== undefined && !alive(to, t.year) && x.place !== 'tomb')) return;
     const { place = 'house', nth: _nth, key, ...rest } = x;
     d.add({ key: key ?? `${h.key}/${this.n++}`, genre, year: t.year, day: t.day, place, voice, comm: voice.comm, scribe: d.hand(voice, t.year), write, ...rest });
   }
@@ -83,7 +85,7 @@ class Chest {
   extra(id: string, x: { sex: 'f' | 'm'; born: number; trade?: ConceptId; town?: SettlementId; father?: Small }): Small {
     const { h, d } = this;
     const town = x.town ?? h.town;
-    return d.folk.make({ id: `${h.key}/x-${id}`, town, comm: town === h.town ? h.comm : d.lore.ch.peopleOf(town, h.from), sex: x.sex, born: x.born, trade: x.trade ?? 'farmer', lives: 50, ...(x.father ? { father: x.father } : {}) });
+    return d.folk.make({ id: `${h.key}/x-${id}`, town, comm: town === h.town ? h.comm : d.lore.ch.peopleOf(town, h.from), sex: x.sex, born: x.born, trade: x.trade ?? 'farmer', lives: reach(x.born, h.to, 50), ...(x.father ? { father: x.father } : {}) });
   }
 }
 
@@ -113,7 +115,7 @@ const STORIES: Record<string, Story> = {
       const { h } = x;
       const t = x.moment(rng, 3);
       const girl = [...h.daughters, h.sister].find((w) => alive(w, t.year, 14) && w.born + 26 > t.year);
-      const boy = h.sons.find((w) => alive(w, t.year, 17));
+      const boy = h.sons.find((w) => alive(w, t.year, 17) && w.born + 34 > t.year);
       const head = master(h, t.year);
       if (girl) {
         const far = x.abroad !== undefined && rng.chance(0.4) ? x.abroad : undefined;
@@ -136,7 +138,7 @@ const STORIES: Record<string, Story> = {
       const { h, d } = x;
       const t = x.moment(rng, 2);
       const head = master(h, t.year);
-      const other = rng.pick(h.circle.filter((w) => alive(w, t.year, 18)).concat(h.rival));
+      const other = rng.pick(friends(h, t.year).concat(rivalOf(h, t.year)));
       const lends = rng.chance(0.35 + h.wealth * 0.6);
       const [lender, debtor] = lends ? [head, other] : [other, head];
       const sum = rng.between(2, 6 + Math.round(h.wealth * 25));
@@ -157,8 +159,9 @@ const STORIES: Record<string, Story> = {
       const cow = rng.pick(beast);
       x.letter(v, debtor, (pen) => plea(pen, { lender, ...(terms.pledge ? { pledge: { ...terms.pledge, of: I } } : {}), ...(rich ? { rich: `He had bought ${pen.s.call(a(cow))} that very month.` } : {}) }), { to: lender });
       // The deed that gives him away, in the box of a man who had put his name to it.
-      if (rich) x.deed(later(d, u, 3), debtor, (p, s) => sale(p, s, other === debtor ? h.rival : other, debtor, { what: a(cow, { adj: [s.rng.pick(['young', 'strong', 'fattened', 'white'])] }), id: cow, worth: s.eco.worth(cow, s.year) }, [head, ...x.witnesses(rng.fork('w2'), t.year, [debtor, head])]));
-      if (rng.chance(0.45)) {
+      const seller = other === debtor ? (friends(h, t.year, [debtor])[0] ?? lender) : other;
+      if (rich) x.deed(later(d, u, 3), debtor, (p, s) => sale(p, s, seller, debtor, { what: a(cow, { adj: [s.rng.pick(['young', 'strong', 'fattened', 'white'])] }), id: cow, worth: s.eco.worth(cow, s.year) }, [head, ...x.witnesses(rng.fork('w2'), t.year, [debtor, head, seller])]));
+      if (rng.chance(0.45) && alive(debtor, v.year + 1)) {
         const guilty = rng.chance(0.7);
         x.deed(later(d, v, rng.between(20, 80)), lender, (p, s) => judgement(p, s, { plaintiff: lender, accused: debtor, charge: does('owe', named(debtor), owed(s, terms, all), r(named(lender))), guilty, fine: all * (guilty ? 1.5 : 0.5) }, x.witnesses(rng.fork('j'), t.year, [lender, debtor])));
       }
@@ -170,7 +173,7 @@ const STORIES: Record<string, Story> = {
       const { h, d } = x;
       const t = x.moment(rng, 2);
       const head = master(h, t.year);
-      const other = rng.pick(h.circle.filter((w) => alive(w, t.year, 18) && w !== head).concat(h.rival));
+      const other = rng.pick(friends(h, t.year, [head]).concat(rivalOf(h, t.year)));
       const w = ware(x, t.year, rng);
       const buys = rng.chance(0.75);
       x.deed(t, head, (p, s) => sale(p, s, buys ? other : head, buys ? head : other, w(s), x.witnesses(rng.fork('w'), t.year, [head, other])), { events: [] });
@@ -178,9 +181,10 @@ const STORIES: Record<string, Story> = {
       if (kind < 0.62 && rng.chance(0.4)) {
         // The neighbour of the new field has always thought that it was larger.
         const u = later(d, t, rng.between(100, 700));
-        const charge = rng.pick([did('move', named(h.rival), the('boundary-stone')), did('to-plough', named(h.rival), of('field', named(head))), did('take', named(h.rival), of('water', named(head)), from(the('canal'))), did('build', named(h.rival), of('wall', he(h.rival)), at(of('garden', named(head))))]);
+        const foe = rivalOf(h, u.year);
+        const charge = rng.pick([did('move', named(foe), the('boundary-stone')), did('to-plough', named(foe), of('field', named(head))), did('take', named(foe), of('water', named(head)), from(the('canal'))), did('build', named(foe), of('wall', he(foe)), at(of('garden', named(head))))]);
         const guilty = rng.chance(0.65);
-        x.deed(u, head, (p, s) => judgement(p, s, { plaintiff: head, accused: h.rival, charge, guilty, fine: rng.fork('fine').between(3, 12) }, x.witnesses(rng.fork('j'), u.year, [head, h.rival])));
+        x.deed(u, head, (p, s) => judgement(p, s, { plaintiff: head, accused: foe, charge, guilty, fine: rng.fork('fine').between(3, 12) }, x.witnesses(rng.fork('j'), u.year, [head, foe])));
       }
     },
   },
@@ -200,7 +204,7 @@ const STORIES: Record<string, Story> = {
         division(p, s, dead, heirs, lots, x.witnesses(rng.fork('w'), t.year, [...heirs]));
       });
       const second = heirs[1]!;
-      if (rng.chance(0.7)) x.letter(later(d, t, rng.between(60, 500)), second, (pen) => fromBrother(pen, { brother: heirs[0]!, rival: h.rival }), { to: heirs[0]! });
+      if (rng.chance(0.7)) x.letter(later(d, t, rng.between(60, 500)), second, (pen) => fromBrother(pen, { brother: heirs[0]!, rival: rivalOf(h, t.year) }), { to: heirs[0]! });
     },
   },
   adoption: {
@@ -209,7 +213,8 @@ const STORIES: Record<string, Story> = {
       const t = x.moment(rng);
       const old = x.extra('oldman', { sex: 'm', born: t.year - 61, trade: rng.pick(['potter', 'priest', 'farmer', 'smith']) });
       const wife = x.extra('oldwife', { sex: 'f', born: t.year - 55 });
-      const young = x.h.sons.find((w) => alive(w, t.year, 12)) ?? x.h.brother;
+      const young = [...x.h.sons, x.h.brother].find((w) => alive(w, t.year, 12));
+      if (!young) return;
       x.deed(t, old, (p, s) => adoption(p, s, [old, wife], young, x.witnesses(rng.fork('w'), t.year, [young])));
     },
   },
@@ -231,7 +236,7 @@ const STORIES: Record<string, Story> = {
         const at_ = fights.filter((e) => e.year === year && d.lore.dayOf(e) <= day);
         const siege = at_.find((e): e is Extract<HEvent, { t: 'siege' }> => e.t === 'siege' && e.by === ch.stateOf(h.town, year));
         const battle = at_.filter((e): e is Extract<HEvent, { t: 'battle' }> => e.t === 'battle').pop();
-        x.letter({ year, day }, w, (pen) => fromCamp(pen, { to, as, war, heir: h.sister, brother: w === h.brother ? h.head : h.brother, ...(siege ? { siege } : {}), ...(battle ? { battle } : {}) }), { to, nth: k, events: [war.id, ...(battle ? [battle.id] : [])] });
+        x.letter({ year, day }, w, (pen) => fromCamp(pen, { to, as, war, heir: [h.sister, ...h.daughters, ...h.sons, h.brother].find((q) => q !== w && alive(q, year)) ?? h.sister, brother: w === h.brother ? h.head : h.brother, ...(siege ? { siege } : {}), ...(battle ? { battle } : {}) }), { to, nth: k, events: [war.id, ...(battle ? [battle.id] : [])] });
         if (battle && rng.fork('fall', k).chance(battle.loser === ch.stateOf(h.town, year) ? 0.45 : 0.15)) {
           const friend = x.extra('comrade', { sex: 'm', born: war.year - 26, trade: 'soldier' });
           x.letter(later(d, { year, day }, 20), friend, (pen) => condolence(pen, { to, dead: w, as: as === 'wife' ? 'husband' : 'son' }), { to, events: [battle.id] });
@@ -278,13 +283,13 @@ const STORIES: Record<string, Story> = {
       const t = x.moment(rng, 2);
       if (!alive(h.head, t.year) || !alive(h.wife, t.year)) return;
       const child = [...h.sons, ...h.daughters].find((w) => alive(w, t.year)) ?? x.extra('baby', { sex: 'f', born: t.year - 1 });
-      const carrier = rng.pick(h.circle.filter((w) => w.sex === 'm'));
+      const carrier = rng.pick(friends(h, t.year).filter((w) => w.sex === 'm').concat(rivalOf(h, t.year)));
       const n = rng.between(2, 5);
       for (let k = 0; k < n; k++) {
         const u = later(d, t, k * rng.fork('gap', k).between(50, 150));
         // The house whose chest this is stays at home: what she wrote is a draft, what he wrote has arrived.
-        if (k % 2 === 0) x.letter(u, h.head, (pen) => fromHusband(pen, { wife: h.wife, carrier, rival: h.rival, silver: rng.fork('sum', k).between(2, 10 + Math.round(h.wealth * 30)), gift: rng.fork('gift', k).pick(['mirror', 'comb', 'necklace', 'veil']) }), { to: h.wife, nth: k >> 1, from: x.abroad });
-        else x.letter(u, h.wife, (pen) => fromWife(pen, { husband: h.head, wife: h.wife, child, rival: h.rival, mother: h.mother }), { to: h.head, nth: k >> 1 });
+        if (k % 2 === 0) x.letter(u, h.head, (pen) => fromHusband(pen, { wife: h.wife, carrier, rival: rivalOf(h, u.year), silver: rng.fork('sum', k).between(2, 10 + Math.round(h.wealth * 30)), gift: rng.fork('gift', k).pick(['mirror', 'comb', 'necklace', 'veil']) }), { to: h.wife, nth: k >> 1, from: x.abroad });
+        else x.letter(u, h.wife, (pen) => fromWife(pen, { husband: h.head, wife: h.wife, child, rival: rivalOf(h, u.year), mother: h.mother }), { to: h.head, nth: k >> 1 });
       }
     },
   },
@@ -297,7 +302,7 @@ const STORIES: Record<string, Story> = {
       const office = rng.pick(['overseer', 'judge', 'governor']);
       const to = d.folk.officer(`${h.town}/palace`, office === 'overseer' ? 'overseer' : office, h.town, t.year);
       const ox = rng.pick(['ox', 'donkey', 'field', 'boat'].filter((y) => y !== 'boat' || trade('sailor', 'fisherman')(x)));
-      x.letter(t, head, (pen) => petition(pen, { to, office, thief: h.rival, ox, children: Math.max(1, h.sons.length + h.daughters.length) }), { to });
+      x.letter(t, head, (pen) => petition(pen, { to, office, thief: rivalOf(h, t.year), ox, children: Math.max(1, h.sons.length + h.daughters.length) }), { to });
     },
   },
   steward: {
@@ -306,16 +311,16 @@ const STORIES: Record<string, Story> = {
       const { h } = x;
       const t = x.moment(rng, 1);
       const steward = x.extra('steward', { sex: 'm', born: t.year - 40, trade: 'overseer' });
-      for (let k = 0; k < rng.between(1, 3); k++) x.letter(later(x.d, t, k * 70), master(h, t.year), (pen) => toSteward(pen, { steward, rival: h.rival }), { to: steward, nth: k });
+      for (let k = 0; k < rng.between(1, 3); k++) x.letter(later(x.d, t, k * 70), master(h, t.year), (pen) => toSteward(pen, { steward, rival: rivalOf(h, t.year) }), { to: steward, nth: k });
     },
   },
   physician: {
     w: (x) => (trade('physician')(x) ? 6 : 0.5),
     tell: (x, rng) => {
       const { h } = x;
-      const t = x.moment(rng);
+      const t = x.moment(rng, 0, trade('physician')(x) ? h.head.died : h.to);
       const doc = trade('physician')(x) ? h.head : x.extra('physician', { sex: 'm', born: t.year - 45, trade: 'physician' });
-      const [to, sick] = trade('physician')(x) ? [rng.pick(h.circle), x.extra(`sick${t.year}`, { sex: 'f', born: t.year - 8 })] : [master(h, t.year), [...h.sons, ...h.daughters, h.wife].find((w) => alive(w, t.year)) ?? h.wife];
+      const [to, sick] = trade('physician')(x) ? [rng.pick(friends(h, t.year).concat(rivalOf(h, t.year))), x.extra(`sick${t.year}`, { sex: 'f', born: t.year - 8 })] : [master(h, t.year), [...h.sons, ...h.daughters, h.wife].find((w) => alive(w, t.year)) ?? h.wife];
       x.letter(t, doc, (pen) => fromPhysician(pen, { to, sick }), { to });
     },
   },
@@ -325,7 +330,9 @@ const STORIES: Record<string, Story> = {
       const { h, d } = x;
       if (h.head.died <= h.wife.died) return;
       const t = later(d, { year: h.wife.died, day: rng.int(d.lore.yearDays) }, rng.between(100, 900));
+      if (h.head.died < t.year) return;
       const sick = [...h.daughters, ...h.sons].find((w) => alive(w, t.year)) ?? h.sister;
+      if (!alive(sick, t.year)) return;
       x.letter(t, h.head, (pen) => toTheDead(pen, { dead: h.wife, as: h.wife.sex === 'f' ? 'wife' : 'husband', sick }), { to: h.wife, place: 'tomb', support: rng.chance(0.5) ? 'vessel' : 'potsherd' });
     },
   },
@@ -334,7 +341,7 @@ const STORIES: Record<string, Story> = {
     tell: (x, rng) => {
       const { h, d } = x;
       const t = x.moment(rng);
-      const from_ = rng.pick(h.circle);
+      const from_ = rng.pick(friends(h, t.year).concat(rivalOf(h, t.year)));
       const when_ = later(d, t, rng.between(4, 20));
       const reason = rng.pick([does('marry', of('daughter', I), a('potter')), has('give-birth', my('wife'), a('son')), has('slaughter', we, the('pig')), has('finish', I, the('roof'))]);
       if (from_.sex === 'm') x.letter(t, from_, (pen) => invitation(pen, { to: master(h, t.year), reason, day: when_.day, brother: h.brother }), { to: master(h, t.year), care: 0.1 });
@@ -346,8 +353,11 @@ const STORIES: Record<string, Story> = {
       const { h, d } = x;
       for (let k = rng.between(1, 3); k > 0; k--) {
         const t = x.moment(rng.fork('t', k));
-        const w = rng.fork('w', k).pick(h.circle);
-        x.letter(t, w, (pen) => note(pen, { to: master(h, t.year), other: h.rival }), { to: master(h, t.year), care: 0.05, support: d.lore.sheet(Math.max(0, d.tradition(t.year)), t.year, rng.fork('s', k), true) });
+        const other = rivalOf(h, t.year);
+        const near = friends(h, t.year, [other]);
+        if (near.length === 0) continue;
+        const w = rng.fork('w', k).pick(near);
+        x.letter(t, w, (pen) => note(pen, { to: master(h, t.year), other }), { to: master(h, t.year), care: 0.05, support: d.lore.sheet(Math.max(0, d.tradition(t.year)), t.year, rng.fork('s', k), true) });
       }
     },
   },
@@ -386,15 +396,15 @@ const STORIES: Record<string, Story> = {
       if (rng.chance(0.4)) {
         const friend = x.extra('fellow', { sex: 'm', born: t.year - 36, trade: 'merchant', ...(x.abroad === undefined ? {} : { town: x.abroad }) });
         x.letter(u, head, (pen) => runaway(pen, { to: friend, slave: h.slave, reward: rng.fork('reward').between(1, 4), from: nm({ t: 'people', id: h.slave.comm }) }), { to: friend });
-      } else x.deed(u, head, (p, s) => release(p, s, head, h.slave, x.witnesses(rng.fork('w3'), u.year, [head])));
+      } else if (alive(h.slave, u.year)) x.deed(u, head, (p, s) => release(p, s, head, h.slave, x.witnesses(rng.fork('w3'), u.year, [head])));
     },
   },
   partnership: {
     w: (x) => (trade('merchant', 'sailor')(x) && x.abroad !== undefined ? 2 : 0),
     tell: (x, rng) => {
       const { h, d } = x;
-      const t = x.moment(rng);
-      const other = rng.pick(h.circle.filter((w) => w.sex === 'm'));
+      const t = x.moment(rng, 0, h.head.died);
+      const other = rng.pick(friends(h, t.year).filter((w) => w.sex === 'm').concat(rivalOf(h, t.year)));
       const { into } = d.eco.wares(t.year);
       const good = into.length > 0 ? rng.pick(into) : 'wool';
       x.deed(t, h.head, (p, s) => partnership(p, s, { a: h.head, b: other, each: rng.fork('each').between(8, 60), town: nm({ t: 'settlement', id: x.abroad! }), good }, x.witnesses(rng.fork('w'), t.year, [h.head, other])), { goods: [good as Good] });
@@ -404,8 +414,8 @@ const STORIES: Record<string, Story> = {
     w: (x) => (trade('weaver', 'smith', 'potter', 'carpenter', 'baker', 'brewer', 'physician')(x) ? 1.6 : 0.2),
     tell: (x, rng) => {
       const { h } = x;
-      const t = x.moment(rng);
-      const parent = rng.pick(h.circle);
+      const t = x.moment(rng, 0, h.head.died);
+      const parent = rng.pick(friends(h, t.year).concat(rivalOf(h, t.year)));
       const child = x.extra('pupil', { sex: rng.chance(0.7) ? 'm' : 'f', born: t.year - 11 });
       x.deed(t, parent, (p, s) => apprentice(p, s, { parent, child, master: h.head, craft: 'craft', years: rng.fork('years').between(2, 6) }, x.witnesses(rng.fork('w'), t.year, [parent])));
     },
@@ -415,7 +425,7 @@ const STORIES: Record<string, Story> = {
     tell: (x, rng) => {
       const { h } = x;
       for (let k = rng.between(2, 4); k > 0; k--) {
-        const t = x.moment(rng.fork('t', k));
+        const t = x.moment(rng.fork('t', k), 0, h.head.died);
         x.paper('receipt', t, h.head, (p, s) => tab(p, s, h, rng.fork('tab', k)), { place: 'workshop' });
       }
     },
@@ -458,7 +468,7 @@ function expenses(p: Page, s: Scene, h: House, rng: Rng): void {
     p.line(what, price(s.eco.pay(n, s.year)));
   }
   if (s.eco.money(s.year) === 'silver') tally(p, s, (n) => s.eco.pay(n, s.year), all);
-  p.say(rng.pick([is(the('roof'), 'crooked'), does('say', named(h.rival), that(is(it, 'small')))]));
+  p.say(rng.pick([is(the('roof'), 'crooked'), does('say', named(rivalOf(h, s.year)), that(is(it, 'small')))]));
 }
 
 /** Household things for a dowry or a chest. */
@@ -474,7 +484,7 @@ const ware = (x: Chest, year: number, rng: Rng) => (s: Scene): Ware => {
   const { h, d } = x;
   const roll = rng.fork('ware').float();
   const w = rng.fork('which');
-  const beside = named(w.pick(h.circle));
+  const beside = named(w.pick(friends(h, year).concat(rivalOf(h, year))));
   const make = (id: ConceptId, what: NP, k = 1): Ware => ({ id, what, worth: Math.max(1, s.eco.worth(id, year) * k * w.range(0.7, 1.4)) });
   if (roll < 0.3) return make('house', a('house', { rel: is(gap(), w.chance(0.5) ? at(of('side', of('house', beside))) : between(and(of('house', beside), the('street')))) }));
   if (roll < 0.62) {

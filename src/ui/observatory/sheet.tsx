@@ -5,13 +5,13 @@ import type { Args } from '../../worker/queries/index.ts';
 import { useAsk } from '../client.ts';
 import { Chain, eventHref, Kin, Spans, TimeCurve } from '../parts/drawings.tsx';
 import { Compare, Endings, Family, Glossary, Laws, Sentences, SoundChart } from '../parts/language.tsx';
-import { ObjectPlate, Papers, Says, Voices, WordByWord } from '../parts/document.tsx';
+import { Awaited, ObjectPlate, Papers, Says, Voices, WordByWord } from '../parts/document.tsx';
 import { Hear } from '../parts/hear.tsx';
 import { Path, Reflexes } from '../parts/path.tsx';
 import { Rhyme, Row } from '../parts/rhyme.tsx';
 import { Figures, Shapes, SignTable, Strokes } from '../parts/signs.tsx';
 import { subject, Words } from '../parts/thing.tsx';
-import { address, format, withoutSheet, type SheetKind } from '../router.ts';
+import { address, format, hereNow, travel, withoutSheet, type SheetKind } from '../router.ts';
 import { heading, lit, year as shown } from './state.ts';
 
 /** Sheets with drawings that gain from a larger piece of paper. */
@@ -20,6 +20,13 @@ const WIDE: ReadonlySet<SheetKind> = new Set(['word', 'script', 'sign', 'documen
 /** Sheets that lie under the one on top, for the way back: what they were about, and their address. */
 let under: { key: string; title: string; hash: string }[] = [];
 
+/** Whether a key was touched last, and not a mouse. Only then the page moves the mark that shows where one is. */
+let byKeys = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', () => (byKeys = true), true);
+  window.addEventListener('pointerdown', () => (byKeys = false), true);
+}
+
 export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; onplace: (m: SheetModel) => void }) {
   const a = address.value;
   // The year of the address, not of the ruler: while the ruler moves, a sheet does not change.
@@ -27,6 +34,7 @@ export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; 
   const { value, error, late } = useAsk('sheet', { kind: kind as Kind, id, year });
   const [full, setFull] = useState(false);
   const body = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const key = `${kind} ${id}`;
   const here = value && value.kind === kind && value.id === id ? value : undefined;
   const close = a.page === 'observe' ? format(withoutSheet(a, year)) : '#/';
@@ -37,29 +45,33 @@ export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; 
   }, [key]);
   useEffect(() => {
     if (!here) return;
-    const now = { key, title: here.title, hash: location.hash };
+    const now = { key, title: here.title, hash: hereNow() };
     const before = under.findIndex((u) => u.key === key);
     under = [...(before >= 0 ? under.slice(0, before) : under), now].slice(-40);
     onplace(here);
     heading.value = here.title;
+    // Whoever goes about with the keys, and came by a link that is gone now, goes on from here.
+    if (byKeys && document.activeElement === document.body) title.current?.focus({ preventScroll: true });
     lit.value = here.life && { life: here.life, years: here.parts.flatMap((p) => (p.t === 'annals' ? greatest(p).map((x) => x.year) : [])) };
   }, [here !== undefined, key]);
   useEffect(() => {
     const leave = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       under = [];
-      location.hash = close;
+      travel(close);
     };
     window.addEventListener('keydown', leave);
     return () => window.removeEventListener('keydown', leave);
   }, [close]);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const paper = body.current!.parentElement!;
+    return () => {
       lit.value = undefined;
       heading.value = '';
-    },
-    [],
-  );
+      // The hand goes back to what lay under the paper.
+      if (byKeys && (document.activeElement === document.body || paper.contains(document.activeElement))) document.querySelector<HTMLElement>('.globe:not([inert]), .river .water')?.focus({ preventScroll: true });
+    };
+  }, []);
 
   const below = here && under.at(-1)?.key !== key ? under.at(-1) : under.at(-2);
   const model = here ?? (late ? value : undefined);
@@ -82,8 +94,8 @@ export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; 
         ) : value === null && !late ? (
           <p class="waiting">There is no such thing in this world.</p>
         ) : model ? (
-          <article class={`${model.kind}${here ? '' : ' late'}`}>
-            <h1 class={model.kind === 'word' ? 'word' : undefined}>
+          <article class={`of-${model.kind}${here ? '' : ' late'}`}>
+            <h1 ref={title} tabIndex={-1} class={model.kind === 'word' ? 'word' : undefined}>
               {model.cite ? (
                 <>
                   {model.title.slice(0, -model.cite.length)}
@@ -113,33 +125,49 @@ export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; 
               return p.t === 'later' ? <Later key={key} of={p} year={year} /> : <Section key={key} of={p} year={year} />;
             })}
           </article>
-        ) : null}
+        ) : (
+          <p class="waiting soon">The sheet is being written.</p>
+        )}
       </div>
+      {model && !here && !error && <p class="writing soon">The next sheet is being written.</p>}
     </aside>
   );
 }
 
-/** What is being done while a part is not there yet. */
+/** What is being done while a part is not there yet, as long as whoever does it has not said so himself. */
 const DOING: Record<Extract<Part, { t: 'later' }>['ask']['query'], string> = {
   grammar: 'The sentence is being put together.', signs: 'The signs are being drawn.', papers: 'The texts are being read.', standsIn: 'The texts are being read.', voices: 'The texts of the time are being read.', relics: 'The last speaker is being asked.',
+  object: 'The object is being brought to the lamp.', wording: 'The words are being taken apart.', strokes: 'The sign is being drawn.',
 };
 
-/** Parts that take longer to find out come when they are ready. */
+/** Parts that take longer to find out come when they are ready, some of them piece by piece. */
 function Later({ of, year }: { of: Extract<Part, { t: 'later' }>; year: number }) {
   // Every one of these questions has a list of parts for an answer.
-  const { value, error } = useAsk(of.ask.query as 'grammar', of.ask.args as Args<'grammar'>);
-  if (!value)
+  const { value, error, doing } = useAsk(of.ask.query as 'grammar', of.ask.args as Args<'grammar'>);
+  const now = doing ?? DOING[of.ask.query];
+  if (error)
     return (
-      <section class="coming" aria-busy={!error}>
-        <h2>{of.head}</h2>
-        <p>{error ? `This could not be found out. ${error.message.split('\n')[0]}` : DOING[of.ask.query]}</p>
+      <section class="coming">
+        {of.head && <h2>{of.head}</h2>}
+        <p>This could not be found out. {error.message.split('\n')[0]}</p>
       </section>
     );
+  if (!value || (value.length === 0 && doing)) return of.size ? <Awaited size={of.size} /> : (
+    <section class="coming" aria-busy="true">
+      <h2>{of.head}</h2>
+      <p>{now}</p>
+    </section>
+  );
   return (
     <>
       {value.map((p, i) => (
         <Section key={i} of={p} year={year} />
       ))}
+      {doing && (
+        <p class="coming more-of-it" aria-busy="true">
+          {now}
+        </p>
+      )}
     </>
   );
 }

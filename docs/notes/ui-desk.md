@@ -63,6 +63,12 @@ pencil, take back, pencil again.
   sounds dealt out at random. Counting forms of the texts instead jumps to "40 of 139" for a wrong laying, because one stem stands there in
   many forms. Even with all sounds right hardly a listed word appears in these old texts: the count then stays within chance, and the page says
   so. What shows the fit is the shape: lines of the rhyme end where lines of the tablet end. Nothing on the page points at that.
+- **Pieces in no script** (`unsorted` in `object.tsx`). `src/desk/sort.ts` sorts a piece by its signs that are legible to 0.95 and more; a piece
+  that has none of these belongs to no script and has no text. Nearly everything that lies on the grass in the first weeks is of that kind (16 of
+  17 in world c), and the desk used to say "17 pieces" and show one. They lie on a contact sheet of their own under the scripts, "In no script",
+  each with its drawings beside it (`Marks` in `text.tsx`) instead of a text.
+- **Scripts of one or two texts** are folded into one line of the state of things ("Seven more, of which there are one or two texts"), unless
+  there is nothing else: a first autumn has ten of them, and they hid the three that one can work on.
 - **Pairs** (`DeskView.pairs`): a value holds for all signs beside each other (`fellowsOf`, `valued`), as in the engine.
 - Contract: `Action` `value` and `equate` have an optional `hand` (ink if missing), so that a player can write in pencil too.
 - On a phone (up to 760 px) all is one page under each other, and the card a drawer with three heights. Sizes of the signs in the text are

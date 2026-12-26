@@ -20,6 +20,10 @@ import { useTints } from './swatches.ts';
 import { back, clock, film, followAddress, heading, layer, sheet, spokenAt, year } from './state.ts';
 import { Time } from './time.tsx';
 
+/** A narrow page that is high enough has the key of the map under the globe (see the end of style.css), and so much room for it. */
+const KEYED = '(max-aspect-ratio: 1/2)';
+const KEY_HIGH = 106;
+
 const LAYER_NAMES: Record<Layer, string> = {
   languages: 'Languages', families: 'Families of languages', states: 'States', writing: 'Writing', faiths: 'Gods', population: 'People', trade: 'Trade', nothing: 'The bare land',
 };
@@ -135,31 +139,49 @@ export function Observatory({ seed }: { seed: string }) {
   }, [globe, Math.floor(y / 25), show, f]);
 
   // The sheet and the ruler cover a part of the map: the globe moves to the middle of what is left.
+  const at = done && f !== undefined;
   useEffect(() => {
+    if (!globe) return undefined;
     const measure = (): void => {
-      const small = window.innerWidth <= 760;
-      const wide = window.innerWidth <= 1100 ? 440 : 520;
-      globe?.setInset(
-        small
-          ? { left: 0, right: 0, top: open && done ? 62 : 112, bottom: open && done ? window.innerHeight * 0.46 - 10 : 34 }
-          // With a sheet beside it the globe would run under the list of layers and the links.
-          : open && done
-            ? { left: 150, right: wide + 12, top: 58, bottom: 12 }
-            : { left: 60, right: 60, top: 14, bottom: 10 },
-        true,
-      );
+      const sheeted = at && open !== undefined;
+      if (window.innerWidth <= 760) globe.setInset({ left: 0, right: 0, ...(sheeted ? { top: 62, bottom: window.innerHeight * 0.46 - 10 } : between()) }, true);
+      // With a sheet beside it the globe would run under the list of layers and the links.
+      else globe.setInset(sheeted ? { left: 150, right: (window.innerWidth <= 1100 ? 440 : 520) + 12, top: 58, bottom: 12 } : { left: 60, right: 60, top: below(), bottom: 10 }, true);
+    };
+    /** The globe takes all the height there is, unless the links would then lie on it. */
+    const below = (): number => {
+      const page = host.current!.getBoundingClientRect();
+      const links = document.querySelector('.hands')?.getBoundingClientRect();
+      if (!links) return 14;
+      const radius = Math.min(page.width - 120, page.height - 24) / 2;
+      const aside = Math.max(0, links.left - page.left - page.width / 2);
+      return Math.hypot(aside, page.height / 2 - (links.bottom - page.top)) < radius ? links.bottom - page.top + 6 : 14;
+    };
+    /** On a narrow page the globe lies between the words above it and those below it. */
+    const between = (): { top: number; bottom: number } => {
+      const page = host.current!.getBoundingClientRect();
+      const above = document.querySelector('.corner')?.getBoundingClientRect().bottom;
+      const below = document.querySelector('.hands')?.getBoundingClientRect().top;
+      // Before the world is there, only the prologue stands at the foot.
+      if (above === undefined || below === undefined) return { top: 10, bottom: 138 };
+      const key = window.matchMedia(KEYED).matches ? KEY_HIGH : 0;
+      return { top: above - page.top, bottom: page.bottom - below + key };
     };
     measure();
+    const words = new ResizeObserver(measure);
+    for (const e of document.querySelectorAll('.corner, .hands')) words.observe(e);
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [globe, open !== undefined, done]);
+    return () => {
+      words.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [globe, open !== undefined, at, river]);
 
   useEffect(() => {
     document.title = `${heading.value || (river ? `The languages of ${seed}` : f && done ? `${seed}, ${yearText(y)}` : seed)} · Tell`;
   }, [seed, y, done, heading.value, river]);
 
   // One key opens the register from everywhere, unless somebody is writing in a field.
-  const at = done && f !== undefined;
   useEffect(() => {
     if (!at) return undefined;
     const key = (e: KeyboardEvent): void => {
@@ -214,6 +236,7 @@ export function Observatory({ seed }: { seed: string }) {
       ) : (
         <>
           {river && <River film={f} sheeted={open !== undefined} />}
+          {!river && !shown && !blind && <p class="engraving waiting soon">The map is being engraved.</p>}
           <header class="corner">
             <h1>Year {yearText(y)}</h1>
             <p class="count">Languages spoken: {spokenAt(f, y)}</p>

@@ -10,6 +10,7 @@ import type { Form } from '../src/tongue/types.ts';
 import { appearing, Ear } from '../src/ui/expedition/desk/ear.ts';
 import { agreement, courseOf, exchange, given, grasp, headOf, layDown, lift, linesOf, lying, slide, type Course, type Laying } from '../src/ui/expedition/desk/laying.ts';
 import { noted } from '../src/ui/expedition/desk/state.ts';
+import { linesBack, wayDown } from '../src/ui/expedition/end/truth.ts';
 import { onTheBeat } from '../src/ui/expedition/house/voice.ts';
 import { byHeart } from '../src/ui/expedition/words.tsx';
 
@@ -211,5 +212,28 @@ describe('what is said by heart', () => {
     expect(beats).toEqual([1, 0.5, 0.5, 1]);
     expect(pauses[1]).toBeGreaterThan(pauses[0]!);
     expect(pauses).toHaveLength(3);
+  });
+
+  it('finds the line it comes from, though lines were lost and two have changed places', () => {
+    const was = ['u yu mur ru', 'i ti tə tu', 'bi tə a tin', 'ɲi el u fə', 'un ru la', 'jan he po fi', 'si lul hi hə'].map(forms);
+    expect(linesBack(['u u bur ru', 'i ti ti tu', 'ibidi a tili', 'uli ru ila', 'ali ivo i fi', 'si iluli i i'].map(forms), was)).toEqual([0, 1, 2, 4, 5, 6]);
+    expect(linesBack(['i ti ti tu', 'u u bur ru', 'ibidi a tili'].map(forms), was)).toEqual([1, 0, 2]);
+    // What sounds like none of them hangs on none of them.
+    expect(linesBack(['u u bur ru', 'ŋŋŋŋŋŋŋŋŋŋ'].map(forms), was)).toEqual([0, undefined]);
+  });
+
+  it('has a way that is told by its years, and ends with today', () => {
+    const way = ['In 5875 the children sang the signs in a row.', 'From then on they had it from each other.', 'It was said to jump to.', 'Of the seventy signs forty-five are left after twenty-five centuries.', 'Two lines have changed places.', 'About 7975 a stretch of it had come to sound like wool.'];
+    expect(wayDown(way)).toEqual([
+      { when: '5875', text: 'The children sang the signs in a row. From then on they had it from each other. It was said to jump to.' },
+      { when: 'about 7975', text: 'A stretch of it had come to sound like wool.' },
+      { when: 'today', text: 'Of the seventy signs forty-five are left after twenty-five centuries. Two lines have changed places.' },
+    ]);
+    expect(wayDown(['In 5825 letters from Weir still began with it: "May the two protect you."', 'After that they only said it.', 'In twenty centuries nothing of it has been lost.'])).toEqual([
+      { when: '5825', text: 'Letters from Weir still began with it:', quotes: 'May the two protect you.' },
+      { when: '', text: 'After that they only said it.' },
+      { when: 'today', text: 'In twenty centuries nothing of it has been lost.' },
+    ]);
+    expect(wayDown(['Until 6100 they spoke a language of their own. These are its numbers.'])[0]).toMatchObject({ when: 'until 6100', text: 'They spoke a language of their own. These are its numbers.' });
   });
 });

@@ -604,9 +604,14 @@ function fromVassal(pen: Pen<King>, x: Mail, topic: string, e: HEvent | undefine
     archers();
   } else if (topic === 'denounce') {
     const [polity, turned] = rivalOf(lore, x);
-    const N = named(lore.great(lore.ch.reignAt(polity, x.year)!.person));
-    p.say(is(N, a('dog')), does('eat', N, your('bread')), does('write', he(lore.great(lore.ch.reignAt(polity, x.year)!.person)), pl('letter'), r(your('enemy'))));
-    p.claim('event', turned ? 'true' : 'false', turned ? undefined : `${s.call(N)} was loyal. They had quarrelled about a ${rng.pick(['well', 'field', 'horse', 'daughter'])}.`, { polity });
+    const king = lore.ch.reignAt(polity, x.year)!.person;
+    const rival = lore.great(king);
+    // Neighbouring kings can have one name. Then he is the man of his town, or the reader would take the dog for himself.
+    const motive = (id: PersonId): string => JSON.stringify(lore.h.persons[id]!.name.motive);
+    const twin = [x.by, x.to].some((w) => motive(idOf(w)) === motive(king));
+    const N = twin ? the(rival.sex === 'f' ? 'woman' : 'man', { of: townName(lore.ch.capitalOf(polity, x.year)) }) : named(rival);
+    p.say(is(N, a('dog')), does('eat', N, your('bread')), does('write', he(rival), pl('letter'), r(your('enemy'))));
+    p.claim('event', turned ? 'true' : 'false', turned ? undefined : `${s.call(named(rival))} was loyal. They had quarrelled about a ${rng.pick(['well', 'field', 'horse', 'daughter'])}.`, { polity });
     pen.some(1, 'denounce', [[do_('ask', nobody, about(it)), do_('believe', I)], [did('say', man, that(is(my('lord'), 'old')))], [is(I, a('servant', { of: my('lord'), adj: ['loyal'] }))]]);
   } else if (topic === 'tribute') {
     const bad = s.eco.dearth(x.year);

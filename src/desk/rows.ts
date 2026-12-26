@@ -20,6 +20,8 @@ export interface FullRow extends Row {
   same: [TypeId, TypeId][];
   /** Per place in `signs`, how many texts have that sign there. */
   met: number[];
+  /** Per place, how often a pupil begins a line there who has written other signs of the row before it, and how often he writes it behind the one before it. */
+  lined?: [begins: number, goesOn: number][];
 }
 
 interface Sign {
@@ -50,6 +52,13 @@ const EVEN = 0.35;
 /** What it costs that a pupil begins again, and a slip. */
 const AGAIN = 3;
 const SLIP = 3;
+/** What it says against a row, and for one, that a sign met before is followed by another one than then, or by the same. */
+const ASTRAY = 2.5;
+const HOME = 0.8;
+/** From here on, in nats, a text whose signs stand apart is a row of its own accord; the others are asked whether they go with one. */
+const APART = 3.3;
+/** The same for joining a row that is there. */
+const JOINS = 5;
 
 /** The signs of a text in reading order, without figures and pictures. */
 export function signsOf(e: Evidence, t: Text): Sign[] {
@@ -97,12 +106,31 @@ function runs(signs: readonly Sign[], text: number): Run[] {
       out.push(cur);
       cur = { text, signs: [], slips: 0, first: false };
       at = new Map();
+      // One that is written twice before the row begins again belongs to what is over.
+      if (doubled && next && next.type !== s.type) return;
     }
     at.set(s.type, cur.signs.length);
     cur.signs.push(s);
   });
   if (cur.signs.length > 0) out.push(cur);
   return out;
+}
+
+/**
+ * What the signs of a text that stand in it twice say of its being a row, in nats. Whoever begins the row again goes on as he did
+ * the first time. In words set out sign by sign, which children write as well, a sign is followed now by this one and now by that.
+ */
+function homing(signs: readonly Sign[]): number {
+  const after = new Map<TypeId, Set<TypeId>>();
+  let sum = 0;
+  signs.forEach(({ type }, i) => {
+    const next = signs[i + 1];
+    if (!next || next.gap > 0 || next.type === type) return;
+    const had = after.get(type);
+    if (had) sum += had.has(next.type) ? HOME : -ASTRAY;
+    (had ?? after.set(type, new Set()).get(type)!).add(next.type);
+  });
+  return sum;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -132,8 +160,8 @@ const SAME_ROW = 7;
  * pieces have the same row, it is the place that says which sign is meant, and the eye only has to agree. The pieces are
  * laid beside each other so, one after the other; types that come to stand at one place are one. By the type that stands for others.
  */
-function oneSign(e: Evidence, texts: readonly Text[], all: readonly (readonly Run[])[], uses: ReadonlyMap<TypeId, number>): Map<TypeId, TypeId> {
-  const left = all.flatMap((rs, i) => (apart(texts[i]!) ? rs.filter((r) => r.signs.length >= 3) : [])).sort((a, b) => b.signs.length - a.signs.length);
+function oneSign(e: Evidence, all: readonly (readonly Run[])[], may: readonly boolean[], uses: ReadonlyMap<TypeId, number>): Map<TypeId, TypeId> {
+  const left = all.flatMap((rs, i) => (may[i] ? rs.filter((r) => r.signs.length >= 3) : [])).sort((a, b) => b.signs.length - a.signs.length);
   const out = new Map<TypeId, TypeId>();
   interface Place { types: Map<TypeId, Look> }
   const look = (s: Sign): Look => lookOf(e.specimens[s.id]!.glyph);
@@ -344,8 +372,20 @@ export function rowsOf(e: Evidence, texts: readonly Text[], script: number): Ful
   const met = new Map<TypeId, number>();
   const plain = texts.map((t) => signsOf(e, t));
   for (const signs of plain) for (const s of signs) met.set(s.type, (met.get(s.type) ?? 0) + 1);
+  // Signs that stand apart are a row, or words that a child sets out sign by sign. In words signs come again before long, and go on otherwise.
+  const loose = texts.map((t) => apart(t));
+  let running = 0, pairs = 0;
+  const common = new Map<TypeId, number>();
+  plain.forEach((signs, i) => { if (!loose[i]) for (const s of signs) [common.set(s.type, (common.get(s.type) ?? 0) + 1), running++]; });
+  for (const n of common.values()) pairs += dpow(n / Math.max(1, running), 2);
+  const meet = running > 200 ? Math.min(0.05, Math.max(0.015, pairs)) : 0.025;
+  const says = plain.map((signs, i) => {
+    if (!loose[i]) return -Infinity;
+    const n = Math.max(0, ...runs(signs, i).map((r) => r.signs.length));
+    return homing(signs) + (meet * n * (n - 1)) / 2;
+  });
   // Children's hands first: what stands at one place is one sign.
-  const one = oneSign(e, texts, plain.map((x, i) => runs(x, i)), met);
+  const one = oneSign(e, plain.map((x, i) => runs(x, i)), says.map((x, i) => x >= APART || (loose[i]! && homing(plain[i]!) > -ASTRAY)), met);
   const all = plain.map((x, i) => runs(one.size === 0 ? x : x.map((s) => (one.has(s.type) ? { ...s, type: one.get(s.type)! } : s)), i));
   const uses = new Map<TypeId, number>();
   let sum = 0;
@@ -384,12 +424,12 @@ export function rowsOf(e: Evidence, texts: readonly Text[], script: number): Ful
   // Texts that are rows by themselves. Then those that go the same way as what is known of the row, down to small sherds.
   const orders: Order[] = [];
   const taken = new Set<number>();
-  const put = (rs: readonly Run[]): void => {
+  const put = (rs: readonly Run[], least: number): void => {
     for (const r of [...rs].sort((a, b) => b.signs.length - a.signs.length)) {
       if (r.signs.length < 2) continue;
       const into = orders.map((o) => ({ o, places: o.takes(r) })).filter((x) => x.places).sort((a, b) => b.places!.length - a.places!.length);
       if (into.length === 0) {
-        if (r.signs.length < 5) continue;
+        if (r.signs.length < least) continue;
         const o = new Order();
         o.add(r, []);
         orders.push(o);
@@ -406,34 +446,39 @@ export function rowsOf(e: Evidence, texts: readonly Text[], script: number): Ful
       }
     }
   };
-  // Signs that stand apart, none of them twice, are nothing else.
+  const longest = (rs: readonly Run[]): number => Math.max(0, ...rs.map((r) => r.signs.length));
   const seeds = all.map((rs, i) => {
+    if (loose[i]) return { i, runs: rs.filter((r) => r.signs.length >= 3), sure: says[i]! >= APART };
     const s = stretch(rs, alone);
-    return apart(texts[i]!) && Math.max(0, ...rs.map((r) => r.signs.length)) >= 8 ? { i, runs: rs.filter((r) => r.signs.length >= 3), nats: Math.max(ROW, s.nats) } : { i, ...s };
-  }).filter((x) => x.nats >= ROW);
-  for (const s of seeds.sort((a, b) => Math.max(...b.runs.map((r) => r.signs.length)) - Math.max(...a.runs.map((r) => r.signs.length)) || a.i - b.i)) {
+    return { i, runs: s.runs, sure: s.nats + Math.min(0, homing(plain[i]!)) >= ROW };
+  }).filter((x) => x.sure);
+  for (const s of seeds.sort((a, b) => longest(b.runs) - longest(a.runs) || a.i - b.i)) {
     taken.add(s.i);
-    put(s.runs);
+    // One line of four signs, over and over, is the first line of the row.
+    put(s.runs, loose[s.i] ? 3 : 5);
   }
   for (let round = 0; round < 3 && orders.length > 0; round++) {
     let more = 0;
     all.forEach((rs, i) => {
-      if (taken.has(i)) return;
+      if (taken.has(i) || (loose[i] && homing(plain[i]!) <= -2 * ASTRAY)) return;
       const { runs: mine, nats } = stretch(rs, (r) => Math.max(...orders.map((o) => {
         const { places } = o.chain(r);
-        if (places.length < 2) return -4;
-        // The first sign may be any; each further one that comes where the row has it is no surprise there.
-        let n = -SLIP * (r.signs.length - places.length);
         const at = new Map(o.signs.map((t, k) => [t, k]));
+        const opens = r.first && r.signs[0]!.gap === 0 && r.signs[0]!.type === o.signs[0];
+        if (places.length < 2) return -4;
+        // What stands apart and goes on where the known part of the row ends, or begins before it, is only more of it.
+        const strange = r.signs.filter((s, k) => !places.includes(k) && (!loose[i] || at.has(s.type) || (k > places[0]! && k < places.at(-1)!)));
+        // The first sign may be any, if it is not the one with which the row begins; each further one that comes where the row has it is no surprise there.
+        let n = -SLIP * strange.length + (opens ? Math.min(3, rare(r, 0)) : 0);
         for (let k = 1; k < places.length; k++) {
           const step = at.get(r.signs[places[k]!]!.type)! - at.get(r.signs[places[k - 1]!]!.type)!;
           n += step === 1 ? rare(r, places[k]!) - 0.15 : step === 2 ? 0 : -SLIP;
         }
         return n;
       })));
-      if (nats < ROW + dlog(rs.length)) return;
+      if ((loose[i] ? nats + Math.min(APART, says[i]!) : nats) < (loose[i] ? JOINS : ROW) + dlog(Math.max(1, rs.length))) return;
       taken.add(i);
-      put(mine);
+      put(loose[i] ? rs.filter((r) => r.signs.length >= 2) : mine, 5);
       more++;
     });
     if (more === 0) break;
@@ -444,7 +489,8 @@ export function rowsOf(e: Evidence, texts: readonly Text[], script: number): Ful
     const has = new Set([...r.signs, ...r.same.flat()]);
     return { ...r, same: [...r.same, ...[...one].flatMap(([t, first]): [TypeId, TypeId][] => (has.has(first) ? [[r.same.find(([, b]) => b === first)?.[0] ?? first, t]] : []))] };
   });
-  const weight = (r: FullRow): number => r.signs.length + 3 * r.from.filter((f) => f.at === 0).length;
+  // Pupils begin at the beginning: where most of the texts set in, there the row does.
+  const weight = (r: FullRow): number => r.signs.length + 6 * r.from.filter((f) => f.at <= 1).length;
   return rows.sort((a, b) => weight(b) - weight(a));
 }
 
@@ -455,26 +501,28 @@ function written(o: Order, texts: readonly Text[], script: number): FullRow {
   const pos = new Map(o.signs.map((t, i) => [t, i]));
   const place = (t: TypeId): number | undefined => pos.get(as.get(t) ?? t);
   // For each place: how often the sign before it is seen directly before it, how many are lost between them, and how often a line begins there.
-  const sure = new Int32Array(o.signs.length), heads = new Int32Array(o.signs.length), inside = new Int32Array(o.signs.length);
+  const sure = new Int32Array(o.signs.length), heads = new Int32Array(o.signs.length), inside = new Int32Array(o.signs.length), turns = new Int32Array(o.signs.length);
   const lost: number[][] = o.signs.map(() => []);
   for (const r of o.runs) r.signs.forEach((s, i) => {
     const p = place(s.type)!;
     if (s.head) heads[p]!++;
     else inside[p]!++;
+    if (s.head && i > 0) turns[p]!++;
     const q = i > 0 ? place(r.signs[i - 1]!.type)! : -2;
     if (q !== p - 1) return;
     if (s.gap > 0) lost[p]!.push(s.gap);
     else if (s.edge) lost[p]!.push(1);
     else sure[p]!++;
   });
-  const signs: TypeId[] = [], met: number[] = [], breaks: number[] = [];
+  const signs: TypeId[] = [], met: number[] = [], breaks: number[] = [], lined: [number, number][] = [];
   const shift = o.signs.map((t, p) => {
     // Somebody has the two side by side, or nothing is known to be missing.
     const gap = p > 0 && sure[p] === 0 && lost[p]!.length > 0 ? lost[p]!.sort((a, b) => a - b)[lost[p]!.length >> 1]! : 0;
-    for (let k = 0; k < gap; k++) [signs.push(-1), met.push(0)];
+    for (let k = 0; k < gap; k++) [signs.push(-1), met.push(0), lined.push([0, 0])];
     if (heads[p]! >= 1 && heads[p]! > 1.5 * inside[p]!) breaks.push(signs.length);
     signs.push(t);
     met.push(o.met(t));
+    lined.push([turns[p]!, inside[p]!]);
     return signs.length - 1;
   });
   const from = new Map<number, number>();
@@ -482,7 +530,7 @@ function written(o: Order, texts: readonly Text[], script: number): FullRow {
     const at = shift[place(r.signs[0]!.type)!]!;
     from.set(r.text, Math.min(from.get(r.text) ?? Infinity, at));
   }
-  return { script, signs, breaks, from: [...from].sort((a, b) => a[0] - b[0]).map(([t, at]) => ({ piece: texts[t]!.piece, block: texts[t]!.block, at })), same, met };
+  return { script, signs, breaks, from: [...from].sort((a, b) => a[0] - b[0]).map(([t, at]) => ({ piece: texts[t]!.piece, block: texts[t]!.block, at })), same, met, lined };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

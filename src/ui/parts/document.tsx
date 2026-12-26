@@ -9,7 +9,7 @@ import { useAsk } from '../client.ts';
 import { address, format } from '../router.ts';
 import { eventHref } from './drawings.tsx';
 import { Hear, saying } from './hear.tsx';
-import { drawingOf, Plate } from './plate.tsx';
+import { Dark, drawingOf, Plate } from './plate.tsx';
 import { Glyph } from './signs.tsx';
 import { hrefOf, Thing, Words } from './thing.tsx';
 
@@ -28,6 +28,20 @@ const wordAt = (at: readonly [number, number, number] | undefined): TextWord | u
 // ---------------------------------------------------------------------------------------------------------------
 // The object
 // ---------------------------------------------------------------------------------------------------------------
+
+/** As high as the thing asks for on a sheet of the usual breadth, with room for the scale under it. */
+const highFor = ([width, height]: readonly [number, number]): string => `${Math.round(Math.max(330, Math.min(620, 150 + (400 * height) / width)))}px`;
+
+/** The plate before the object lies on it. */
+export const Awaited = ({ size }: { size: readonly [number, number] }) => (
+  <section>
+    <div class="object" style={{ '--high': highFor(size) }} aria-busy="true">
+      <figure class="plate">
+        <Dark />
+      </figure>
+    </div>
+  </section>
+);
 
 export function ObjectPlate({ of }: { of: Of<'object'> }) {
   const { value: spec } = useAsk('thing', { doc: of.doc });
@@ -59,10 +73,8 @@ export function ObjectPlate({ of }: { of: Of<'object'> }) {
     );
     pointed.value = best?.at;
   };
-  // As high as the thing asks for on a sheet of the usual breadth, with room for the scale under it.
-  const high = Math.round(Math.max(330, Math.min(620, 150 + (400 * of.size[1]) / of.size[0])));
   return (
-    <div class="object" style={{ '--high': `${high}px` }}>
+    <div class="object" style={{ '--high': highFor(of.size) }}>
       {drawing ? (
         <figure class="handcopy" aria-label="Hand copy">
           {copy ? <div dangerouslySetInnerHTML={{ __html: copy }} /> : <p class="waiting">It is being drawn.</p>}

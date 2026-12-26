@@ -156,10 +156,11 @@ export class Folk {
       };
       for (let y = block; y < block + 400; ) {
         const before = list[list.length - 1]?.who;
-        const father = before && rng.chance(0.4) ? before : undefined;
-        const born = Math.max(y - rng.between(26, 44), father ? father.born + 19 : 0);
+        // A son follows his father only if he is old enough for it.
+        const heir = before && rng.chance(0.4) && before.born + 41 <= y ? before : undefined;
+        const born = Math.max(y - rng.between(26, 44), heir ? heir.born + 19 : 0);
         const to = y + rng.between(9, 27);
-        list.push({ to, who: this.make({ id: `${id}/${list.length}`, town, comm: father ? father.comm : people(y), sex: 'm', born, trade: office, lives: to - born, ...(father ? { father } : {}) }) });
+        list.push({ to, who: this.make({ id: `${id}/${list.length}`, town, comm: heir ? heir.comm : people(y), sex: 'm', born, trade: office, lives: to - born, ...(heir ? { father: heir } : {}) }) });
         y = to;
       }
       this.officeCache.set(id, list);
@@ -228,15 +229,26 @@ export class Folk {
   private acquaint(town: SettlementId, houses: House[]): void {
     for (const h of houses) {
       const rng = this.lore.rng.fork('circle', h.key);
-      const others = houses.filter((x) => x !== h && !x.home && x.from <= h.to && h.from <= x.to).map((x) => (x.head.born <= h.from - 18 ? x.head : x.father));
+      // Two of one name do not do business with each other, or nobody would know from the deed who owes whom.
+      const taken = [h.head.ref.seed];
+      const other = (w: Small): boolean => JSON.stringify(w.ref.seed.motive) !== JSON.stringify(h.head.ref.seed.motive);
+      const others = houses
+        .filter((x) => x !== h && !x.home && x.from <= h.to && h.from <= x.to)
+        .map((x) => (x.head.born <= h.from - 18 ? master(x, h.from) : x.father))
+        .filter((w) => other(w) && alive(w, h.from, 18));
       const circle = rng.sample(others, 3);
+      const half = (h.to - h.from) >> 1;
       for (let k = circle.length; k < 9; k++) {
         const sex: Sex = rng.fork('sex', k).chance(0.18) ? 'f' : 'm';
-        const father = rng.fork('father', k).chance(0.5) ? this.make({ id: `${h.key}/nf${k}`, town, comm: h.comm, sex: 'm', born: h.head.born - rng.fork('fb', k).between(22, 34), trade: 'farmer' }) : undefined;
-        circle.push(this.make({ id: `${h.key}/n${k}`, town, comm: h.comm, sex, born: h.head.born + rng.fork('b', k).between(-6, 14), trade: sex === 'f' ? rng.fork('t', k).pick(['weaver', 'brewer', 'baker', 'midwife', 'singer']) : rng.fork('t', k).pick(NEIGHBOURS), lives: 50, ...(father ? { father } : {}) }));
+        // Half of them are friends of the father, the others grow up with the sons, so that the house is never without neighbours.
+        const born = h.head.born + rng.fork('b', k).between(-10, 4) + (k % 2 === 0 ? half : 0);
+        const father = rng.fork('father', k).chance(0.5) ? this.make({ id: `${h.key}/nf${k}`, town, comm: h.comm, sex: 'm', born: born - rng.fork('fb', k).between(28, 40), trade: 'farmer' }) : undefined;
+        circle.push(this.make({ id: `${h.key}/n${k}`, town, comm: h.comm, sex, born, trade: sex === 'f' ? rng.fork('t', k).pick(['weaver', 'brewer', 'baker', 'midwife', 'singer']) : rng.fork('t', k).pick(NEIGHBOURS), lives: reach(born, h.to, 50), taken, ...(father ? { father } : {}) }));
+        taken.push(circle[k]!.ref.seed);
       }
       h.circle = circle;
-      h.rival = circle.filter((x) => x.sex === 'm')[rng.fork('rival').int(4)] ?? circle[0]!;
+      const foes = circle.filter((x) => x.sex === 'm' && alive(x, h.from, 18));
+      h.rival = foes[rng.fork('rival').int(Math.max(1, foes.length))] ?? circle[0]!;
     }
   }
 
@@ -248,13 +260,16 @@ export class Folk {
     const to = sack === undefined ? Math.min(end - 1, from + Math.round(rng.chance(0.3) ? rng.range(2, 14) : rng.range(12, 62))) : end;
     const person = (id: string, sex: Sex, born: number, x: Partial<Birth> = {}): Small => this.make({ id: `${key}/${id}`, town, comm, sex, born, trade, ...x });
     const headBorn = from - rng.between(22, 38);
+    // The archive that burned was still in use, so somebody lived there to the end.
+    const till = (born: number, least: number): number => (sack === undefined ? least : reach(born, to, least));
     const grandfather = person('grandfather', 'm', headBorn - rng.between(44, 62));
     const father = person('father', 'm', headBorn - rng.between(20, 34), { father: grandfather, lives: 40 });
     const mother = person('mother', 'f', headBorn - rng.between(16, 26), { trade: 'weaver', lives: 40 });
     const old = [grandfather.ref.seed];
-    const head = person('head', trade === 'midwife' ? 'f' : 'm', headBorn, { father, forebears: old, lives: Math.min(70, 30 + (to - from) / 2 + 12) });
+    const head = person('head', trade === 'midwife' ? 'f' : 'm', headBorn, { father, forebears: old, lives: till(headBorn, Math.min(70, 42 + ((to - from) >> 1))) });
     const taken = [head.ref.seed];
-    const brother = person('brother', 'm', headBorn + rng.between(2, 9), { father, taken, lives: 40 });
+    const later = headBorn + rng.between(2, 9);
+    const brother = person('brother', 'm', later, { father, taken, lives: till(later, 40) });
     const sister = person('sister', 'f', headBorn + rng.between(-4, 11), { father, trade: 'weaver', lives: 40 });
     const wife = person('wife', head.sex === 'm' ? 'f' : 'm', headBorn + rng.between(1, 11), { trade: head.sex === 'm' ? 'weaver' : 'farmer', lives: 38 });
     const sons: Small[] = [];
@@ -269,13 +284,14 @@ export class Folk {
       born += rng.between(2, 5);
     }
     if (sons.length === 0) sons.push(person('child9', 'm', born, { father: head.sex === 'm' ? head : wife, forebears: [father.ref.seed], taken: seeds.slice() }));
-    const bride = person('bride', 'f', sons[0]!.born + rng.between(0, 6), { trade: 'weaver', lives: 38, father: person('bridefather', 'm', sons[0]!.born - 28) });
+    const bride = person('bride', 'f', sons[0]!.born + rng.between(0, 6), { trade: 'weaver', lives: 45, father: person('bridefather', 'm', sons[0]!.born - 28, { lives: reach(sons[0]!.born - 28, to, 50) }) });
     const strangers = lore.ch.contactsOf(comm, from).filter((x) => x.kind === 'rule' || x.kind === 'neighbour');
     const other = strangers.length > 0 ? strangers[rng.int(strangers.length)]! : undefined;
     const slave = person('slave', rng.chance(0.5) ? 'f' : 'm', from - rng.between(12, 24), { comm: other ? (other.a === comm ? other.b : other.a) : comm, trade: 'slave', lives: 45 });
     const gods = [lore.patron(town), ...lore.gods(comm, from)];
     return {
-      key, town, comm, trade, from, to: Math.max(from, to), wealth: clamp01(rng.range(0.1, 0.8) + (trade === 'merchant' || trade === 'priest' || trade === 'overseer' ? 0.2 : 0)), father, mother, head, wife, brother, sister, sons, daughters, bride, slave,
+      // Whoever keeps the papers dies one day, and if nobody grown is left they are not added to.
+      key, town, comm, trade, from, to: Math.max(from, sack !== undefined ? to : Math.min(to, Math.max(head.died, ...sons.filter((x) => x.died >= x.born + 16).map((x) => x.died)))), wealth: clamp01(rng.range(0.1, 0.8) + (trade === 'merchant' || trade === 'priest' || trade === 'overseer' ? 0.2 : 0)), father, mother, head, wife, brother, sister, sons, daughters, bride, slave,
       circle: [], rival: brother, god: foreign !== undefined ? gods[1]! : gods[Math.min(gods.length - 1, Math.floor(rng.exponential(1)))]!, ...(sack !== undefined ? { end: sack } : {}),
       training: clamp01(rng.range(0.25, 0.75) + (trade === 'scribe' ? 0.3 : trade === 'priest' ? 0.15 : 0)), hand: `${key}/hand`,
     };
@@ -317,3 +333,12 @@ export class Folk {
 export const master = (h: House, year: number): Small => (year <= h.head.died ? h.head : (h.sons.find((x) => x.born + 16 <= year && year <= x.died) ?? h.wife));
 
 export const alive = (w: Small, year: number, age = 0): boolean => w.born + age <= year && year <= w.died;
+
+/** So many years as it takes to be there until `year`, but no more than people get. */
+export const reach = (born: number, year: number, least: number): number => Math.max(least, Math.min(80, year - born + 1));
+
+/** Neighbours who can be dealt with in a year. */
+export const friends = (h: House, year: number, not: readonly Small[] = []): Small[] => h.circle.filter((w) => alive(w, year, 18) && !not.includes(w));
+
+/** The one they cannot stand. When he is dead there is another. */
+export const rivalOf = (h: House, year: number): Small => (alive(h.rival, year, 18) ? h.rival : (friends(h, year).find((w) => w.sex === 'm') ?? friends(h, year)[0] ?? h.rival));

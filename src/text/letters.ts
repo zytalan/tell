@@ -4,6 +4,7 @@
  */
 import type { EventId, HEvent, HEventType, NameRef } from '../history/types.ts';
 import type { Scene } from './desk.ts';
+import { sum } from './economy.ts';
 import { called, son, type Small, type Tone } from './folk.ts';
 import type { Rank } from './formulary.ts';
 import type { God } from './gods.ts';
@@ -105,7 +106,8 @@ export class Pen<W extends Writer = Small> {
   /** Address and greeting. Who is angry leaves out the greeting. */
   open(rank: Rank, you_: NP, me: NP, cold = false): this {
     this.s.f.address(this.p, me, you_);
-    if (!cold) this.s.f.greet(this.p, this.w.tone.pious > 0.6 ? [this.god, ...this.s.gods.slice(0, 1)] : [this.god], rank);
+    const also = this.w.tone.pious > 0.6 ? this.s.gods.find((g) => !this.s.lore.sameGod(g.deity, this.god.deity)) : undefined;
+    if (!cold) this.s.f.greet(this.p, also ? [this.god, also] : [this.god], rank);
     return this;
   }
 
@@ -557,7 +559,7 @@ export function plea(pen: Pen, x: { lender: Small; pledge?: NP; rich?: string })
     [does('eat', my('child', { num: 'pl' }), c('grass'))],
     x.pledge && [dont('take', x.pledge), ask_('who', will('to-plough', it, if_(does('take', you, x.pledge))))],
     [both(has('sell', I, the('bed')), does('sleep', we, at(the('floor'))))],
-    [does('send', I, s.eco.pay(1, s.year), r(you)), dont('to-count', it, before(the('messenger')))],
+    [does('send', I, s.eco.pay(1, s.year), r(you)), dont('to-count', sum(s.eco.pay(1, s.year)), before(the('messenger')))],
     [do_('wait', until(does('come', the('harvest'))))],
     [mayNot('write', your('child', { num: 'pl' }), this1('letter'))],
     [did('know', your('father'), my('father'))],

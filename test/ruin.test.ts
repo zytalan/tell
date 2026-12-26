@@ -102,11 +102,16 @@ describe('finds', () => {
       expect(fate.end).toBe('found');
       expect(fate.pieces).toContain(f.id);
       const p = corpus.writers.plan(f.doc);
-      if (f.displaced === 'booty') {
-        expect(p.at).not.toBe(f.site);
-        const e = ruins.country.ch.eventsOfTown(p.at).filter((x) => x.t === 'sack' && x.year >= p.year);
-        expect(e.length, `${f.id} was carried off by somebody`).toBeGreaterThan(0);
-      } else expect(p.at).toBe(f.site);
+      if (f.displaced === 'booty') expect(p.at).not.toBe(f.site);
+      if (p.at === f.site) expect(fate.taken).toBeUndefined();
+      else {
+        // Carried off by an army to the house of its king, wherever a later pit has moved it.
+        const e = ruins.country.ch.event(fate.taken!);
+        if (e.t !== 'sack') throw new Error(`${f.id} came from ${p.at} without an army`);
+        expect(e.settlement).toBe(p.at);
+        expect(e.year).toBeGreaterThanOrEqual(p.year);
+        expect(ruins.country.ch.capitalOf(e.by, e.year)).toBe(f.site);
+      }
       if (f.burnt && site.strata[f.stratum]!.kind === 'destruction') expect(site.strata[f.stratum]!.ash).toBeGreaterThan(0.05);
       for (const e of f.erased) expect(ruins.country.ch.eventsOfPerson(e.person).some((x) => x.t === 'erasure' && x.of === e.person)).toBe(true);
     });

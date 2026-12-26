@@ -2,19 +2,27 @@
 import type { MoundView, View } from '../../../game/types.ts';
 import { count, inWords, listed, upper } from '../words.tsx';
 
+/** The numbers of the questions in the Institute's letter that name a mound. */
+export const askedAbout = (v: View, m: MoundView): number[] => v.questions.flatMap((q, i) => (q.text.said?.includes(m.name) ? [i + 1] : []));
+
 const LIES: Record<MoundView['lies'], string> = {
   open: 'It lies open.', forest: 'It lies under trees, and one sees little.', silt: 'The river has laid its silt over the lower part.', sand: 'Sand has blown over it.', fields: 'There are fields on it.', broken: 'The sea has broken off a part.',
 };
 const BUILT: Record<MoundView['built'], string> = { brick: 'mud brick', stone: 'stone', daub: 'clay and wattle', timber: 'timber' };
 
+/** Three strokes and one across, as somebody might scratch them into a pot: beside the names of mounds where such things lay about. */
+export const Scratches = () => <path d="M1.4 9.6L4.2 1.6M4.9 9.9L7.6 2.1M8.2 9.4L10 4.4M1.2 6.4L10.2 5.2" />;
+
 export function Walked({ v, m }: { v: View; m: MoundView }) {
   const all = m.surface.wares.reduce((n, w) => n + w.sherds, 0);
   const most = [...m.surface.wares].sort((a, b) => b.sherds - a.sherds).slice(0, 3);
+  const higher = v.mounds.filter((x) => x.height > m.height).length;
+  const rank = higher === 0 ? `, the highest of the ${inWords(v.mounds.length)}` : higher === v.mounds.length - 1 ? `, the lowest of the ${inWords(v.mounds.length)}` : '';
   return (
     <section class="walked">
       <h2>What a day of walking showed</h2>
       <p>
-        {upper(count(Math.round(m.area), 'hectare'))}, {m.height.toFixed(1)} m high, houses of {BUILT[m.built]}. {LIES[m.lies]}{' '}
+        {upper(count(Math.round(m.area), 'hectare'))}, {m.height.toFixed(1)} m high{rank}. Houses of {BUILT[m.built]}. {LIES[m.lies]}{' '}
         {all === 0 ? 'No sherds on the surface.' : `${all === 1 ? 'One sherd' : `${upper(inWords(all))} sherds`} of the commonest kinds: ${listed(most.map((w) => `${inWords(w.sherds)} of ${v.wares[w.ware]!.title}`))}.`}{' '}
         {m.surface.scratched ? 'Something with scratches on it lay about.' : 'Nothing with writing on it.'}
       </p>

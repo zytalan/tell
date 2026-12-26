@@ -35,6 +35,9 @@ export const lastWeek = signal<{ year: number; week: number; reports: readonly T
 export const lost = signal(0);
 /** The engine is busy with an action. */
 export const busy = signal(false);
+/** And has been for longer than one waits without wondering: then the button that was pressed says what is being done. */
+export const late = signal(false);
+const WONDERING = 700;
 /** Milliseconds from the last action to its answer, for the notes on speed. */
 export const took = signal({ engine: 0, page: 0 });
 
@@ -160,10 +163,13 @@ function take(back: Wishes['do']['back'], after: Action['t'], since: number): Ou
 export async function act(action: Action): Promise<Outcome> {
   const since = performance.now();
   busy.value = true;
+  const wonders = setTimeout(() => (late.value = true), WONDERING);
   try {
     return take(await wish('do', { action }), action.t, since);
   } finally {
+    clearTimeout(wonders);
     busy.value = false;
+    late.value = false;
   }
 }
 

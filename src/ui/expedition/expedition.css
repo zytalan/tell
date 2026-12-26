@@ -102,6 +102,11 @@
   margin-bottom: -1px;
 }
 
+.dig .step.meanwhile {
+  border-bottom-color: transparent;
+  color: var(--ink-2);
+}
+
 .refused {
   color: var(--cinnabar);
 }
@@ -434,6 +439,10 @@
   .line .spoken-now {
     order: 5;
     margin: 0 0 0 auto;
+  }
+  /* When there is no way on any more its place is free. */
+  .line:not(:has(.on .step)) .spoken-now {
+    order: 2;
   }
   .line .less {
     display: none;

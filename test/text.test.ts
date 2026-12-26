@@ -19,7 +19,7 @@ const worlds = ['a', 'c'].map((seed) => {
     const of = plans.filter((p) => p.genre === genre);
     return Array.from({ length: Math.min(READ, of.length) }, (_, i) => of[Math.floor((i * of.length) / Math.min(READ, of.length))]!);
   }).map((plan) => ({ ...writers.compose(plan), plan }));
-  return { seed, planet, history, writers, plans, texts };
+  return { seed, planet, history, lore: new kit.Lore(planet, history), writers, plans, texts };
 });
 const each = (f: (w: (typeof worlds)[number], t: Text) => void): void => worlds.forEach((w) => w.texts.forEach((t) => f(w, t)));
 const where = (w: { seed: string }, t: Text, utt = -1): string => `${w.seed} ${t.plan.id} ${t.plan.genre}${utt >= 0 ? `, line ${utt + 1}: ${t.english[utt]}` : ''}`;
@@ -45,6 +45,43 @@ describe('writers', () => {
         }
       }
     }
+  }, 60_000);
+
+  it('know what day it is', () => {
+    const wrong = worlds.flatMap(({ seed, plans, lore }) => plans.filter((p) => !Number.isInteger(p.year) || !Number.isInteger(p.day) || p.day < 0 || p.day >= lore.yearDays).map((p) => `${seed} ${p.id} ${p.genre}: ${p.year}, day ${p.day}`));
+    expect(wrong).toEqual([]);
+  });
+
+  it('are alive, and so is whoever does something in what they write', () => {
+    const wrong: string[] = [];
+    let n = 0;
+    for (const w of worlds) {
+      const folk = new kit.Folk(w.lore);
+      const known = new Map<string, kit.Small>();
+      for (const t of w.history.settlements)
+        if (t.id % 3 === 0) for (const h of folk.houses(t.id)) for (const x of [h.father, h.mother, h.head, h.wife, h.brother, h.sister, h.bride, h.slave, h.rival, ...h.sons, ...h.daughters, ...h.circle]) known.set(x.ref.id, x);
+      for (const p of w.plans) {
+        // On graves and in letters laid into them the dead have the word; of some others the living speak as of the past.
+        if (p.genre === 'epitaph' || p.place === 'tomb' || p.copyOf !== undefined || p.id % 3 !== 0) continue;
+        const t = { ...w.writers.compose(p), plan: p };
+        const seen = (x: unknown, utt: number): void => {
+          if (typeof x !== 'object' || x === null) return;
+          const head = (x as Partial<NP>).head;
+          if (head?.t === 'name' && head.ref.t === 'small') {
+            const who = known.get(head.ref.id);
+            if (who) n++;
+            // A matter that runs on over the turn of a year may outlive somebody by that much.
+            if (who && (p.year < who.born || p.year > who.died + 1)) wrong.push(`${where(w, t, utt)}: ${who.born} to ${who.died}, in ${p.year}`);
+          }
+          // "Son of Karu" is said when Karu is long dead.
+          for (const [k, y] of Object.entries(x)) if (k !== 'of' && k !== 'appos') seen(y, utt);
+        };
+        t.utterances.forEach((u, i) => seen(u, i));
+      }
+    }
+    expect(n).toBeGreaterThan(10_000);
+    // Somebody may still be laughed about, or be asked after by a brother who has not heard.
+    expect(wrong.slice(0, 12), `${wrong.length} of ${n}`).toEqual([]);
   }, 60_000);
 
   it('copy what they copy', () => {
@@ -190,14 +227,17 @@ describe('figures', () => {
         let men = 0;
         let long = 0;
         for (const x of entries) {
-          const line = kit.counted(c.utterances[x.utt]);
+          const u = c.utterances[x.utt]!;
+          const line = kit.counted(u);
           const of = (id: string): NP[] => line.filter((y) => y.head.t === 'c' && y.head.id === id);
           const house = kit.amount(of('king'));
-          const n = kit.amount(of('year'));
+          // "He died before he had sat on the throne for one year": that is none.
+          const cut = u.t === 's' && u.cs.some((y) => y.sub?.some((z) => z.link === 'before'));
+          const n = cut ? 0 : kit.amount(of('year'));
           men += house || 1;
           long += n;
           // A line about one king that is said to be true gives him the years he had.
-          if (house || x.honesty !== 'true' || x.person === undefined || n === 0) continue;
+          if (house || x.honesty !== 'true' || x.person === undefined || (n === 0 && !cut)) continue;
           const reigns = w.history.polities[x.polity!]!.reigns;
           const spans = reigns.flatMap((r, i) => (r.person === x.person ? [(reigns[i + 1]?.from ?? written) - r.from, written - r.from] : []));
           // A king of another house is counted to the end of his state.
@@ -230,20 +270,28 @@ describe('claims', () => {
   it('are about what had happened by then', () => {
     const wrong: string[] = [];
     let n = 0;
+    let last = 0;
     each((w, t) => {
+      // Kings write to each other before they marry or march, and the last words of a town are of the days before its end.
+      const ahead = t.plan.genre === 'letter-royal' || t.plan.genre === 'last-word' ? 1 : 0;
       for (const x of t.claims) {
         if (x.event === undefined) continue;
         n++;
         const e = w.history.events[x.event];
         if (!e) wrong.push(`${where(w, t, x.utt)}: event ${x.event} does not exist`);
-        // Kings write to each other before they marry or march.
-        else if (e.year > t.plan.year + (t.plan.genre === 'letter-royal' ? 1 : 0)) wrong.push(`${where(w, t, x.utt)}: written in ${t.plan.year}, happened in ${e.year}`);
+        else if (e.year > t.plan.year + ahead) wrong.push(`${where(w, t, x.utt)}: written in ${t.plan.year}, happened in ${e.year}`);
         else if (x.settlement !== undefined && 'settlement' in e && e.settlement !== x.settlement) wrong.push(`${where(w, t, x.utt)}: at ${x.settlement}, happened at ${e.settlement}`);
       }
-      for (const id of t.plan.events) if (w.history.events[id]!.year > t.plan.year + (t.plan.genre === 'letter-royal' ? 1 : 0)) wrong.push(`${where(w, t)}: knows event ${id} too early`);
+      for (const id of t.plan.events) if (w.history.events[id]!.year > t.plan.year + ahead) wrong.push(`${where(w, t)}: knows event ${id} too early`);
+      if (t.plan.genre !== 'last-word') return;
+      last++;
+      const e = w.history.events[t.plan.events[0]!]!;
+      const days = (e.year - t.plan.year) * w.lore.yearDays + w.lore.dayOf(e) - t.plan.day;
+      if (days < 1 || days > 12) wrong.push(`${where(w, t)}: written ${days} days before the end`);
     });
     expect(wrong).toEqual([]);
     expect(n).toBeGreaterThan(1500);
+    expect(last).toBeGreaterThan(100);
   });
 
   it('count the dead as they were, or say that they are too many', () => {
@@ -298,11 +346,14 @@ describe('stories', () => {
   it('fill the winter of the last speaker', () => {
     for (const { planet, history, seed } of worlds) {
       const story = kit.lastStory(planet, history);
+      const names = kit.plainNames(planet, history);
       expect(story.parts.length, seed).toBeGreaterThanOrEqual(6);
       expect(story.parts.length, seed).toBeLessThanOrEqual(10);
       for (const part of story.parts) {
-        expect(part.utterances.length, `${seed}: ${part.title}`).toBeGreaterThanOrEqual(10);
-        expect(part.utterances.length, `${seed}: ${part.title}`).toBeLessThanOrEqual(24);
+        // Between one minute and two. The sentences are short, so there are more of them than one would think.
+        const words = kit.translate(part.utterances, names, true).join(' ').split(' ').length;
+        expect(words, `${seed}: ${part.title}`).toBeGreaterThan(90);
+        expect(words, `${seed}: ${part.title}`).toBeLessThan(220);
         for (const u of part.utterances) for (const { id } of kit.wordsOf(u)) expect(kit.hasConcept(kit.conceptId(id)), id).toBe(true);
       }
     }

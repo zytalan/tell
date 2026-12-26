@@ -31,7 +31,7 @@ const kind = signal<Kind>('sound');
 function Bars({ g }: { g: SignCard }) {
   const most = Math.max(1, g.first, g.middle, g.last);
   return (
-    <svg class="bars" width="132" height="62" viewBox="0 0 132 62" role="img" aria-label={`${g.first} times at the beginning of a word, ${g.middle} in the middle, ${g.last} at the end`}>
+    <svg class="bars" width="132" height="62" viewBox="0 0 132 62" role="img" aria-label={`${upper(times(g.first))} at the beginning of a word, ${times(g.middle)} in the middle, ${times(g.last)} at the end`}>
       {([['first', g.first], ['middle', g.middle], ['last', g.last]] as const).map(([name, n], i) => {
         const h = Math.round((n / most) * 34);
         return (
@@ -532,7 +532,7 @@ export function SignPage({ type }: { type: TypeId }) {
               {beside.slice(0, 8).map((w) => (
                 <li key={w.key}>
                   <Word of={w.key} />
-                  <small>{w.beside.get(type)} times</small>
+                  <small>{times(w.beside.get(type)!)}</small>
                 </li>
               ))}
             </ul>

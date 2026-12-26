@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { FoundGroup, FoundModel, Hit, Shelf } from '../../worker/queries/find.ts';
 import { askAnew } from '../client.ts';
 import { spaced } from '../numbers.ts';
-import { address, format, go, hasSheet, toSheet, type Observing } from '../router.ts';
+import { address, format, hasSheet, toSheet, travel, type Observing } from '../router.ts';
 import { year } from './state.ts';
 
 /** Whether the register lies open. */
@@ -83,7 +83,7 @@ export function LookUp() {
       field.current!.focus({ preventScroll: true });
     } else if (c.href) {
       close();
-      location.hash = c.href;
+      travel(c.href);
     }
   };
   const keys = (e: KeyboardEvent): void => {

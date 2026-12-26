@@ -186,6 +186,24 @@ export class Lore {
     return this.god(this.h.settlements[town]!.patron, 0);
   }
 
+  /** Whether two gods are one to whoever prays to them: a people and its daughters have them from the same forebears, under the same name. */
+  sameGod(a: Deity, b: Deity): boolean {
+    const first = (d: Deity): Deity => {
+      let x = d;
+      for (let m = x.name.motive; (m.t === 'inherited' || m.t === 'namesake') && m.of.t === 'deity'; m = x.name.motive) x = this.h.deities[m.of.id]!;
+      return x;
+    };
+    const [p, q] = [first(a), first(b)];
+    return p.id === q.id || (p.name.motive.t !== 'opaque' && JSON.stringify(p.name.motive) === JSON.stringify(q.name.motive));
+  }
+
+  /** The gods to whom one turns in a town, its own first, and nobody twice. */
+  pantheon(town: SettlementId, comm: CommId, year: number): God[] {
+    const out = [this.patron(town)];
+    for (const g of this.gods(comm, year)) if (!out.some((x) => this.sameGod(x.deity, g.deity))) out.push(g);
+    return out;
+  }
+
   // -- States ---------------------------------------------------------------------------------------------------------
 
   /** Whether the ruler of the state lives here. */

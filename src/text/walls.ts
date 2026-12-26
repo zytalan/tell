@@ -7,7 +7,7 @@
  */
 import type { HEvent, PersonId, SettlementId, Work } from '../history/types.ts';
 import type { Desk, Note, Scene } from './desk.ts';
-import { alive, type House, type Small } from './folk.ts';
+import { alive, friends, rivalOf, type House, type Small } from './folk.ts';
 import type { Line } from './letters.ts';
 import type { Lore } from './lore.ts';
 import type { Page } from './page.ts';
@@ -307,11 +307,12 @@ function lastLesson(p: Page, s: Scene): void {
 
 function loan(p: Page, s: Scene, h: House, year: number, day: number, e: End, days: number): void {
   const { eco, rng } = s;
-  const x = h.circle[0]!;
+  const near = friends(h, year);
+  const x = near[0] ?? h.brother;
   p.title = `Loan of ${eco.staple} to ${s.call(named(x))}, to be repaid at the harvest`;
   p.say(did('borrow', named(x), much(rng.between(3, 30), 'measure', eco.staple), from(named(h.head))));
   p.say(will('give-back', he(x), it, on(the('harvest')))).claim('event', 'false', fate(s, e, days), { event: e.id });
-  s.f.witnesses(p, h.circle.slice(1, 3));
+  s.f.witnesses(p, near.slice(1, 3));
   s.f.dated(p, year, day);
 }
 
@@ -365,7 +366,7 @@ export function walls(d: Desk): void {
   const day = (key: string): number => d.rng('wallday', key).int(lore.yearDays);
   const add = (key: string, year: number, support: Support, write: Note['write'], x: Partial<Note> = {}): void => d.add({ key, genre: 'graffito', year, day: day(key), place: 'open', support, write, ...x });
   const someone = (id: string, trade: ConceptId, year: number, x: { town?: SettlementId; comm?: number; age?: number } = {}): Small =>
-    folk.make({ id: `${town}/${id}`, town: x.town ?? town, comm: x.comm ?? ch.peopleOf(x.town ?? town, year), sex: 'm', born: year - (x.age ?? 20 + d.rng('age', id).int(25)), trade });
+    folk.make({ id: `${town}/${id}`, town: x.town ?? town, comm: x.comm ?? ch.peopleOf(x.town ?? town, year), sex: 'm', born: year - (x.age ?? 20 + d.rng('age', id).int(25)), trade, lives: (x.age ?? 45) + 1 });
   const by = (w: Small, year: number): Partial<Note> => ({ voice: w, comm: w.comm, scribe: d.hand(w, year) });
 
   for (const h of folk.houses(town)) {
@@ -374,7 +375,7 @@ export function walls(d: Desk): void {
     const year = rng.between(h.from, h.to);
     const young = [...h.sons, ...h.daughters, h.brother, h.sister, h.head].filter((w) => alive(w, year, 11));
     const w = young.length > 0 ? rng.fork('who').pick(young) : undefined;
-    const o = rng.fork('whom').pick([...h.circle, h.rival, h.rival].filter((x) => alive(x, year, 11)).concat(h.rival));
+    const o = rng.fork('whom').pick([...h.circle.filter((x) => alive(x, year, 11)), rivalOf(h, year), rivalOf(h, year)]);
     if (w) add(`${h.key}/wall`, year, rng.fork('on').chance(0.75) ? 'wall' : 'potsherd', (p, s) => scratch(p, s, w, o), by(w, year));
   }
 
@@ -464,7 +465,7 @@ function lastNotes(d: Desk): void {
   for (const e of ends) {
     const rng = d.rng('last', e.id);
     const kind: Record<string, (key: string, days: number, year: number, day: number) => Partial<Note> & { write: Note['write'] }> = {};
-    const h = folk.houses(town).find((x) => x.from <= e.year - 1 && x.to >= e.year - 1);
+    const h = folk.houses(town).find((x) => x.from <= e.year - 1 && x.to >= e.year - 1 && alive(x.head, e.year));
     if (e.t === 'abandonment') {
       const to_ = ch.partnersOf(town, e.year - 1).filter((x) => ch.inhabited(x, e.year + 3)).sort((q, r_) => ch.km(lore.cell(town), lore.cell(q)) - ch.km(lore.cell(town), lore.cell(r_)) || q - r_)[0];
       kind.door = (_, days) => ({ place: 'house', support: 'wood', ...(h ? { voice: h.head } : {}), comm: h?.comm ?? ch.peopleOf(town, e.year - 1), write: (p, s) => farewell(p, s, e, to_, days) });
@@ -482,7 +483,7 @@ function lastNotes(d: Desk): void {
       kind.lesson = (key, _, year) => ({ place: 'school', scribe: d.hand(folk.make({ id: `${town}/${key}/pupil`, town, comm: d.chancery(year), sex: 'm', born: year - 11, trade: 'pupil' }), year), write: lastLesson });
       if (h) {
         const own = { place: 'house', comm: h.comm, voice: h.head, scribe: d.hand(h.head, e.year) } as const;
-        kind.letter = (_, days) => ({ ...own, to: h.brother, write: (p, s) => unsent(p, s, h, e, days) });
+        if (alive(h.brother, e.year)) kind.letter = (_, days) => ({ ...own, to: h.brother, write: (p, s) => unsent(p, s, h, e, days) });
         kind.wedding = (_, days, year, day) => ({ ...own, write: (p, s) => feast(p, s, h, year, day, e, days) });
         kind.loan = (_, days, year, day) => ({ ...own, write: (p, s) => loan(p, s, h, year, day, e, days) });
       }

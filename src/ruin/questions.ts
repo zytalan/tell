@@ -171,7 +171,7 @@ export class Asker {
       // Who writes in the last days of a town knows who is at the gate.
       const enemy: NameRef[] = [{ t: 'polity', id: e.by }, { t: 'settlement', id: seat }, { t: 'person', id: ch.reignAt(e.by, e.year)?.person ?? -1 }, { t: 'people', id: ch.peopleOf(seat, e.year) }];
       const lament = enemy.flatMap((x) => (x.id === -1 ? [] : this.a.naming([town], x, about, 1)))[0];
-      const trophy = this.a.of(seat).papers.flatMap((p) => p.finds.filter((f) => f.displaced === 'booty' && p.plan.at === town && this.a.ruins.fate(f.doc).event !== undefined).map((f) => ({ f, p })));
+      const trophy = this.a.of(seat).papers.flatMap((p) => p.finds.filter((f) => this.a.ruins.fate(f.doc).taken === e.id).map((f) => ({ f, p })));
       const burnt = this.layer(town, s, `Burnt over ${s.squares} squares, with arrowheads and with people who were not buried.`);
       const q = this.put(
         'who-burned',
@@ -759,6 +759,7 @@ export class Asker {
     if (!best || best.score <= 0) return undefined;
     const { p, q, ago, words } = best;
     const name = (l: LectId): string => (l === a.mine ? 'the language of the last speaker' : `the language of the notebook of ${this.notebooks.find((n) => n.lect === l)!.year}`);
+    const from = (l: LectId): string => (l === a.mine ? 'as the last speaker says them' : `in the notebook of ${this.notebooks.find((n) => n.lect === l)!.year}`);
     const spans = [1000, 2500, 4000, 6000];
     const near = spans.reduce((x, y) => (Math.abs(y - ago) < Math.abs(x - ago) ? y : x));
     const say = (y: number): string => `Yes, and they were one about ${y} years ago`;
@@ -773,8 +774,8 @@ export class Asker {
       false,
       [
         ago < 0
-          ? { how: 'The common words, one beside the other: no sound of the one answers to a sound of the other.', witnesses: [p, q].map((x) => ({ t: 'word' as const, lect: x.lect, says: 'Its words for body, kin and numbers.' })) }
-          : { how: 'The common words, one beside the other.', witnesses: [p, q].map((x) => ({ t: 'word' as const, lect: x.lect, says: `Its words for ${words.slice(0, 7).map((w) => w.concept).join(', ')}.` })) },
+          ? { how: 'The common words, one beside the other: no sound of the one answers to a sound of the other.', witnesses: [p, q].map((x) => ({ t: 'word' as const, lect: x.lect, says: `The words for body, kin and numbers ${from(x.lect)}.` })) }
+          : { how: 'The common words, one beside the other.', witnesses: [p, q].map((x) => ({ t: 'word' as const, lect: x.lect, says: `The words for ${words.slice(0, 7).map((w) => w.concept).join(', ')} ${from(x.lect)}.` })) },
         text ? { how: 'An older stage in the ground.', witnesses: [this.find(a.best(text), `${this.title(text)} in a language from which one of them comes.`)] } : undefined,
       ],
       true,

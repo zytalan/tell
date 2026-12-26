@@ -1,13 +1,14 @@
 /**
  * What people wrote about a war, a flood, a god, or in their own name: a few sentences out of the middle of a few texts.
- * To find them the texts of several towns have to be known, so these questions go to the second worker.
+ * To find them the texts of several towns have to be known, and that takes seconds. So they are looked through one town
+ * after the other, those first from which most is to be expected, and what has been found stands there at once and stays.
  */
 import type { HEvent, PolityId, SettlementId } from '../../history/types.ts';
 import type { Doc, DocPlan, Genre } from '../../text/index.ts';
 import type { World } from '../../world.ts';
 import { libraryOf, linked } from './library.ts';
 import { grouped, inWords, upper } from './prose.ts';
-import { query } from './query.ts';
+import { patient, type Steps } from './query.ts';
 import { glue, rich, type Part, type Rich, type Voice } from './rich.ts';
 import { paperRef, THING } from './sheets/document.ts';
 import { Teller } from './teller.ts';
@@ -17,10 +18,9 @@ export interface AboutWhat {
   id: number;
 }
 
-/** So many towns are looked through at most, and no further ones when so many texts of several kinds have been found. */
+/** So many towns are looked through at most, and no further ones when there are voices enough. */
 const TOWNS = 14;
 const SHRINES = 5;
-const ENOUGH = 24;
 const VOICES = 4;
 const SENTENCES = 5;
 
@@ -74,6 +74,8 @@ function townsOf(w: World, events: readonly HEvent[]): SettlementId[] {
 interface Search {
   head: string;
   towns: SettlementId[];
+  /** So many of the first town may speak, and of every other: what happened to several is told by several. */
+  each: readonly [first: number, others: number];
   is(p: DocPlan): boolean;
   /** For things that happened: the events, by which one finds the sentence that speaks of it. */
   events: ReadonlySet<number>;
@@ -85,37 +87,56 @@ function searchFor(w: World, { about, id }: AboutWhat): Search {
   if (about === 'god') {
     const d = h.deities[id]!;
     const towns = h.settlements.filter((s) => s.patron === id || s.works.some((x) => x.deity === id)).sort((a, b) => size(w, b.id) - size(w, a.id) || a.id - b.id);
-    return { head: `What was said to ${d.sex === 'f' ? 'her' : 'him'}`, towns: towns.slice(0, SHRINES).map((s) => s.id), is: (p) => p.to?.t === 'deity' && p.to.id === id, events: new Set() };
+    return { head: `What was said to ${d.sex === 'f' ? 'her' : 'him'}`, towns: towns.slice(0, SHRINES).map((s) => s.id), each: [2, 1], is: (p) => p.to?.t === 'deity' && p.to.id === id, events: new Set() };
   }
   if (about === 'person') {
     const p = c.person(id);
     const seats = h.polities.flatMap((s) => s.reigns.filter((r) => r.person === id).flatMap((r) => [c.capitalOf(s.id, r.from), c.capitalOf(s.id, Math.max(r.from, r.to - 1))]));
-    return { head: `In ${p.sex === 'f' ? 'her' : 'his'} own name`, towns: [...new Set([...seats, ...p.roles.map((r) => r.at)])].filter((x) => x >= 0).slice(0, TOWNS), is: (x) => x.voice?.t === 'person' && x.voice.id === id, events: new Set() };
+    return { head: `In ${p.sex === 'f' ? 'her' : 'his'} own name`, towns: [...new Set([...seats, ...p.roles.map((r) => r.at)])].filter((x) => x >= 0).slice(0, TOWNS), each: [VOICES, VOICES], is: (x) => x.voice?.t === 'person' && x.voice.id === id, events: new Set() };
   }
   const events = about === 'war' ? c.eventsOfWar(id) : [c.event(id)];
   const ids = new Set(events.map((e) => e.id));
-  return { head: 'What was written about it', towns: townsOf(w, events), is: (p) => p.events.some((x) => ids.has(x)), events: ids };
+  return { head: 'What was written about it', towns: townsOf(w, events), each: [2, 1], is: (p) => p.events.some((x) => ids.has(x)), events: ids };
 }
 
-/** Different kinds of text, and where two letters went to the same house, both of them. */
-function choose(found: readonly DocPlan[], title: (p: DocPlan) => string): DocPlan[] {
-  const kinds = TELLING.map((g) => found.filter((p) => p.genre === g)).filter((x) => x.length > 0);
-  const out: DocPlan[] = [];
-  const seen = new Set<string>();
-  const take = (p: DocPlan | undefined): void => {
-    if (!p || out.length >= VOICES || seen.has(title(p))) return;
-    seen.add(title(p));
-    out.push(p);
-  };
-  const letters = kinds.find((k) => k[0]!.genre === 'letter-private');
-  if (letters) {
-    const to = new Map<string, DocPlan[]>();
-    for (const p of letters) to.set(JSON.stringify(p.to), [...(to.get(JSON.stringify(p.to)) ?? []), p]);
-    const pair = [...to.values()].map((ps) => ps.filter((p, i) => ps.findIndex((q) => title(q) === title(p)) === i)).find((ps) => ps.length > 1);
-    (pair ?? letters.slice(0, 1)).slice(0, 2).forEach(take);
+/** What has been chosen, so that nothing is chosen that says the same once more. */
+class Chosen {
+  private readonly titles = new Set<string>();
+  private readonly kinds = new Set<Genre>();
+
+  constructor(private readonly title: (p: DocPlan) => string) {}
+
+  private take(p: DocPlan): boolean {
+    const title = this.title(p);
+    if (this.titles.has(title)) return false;
+    this.titles.add(title);
+    this.kinds.add(p.genre);
+    return true;
   }
-  for (let k = 0; out.length < VOICES && k < 3; k++) for (const kind of kinds) if (kind !== letters || k > 0) take(kind.find((p) => !out.includes(p) && !seen.has(title(p))));
-  return out.sort((a, b) => a.year - b.year || a.day - b.day || a.id - b.id);
+
+  /** So many more out of these: of kinds that have not spoken yet, and where two letters went to the same house, both of them. */
+  add(found: readonly DocPlan[], most: number): DocPlan[] {
+    const own: DocPlan[] = [];
+    const take = (p: DocPlan | undefined): void => {
+      if (p && own.length < most && !own.includes(p) && this.take(p)) own.push(p);
+    };
+    const letters = found.filter((p) => p.genre === 'letter-private');
+    if (letters.length > 0 && !this.kinds.has('letter-private')) for (const p of (most > 1 && this.pair(letters)) || letters.slice(0, 1)) take(p);
+    const kinds = TELLING.map((g) => found.filter((p) => p.genre === g)).filter((x) => x.length > 0);
+    for (const kind of kinds) if (!this.kinds.has(kind[0]!.genre)) take(kind[0]);
+    for (let k = 0; own.length < most && k < 3; k++) for (const kind of kinds) take(kind[k]);
+    return own.sort((a, b) => a.year - b.year || a.day - b.day || a.id - b.id);
+  }
+
+  private pair(letters: readonly DocPlan[]): DocPlan[] | undefined {
+    const to = new Map<string, DocPlan[]>();
+    for (const p of letters) {
+      const same = to.get(JSON.stringify(p.to));
+      if (!same) to.set(JSON.stringify(p.to), [p]);
+      else if (this.title(same[0]!) !== this.title(p)) return [same[0]!, p];
+    }
+    return undefined;
+  }
 }
 
 /** Some sentences on end: from the first that speaks of the thing, or from the first behind the address. */
@@ -132,22 +153,53 @@ function quote(doc: Doc, events: ReadonlySet<number>): Rich {
   return glue('\u201c', ...linked(out.join(' ').replace(/,$/, '')), i < said.length ? '\u00a0\u2026\u201d' : '\u201d');
 }
 
-export const voices = query('scripts', (w: World, ask: AboutWhat): Part[] => {
+export const voices = patient('scripts', function* (w: World, ask: AboutWhat): Steps<Part[]> {
   const library = libraryOf(w);
-  const { head, towns, is, events } = searchFor(w, ask);
+  const { head, towns, each, is, events } = searchFor(w, ask);
+  const chosen = new Chosen(library.title);
+  const rows: Voice[] = [];
+  const speak = (p: DocPlan): void => void rows.push({ says: quote(library.doc(p.id), events), ref: { ...paperRef(w, p), text: upper(paperRef(w, p).text) }, year: p.year, what: rich`${upper(THING[p.support])}, ${new Teller(w, p.year).town(p.at)}` });
+  const part = (text: Rich[] = []): Part[] => (rows.length === 0 ? [] : [{ t: 'voices', head, text, rows: [...rows] }]);
+
+  const then = new Teller(w, yearOf(w, ask));
   const found: DocPlan[] = [];
   let read = 0;
   for (const town of towns) {
-    if (found.length >= ENOUGH && new Set(found.map((p) => p.genre)).size >= VOICES) break;
+    if (rows.length >= VOICES) break;
+    const doing = `What was written at ${then.town(town).text} is being read.`;
+    yield { value: part(), doing };
+    const here = library.plansOf(town).filter((p) => p.copyOf === undefined && is(p));
+    found.push(...here);
     read++;
-    for (const p of library.plansOf(town)) if (p.copyOf === undefined && is(p)) found.push(p);
+    yield;
+    for (const p of chosen.add(here, Math.min(VOICES - rows.length, each[read === 1 ? 0 : 1]))) {
+      speak(p);
+      yield { value: part(), doing };
+    }
   }
-  if (found.length === 0) return ask.about === 'war' || ask.about === 'event' ? [{ t: 'prose', head, text: [['No text speaks of it.']] }] : [];
-  const chosen = choose(found, library.title);
-  const rows = chosen.map((p): Voice => ({ says: quote(library.doc(p.id), events), ref: { ...paperRef(w, p), text: upper(paperRef(w, p).text) }, year: p.year, what: rich`${upper(THING[p.support])}, ${new Teller(w, p.year).town(p.at)}` }));
+  if (found.length === 0) return ask.about === 'war' || ask.about === 'event' ? [{ t: 'prose', head, text: [[read === 0 ? 'Nobody wrote in any town that had a part in it.' : 'No text speaks of it.']] }] : [];
+  for (const p of chosen.add(found, VOICES - rows.length)) {
+    speak(p);
+    yield { value: part(), doing: 'One more is being read.' };
+  }
   const more = found.length - rows.length;
   const rest = `${upper(more < 13 ? inWords(more) : grouped(more))} more ${more === 1 ? 'text' : 'texts'}`;
   const where = read === 1 ? 'in this town' : 'in the towns that were looked through';
-  const text: Rich[] = more <= 0 ? [] : [[ask.about === 'god' ? `${rest} of this kind ${more === 1 ? 'was' : 'were'} written ${where}.` : ask.about === 'person' ? `${rest} ${more === 1 ? 'was' : 'were'} written in the same name.` : `${rest} ${where} ${more === 1 ? 'speaks' : 'speak'} of it.`]];
-  return [{ t: 'voices', head, text, rows }];
+  return part(more <= 0 ? [] : [[ask.about === 'god' ? `${rest} of this kind ${more === 1 ? 'was' : 'were'} written ${where}.` : ask.about === 'person' ? `${rest} ${more === 1 ? 'was' : 'were'} written in the same name.` : `${rest} ${where} ${more === 1 ? 'speaks' : 'speak'} of it.`]]);
 });
+
+/** The year in which the towns that are looked through had the names one knows them by. */
+function yearOf(w: World, { about, id }: AboutWhat): number {
+  switch (about) {
+    case 'god':
+      return w.history.options.endYear;
+    case 'person': {
+      const p = w.chronicle.person(id);
+      return p.died < 0 ? w.history.options.endYear : p.died;
+    }
+    case 'war':
+      return w.chronicle.eventsOfWar(id)[0]?.year ?? 0;
+    case 'event':
+      return w.chronicle.event(id).year;
+  }
+}

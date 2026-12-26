@@ -5,8 +5,8 @@
  *     npx vite --port 5199 --strictPort
  *     node test/ui-pictures.mjs --at "observe/a/river,observe/a/town/170" --widths 1440,390 --paper day,night --out out/tmp/ui/x.png
  *
- * `--do "hover 600 300; key Enter; click text=Close; to .rhyme"` is done on every page before the picture is taken. `--zoom 0.5` says how
- * small the pictures become on the sheet. Needs playwright, which is not among the packages of this project: a global one is found.
+ * `--do "hover 600 300; key Enter; click text=Close; to .rhyme"` is done on every page before the picture is taken; `maybe text=Larger`
+ * clicks only where there is such a thing. `--zoom 0.5` says how small the pictures become on the sheet. Needs playwright, which is not among the packages of this project: a global one is found.
  */
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -35,6 +35,8 @@ try {
   for (const width of widths) {
     const size = { width, height: Number(opt('height', highs[width] ?? 900)) };
     const context = await browser.newContext({ viewport: size, deviceScaleFactor: dense, hasTouch: width < 500 });
+    // The development server tells its pages to load anew whenever anybody changes a file. These pages do not hear it.
+    await context.routeWebSocket(/./, () => {});
     const page = await context.newPage();
     page.on('pageerror', (e) => wrong.add(String(e.stack ?? e).slice(0, 600)));
     page.on('console', (m) => m.type() === 'error' && wrong.add(m.text().slice(0, 300)));
@@ -55,6 +57,7 @@ try {
           if (verb === 'hover') await page.mouse.move(n[0], n[1], { steps: 3 });
           else if (verb === 'click' && n.every(Number.isFinite)) await page.mouse.click(n[0], n[1]);
           else if (verb === 'click') await page.locator(what.join(' ')).first().click();
+          else if (verb === 'maybe') await page.locator(what.join(' ')).first().click({ timeout: 400 }).catch(() => {});
           else if (verb === 'tap') await page.touchscreen.tap(n[0], n[1]);
           else if (verb === 'key') await page.keyboard.press(what[0]);
           else if (verb === 'type') await page.keyboard.type(what.join(' '));

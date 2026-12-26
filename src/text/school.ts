@@ -325,7 +325,7 @@ export function school(d: Desk): void {
     const kid = [...h.sons, ...h.daughters.slice(0, 1)].find((x, k) => x.born + 9 >= h.from && x.born + 9 <= h.to && rng.fork('sent', k).chance(x.sex === 'm' ? 0.16 : 0.05));
     if (!kid) continue;
     const year = Math.min(h.to, kid.born + 9 + rng.fork('age').int(5));
-    if (!alive(kid, year, 9)) continue;
+    if (!alive(kid, year, 9) || !alive(h.head, year)) continue;
     const polity = ch.stateOf(town, year);
     const capital = polity < 0 ? town : ch.capitalOf(polity, year);
     const day = rng.fork('day').int(lore.yearDays);

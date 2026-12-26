@@ -268,13 +268,14 @@ export class Formulary {
     this.one('witness', xs)();
   }
 
-  oath(p: Page, who: NP, gods: readonly God[], king?: Named): void {
+  /** `own` takes up whoever swears: they lift their hands. */
+  oath(p: Page, who: NP, own: NP, gods: readonly God[], king?: Named): void {
     const by_ = king ? and(named(gods[0]!), named(king)) : named(gods[0]!);
     const xs: (() => Clause)[] = [
       () => did('swear', who, by(by_)),
       () => did('swear', who, by(of('life', king ? named(king) : named(gods[0]!)))),
-      () => did('lift', who, of('hand', who, { num: 'pl' }), before(by_)),
-      () => is(by_, pl('witness')),
+      () => did('lift', who, of('hand', own, { num: 'pl' }), before(by_)),
+      () => (king ? is(by_, pl('witness')) : is(by_, c('witness'))),
     ];
     p.say(this.one('oath', xs)());
   }

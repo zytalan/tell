@@ -6,7 +6,7 @@
 import type { Good, HEvent, SettlementId } from '../history/types.ts';
 import type { Desk } from './desk.ts';
 import { Economy } from './economy.ts';
-import { alive, type House, type Small } from './folk.ts';
+import { alive, reach, type House, type Small } from './folk.ts';
 import { abroad, later } from './households.ts';
 import { Pen } from './letters.ts';
 import { complaint, dispatch, errand, heir, order, reply, silence, smuggling, type Affair } from './trade.ts';
@@ -41,13 +41,13 @@ function dealings(d: Desk, h: House): Mail[] {
   const born = h.head.born + rng.between(-6, 8);
   // A cousin who went abroad, or somebody from there.
   const comm = h.home !== undefined || rng.chance(0.5) ? h.comm : ch.peopleOf(there, h.from);
-  const person = (id: string, x: { town: SettlementId; trade: string; born: number; father?: Small }): Small => folk.make({ id: `${h.key}/${id}`, comm: x.town === there ? comm : h.comm, sex: 'm', lives: 52, ...x });
+  const person = (id: string, x: { town: SettlementId; trade: string; born: number; father?: Small }): Small => folk.make({ id: `${h.key}/${id}`, comm: x.town === there ? comm : h.comm, sex: 'm', lives: id === 'partner' ? 52 : reach(x.born, h.to, 52), ...x });
   const partner = person('partner', { town: there, trade: 'merchant', born });
   const son = person('partnerson', { town: there, trade: 'merchant', born: born + 26, father: partner });
   const friend = person('friendthere', { town: there, trade: rng.pick(['merchant', 'interpreter', 'priest']), born: born + 3 });
   const carriers = [0, 1, 2].map((k) => person(`carrier${k}`, { town: h.town, trade: k === 0 ? 'messenger' : 'merchant', born: born + 5 * k }));
   const post = (key: string, by: Small, to: Small, t: { year: number; day: number }, write: (pen: Pen) => void, x: { nth?: number; good: string; events?: number[] }): void => {
-    if (t.year > h.to || !alive(by, t.year)) return;
+    if (t.year > h.to || !alive(by, t.year) || !alive(to, t.year)) return;
     const mine = by.town === h.town;
     out.push({ key: `${h.key}/m${key}`, by, to, from: mine ? h.town : there, at: mine ? there : h.town, ...t, nth: x.nth ?? 0, goods: [x.good as Good], events: x.events ?? [], write });
   };
@@ -61,25 +61,27 @@ function dealings(d: Desk, h: House): Mail[] {
     if (good === 'slave') continue;
     const fate = k === n ? x.pick(trouble) : undefined;
     const t = fate ? { year: fate.year, day: Math.max(0, lore.dayOf(fate) - 20) } : { year: x.between(h.from, h.to), day: x.int(lore.yearDays) };
+    // Whoever has inherited the papers goes on with the business.
+    const mate = t.year < partner.died ? partner : son;
     const lot = eco.lot(good, x.fork('lot'), 1 + h.wealth);
     const bad = x.fork('bad').chance(0.6) ? Math.max(1, Math.round(lot * x.range(0.1, 0.6))) : 0;
     const said = x.fork('said').chance(0.45) ? Math.max(bad + 1, Math.round(lot * x.range(0.5, 0.9))) : Math.max(1, bad);
-    const affair: Affair = { a: h.head, b: partner, carrier: x.pick(carriers), friend, good, n: lot, bad: Math.min(lot, bad), said: Math.min(lot, said), silver: Math.max(1, eco.worth(good, t.year) * lot * x.range(0.8, 1.2)), year: t.year };
+    const affair: Affair = { a: h.head, b: mate, carrier: x.pick(carriers), friend, good, n: lot, bad: Math.min(lot, bad), said: Math.min(lot, said), silver: Math.max(1, eco.worth(good, t.year) * lot * x.range(0.8, 1.2)), year: t.year };
     const go = (key: string, by: Small, to: Small, days: number, write: (pen: Pen) => void, more: { nth?: number; events?: number[] } = {}): void => post(`${k}/${key}`, by, to, later(d, t, days), write, { good, nth: more.nth ?? k, ...(more.events ? { events: more.events } : {}) });
     const kind = fate ? 1 : x.fork('kind').float();
-    if (kind < 0.12) go('night', x.chance(0.5) ? h.head : partner, x.chance(0.5) ? partner : h.head, 0, (pen) => smuggling(pen, affair));
+    if (kind < 0.12) go('night', x.chance(0.5) ? h.head : mate, x.chance(0.5) ? mate : h.head, 0, (pen) => smuggling(pen, affair));
     else {
-      go('order', h.head, partner, 0, (pen) => order(pen, affair));
+      go('order', h.head, mate, 0, (pen) => order(pen, affair));
       if (kind < 0.8) {
         const wait = x.between(40, 120);
-        go('sent', partner, h.head, wait, (pen) => dispatch(pen, affair));
+        go('sent', mate, h.head, wait, (pen) => dispatch(pen, affair));
         if (kind > 0.35) {
-          go('bad', h.head, partner, wait + 50, (pen) => complaint(pen, affair));
-          if (x.fork('reply').chance(0.75)) go('reply', partner, h.head, wait + 95, (pen) => reply(pen, affair));
+          go('bad', h.head, mate, wait + 50, (pen) => complaint(pen, affair));
+          if (x.fork('reply').chance(0.75)) go('reply', mate, h.head, wait + 95, (pen) => reply(pen, affair));
           if (x.fork('errand').chance(0.4)) go('errand', h.head, friend, wait + 140, (pen) => errand(pen, affair));
         }
       } else
-        for (let q = 0; q < (fate ? 3 : x.fork('patience').between(1, 3)); q++) go(`silent${q}`, h.head, partner, 60 + q * 55, (pen) => silence(pen, affair, fate), { nth: q, ...(fate ? { events: [fate.id] } : {}) });
+        for (let q = 0; q < (fate ? 3 : x.fork('patience').between(1, 3)); q++) go(`silent${q}`, h.head, mate, 60 + q * 55, (pen) => silence(pen, affair, fate), { nth: q, ...(fate ? { events: [fate.id] } : {}) });
     }
   }
   if (partner.died > h.from + 1 && partner.died <= h.to) {

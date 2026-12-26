@@ -31,7 +31,8 @@ export class Store {
 
   constructor(build: string) {
     this.build = build;
-    this.db = this.connect().catch(() => undefined);
+    // Some browsers neither open the database nor say that they will not.
+    this.db = Promise.race([this.connect().catch(() => undefined), new Promise<undefined>((go) => setTimeout(go, 4000, undefined))]);
   }
 
   private async connect(): Promise<IDBDatabase> {
@@ -51,15 +52,23 @@ export class Store {
   async fetch(seed: string, stage: string): Promise<ArrayBuffer | undefined> {
     const db = await this.db;
     if (!db) return undefined;
-    return wish(db.transaction('stages').objectStore('stages').get(`${this.key(seed)}/${stage}`) as IDBRequest<ArrayBuffer | undefined>).catch(() => undefined);
+    try {
+      return await wish(db.transaction('stages').objectStore('stages').get(`${this.key(seed)}/${stage}`) as IDBRequest<ArrayBuffer | undefined>);
+    } catch {
+      return undefined;
+    }
   }
 
   async put(seed: string, stage: string, bytes: ArrayBuffer): Promise<void> {
     const db = await this.db;
     if (!db) return;
-    const t = db.transaction('stages', 'readwrite');
-    t.objectStore('stages').put(bytes, `${this.key(seed)}/${stage}`);
-    await done(t).catch(() => undefined);
+    try {
+      const t = db.transaction('stages', 'readwrite');
+      t.objectStore('stages').put(bytes, `${this.key(seed)}/${stage}`);
+      await done(t);
+    } catch {
+      // A full disk: it is made again next time.
+    }
   }
 
   /** Remember that a world was opened, and let go of the ones that were not for the longest time. */

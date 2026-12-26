@@ -8,19 +8,23 @@ import { hush, say, saying } from '../../parts/hear.tsx';
 import { beatsOf, BREATH } from './scene.ts';
 
 const KEY = 'tell.voice';
-const stored = (): boolean => {
+const stored = (): string | null => {
   try {
-    return localStorage.getItem(KEY) === 'on';
+    return localStorage.getItem(KEY);
   } catch {
-    return false;
+    return 'off';
   }
 };
 
 /** Whether words are said as their line comes. */
-export const aloud = signal(stored());
+export const aloud = signal(stored() === 'on');
+
+/** Nobody has turned the voice on or off yet: then it is asked at the door, where one goes in, and not only at the edge of the page. */
+export const undecided = signal(stored() === null);
 
 export function turnVoice(on: boolean): void {
   aloud.value = on;
+  undecided.value = false;
   if (!on) void hush();
   try {
     localStorage.setItem(KEY, on ? 'on' : 'off');

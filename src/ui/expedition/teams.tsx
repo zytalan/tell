@@ -107,6 +107,8 @@ export function Teams({ v, m }: { v: View; m?: MoundView }) {
   const mine = (t: TeamView): boolean => m !== undefined && t.mound === m.id;
   const list = [...v.teams].sort((a, b) => Number(mine(b)) - Number(mine(a)) || a.team - b.team);
   if (v.season !== 'summer') return null;
+  // At the end of the money the step in the first line only packs up: here stands why, and what else can be done.
+  const short = v.spending - v.money;
   return (
     <section class="teams">
       <h2>{v.week === 0 ? 'The teams' : `Week ${v.week}`}</h2>
@@ -140,6 +142,12 @@ export function Teams({ v, m }: { v: View; m?: MoundView }) {
           );
         })}
       </ul>
+      {!m && v.mounds.every((x) => x.pits.length === 0 && x.walked === 0) && v.teams.every((t) => t.state === 'waiting') && <p class="quiet first">They go to the mound that you choose, on the map or below.</p>}
+      {short > 0 && v.money > 0 && (
+        <p class="first short">
+          There is money for {inWords(v.money)} of the {inWords(v.spending)} teams at work. Call {inWords(short)} off, and another week can pass.
+        </p>
+      )}
       {why && <p class="refused">{why}</p>}
     </section>
   );

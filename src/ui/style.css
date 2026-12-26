@@ -177,6 +177,20 @@ button:hover:not([disabled]) {
   color: var(--ivory);
 }
 
+.plate canvas,
+.plate .dark {
+  grid-area: 1 / 1;
+}
+
+.plate .dark {
+  place-self: center;
+  padding: 18px;
+  color: var(--ivory-2);
+  font-size: 15px;
+  line-height: 21px;
+  text-align: center;
+}
+
 .plate canvas {
   display: block;
   width: 100%;
@@ -204,9 +218,9 @@ button:hover:not([disabled]) {
 .title .page {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 34px;
-  padding: 48px clamp(28px, 5.4vw, 84px);
+  justify-content: safe center;
+  gap: 30px;
+  padding: 44px clamp(28px, 5.4vw, 84px);
   max-width: 40rem;
 }
 
@@ -252,38 +266,31 @@ button:hover:not([disabled]) {
   cursor: default;
 }
 
-.title .way span {
+.title .way p {
   color: var(--ink-2);
   font-size: 15px;
   line-height: 22px;
 }
 
-/* Expeditions under way. */
+/* An expedition under way: where it stands, and at the end of the line the way to be rid of it. */
 .title .begun {
-  display: grid;
-  margin-top: 8px;
-}
-
-.title .begun li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0 14px;
+  display: flex;
   align-items: baseline;
-  padding: 4px 0;
+  justify-content: space-between;
+  gap: 0 18px;
 }
 
-.title .begun button {
-  font-size: 17px;
-  line-height: 26px;
+.title .way .begun button {
+  font-size: 15px;
+  line-height: 22px;
   text-decoration: underline;
   text-decoration-color: var(--hair);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.18em;
 }
 
-.title .begun .drop {
-  font-size: 14px;
-  line-height: 22px;
+.title .way .begun .drop {
+  flex: none;
   color: var(--ink-3);
   text-decoration: none;
 }
@@ -318,29 +325,95 @@ button:hover:not([disabled]) {
   outline-offset: 3px;
 }
 
-.seed {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 14px 0 0;
-}
-
-.seed label {
-  color: var(--ink-2);
-}
-
-.seed input {
-  flex: 1;
+/* The worlds in a list. The names leave as much room as the longest of them needs. */
+.worlds {
+  display: grid;
+  grid-template-columns: fit-content(42%) minmax(0, 1fr);
+  gap: 0 14px;
   min-width: 0;
-  max-width: 13rem;
-  padding: 1px 2px 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.worlds legend {
+  padding: 16px 0 8px;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.world {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.world b {
+  min-width: 1.1rem;
+  font-weight: 400;
+  font-size: 19px;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+
+.world span {
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* The pencil mark of the list of layers. */
+.world:has(:checked)::before,
+.world.chosen::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 15px;
+  width: 11px;
+  height: 1.5px;
+  background: var(--ink);
+}
+
+.world:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.world:has(:focus-visible):not(.own) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.worlds .more {
+  grid-column: 1 / -1;
+  width: fit-content;
+  margin: 2px 0;
+}
+
+.world.own input {
+  grid-column: 1 / -1;
+  width: 13rem;
+  max-width: 100%;
+  padding: 1px 2px 2px 0;
   border: 0;
   border-bottom: 1px solid var(--ink-3);
   border-radius: 0;
   background: none;
+  cursor: text;
 }
 
-.seed input:focus {
+.world.own input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+.world.own input:focus {
   outline: none;
   border-bottom: 2px solid var(--ink);
   padding-bottom: 1px;
@@ -365,6 +438,20 @@ button:hover:not([disabled]) {
 
 .globe.shown {
   opacity: 1;
+}
+
+/* In the place of the globe, until its plate is cut. */
+.engraving {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 44%;
+  text-align: center;
+  pointer-events: none;
+}
+
+.with-sheet .engraving {
+  right: var(--sheet-width);
 }
 
 .corner {
@@ -443,14 +530,21 @@ button:hover:not([disabled]) {
   position: absolute;
   left: 232px;
   bottom: calc(var(--ruler) + 24px);
+  /* Two short lines and not a long one: it would run under the globe. */
+  max-width: 14rem;
+  text-wrap: balance;
   color: var(--ink-2);
-  white-space: nowrap;
   pointer-events: none;
   transition: opacity var(--quick);
 }
 
 .under.none {
   opacity: 0;
+}
+
+/* A sheet as broad as this lies on the links, and then the key must not find them under it. */
+.observatory:has(.sheet.full) .hands {
+  visibility: hidden;
 }
 
 /* When the map runs under the words at its corners they stand on paper of their own, as the title of an atlas page does. */
@@ -628,7 +722,7 @@ button:hover:not([disabled]) {
   bottom: var(--ruler);
   width: min(100%, 700px);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   background: var(--sheet);
   box-shadow: var(--lift-left);
   animation: lay-left var(--calm) var(--laid);
@@ -915,8 +1009,18 @@ button:hover:not([disabled]) {
   text-decoration-color: var(--rule);
 }
 
+/* Where names stand at the left, all rows leave as much room as the longest of them needs. */
+.rows.wide {
+  grid-template-columns: fit-content(46%) minmax(0, 1fr);
+}
+
 .rows.wide li {
-  grid-template-columns: 5.6rem minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.rows.wide .left {
+  min-width: 5.6rem;
 }
 
 .more {
@@ -1127,6 +1231,31 @@ button:hover:not([disabled]) {
   color: var(--ink-3);
 }
 
+/* Said only when one really has to wait: most sheets are there before anybody could read this. */
+.soon {
+  animation: after 200ms 350ms backwards;
+}
+
+@keyframes after {
+  from {
+    opacity: 0;
+  }
+}
+
+/* On the lower edge, while the sheet before still lies there. */
+.sheet .writing {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 8px 48px 11px;
+  border-top: 1px solid var(--rule);
+  background: var(--sheet);
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 23px;
+}
+
 .late {
   opacity: 0.55;
   transition: opacity var(--calm) 120ms;
@@ -1167,6 +1296,13 @@ button:hover:not([disabled]) {
 @media (max-width: 1100px) {
   .observatory {
     --sheet-width: 440px;
+  }
+  /* Beside a sheet there is no room for all of it in one line. */
+  .with-sheet .hands {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0 18px;
+    left: 230px;
   }
   .sheet .slip,
   .sheet .body {
@@ -1216,17 +1352,22 @@ button:hover:not([disabled]) {
   }
   .layers {
     display: flex;
-    gap: 0 14px;
+    gap: 0 16px;
     flex-wrap: wrap;
     margin-top: 6px;
     max-width: calc(100vw - 36px);
+    line-height: 30px;
   }
   .layers button[aria-checked='true']::before {
     left: 0;
     top: auto;
-    bottom: 1px;
+    bottom: 4px;
     width: 100%;
     height: 1.5px;
+  }
+  .with-sheet .engraving {
+    right: 0;
+    top: 26%;
   }
   .key,
   .under,
@@ -1234,12 +1375,22 @@ button:hover:not([disabled]) {
   .with-sheet .hands {
     display: none;
   }
+  /* Two columns of three: what one can go and see, and what one can do with the page. */
   .hands {
     top: auto;
     right: 18px;
     left: 18px;
     bottom: calc(var(--ruler) + 10px);
-    gap: 18px;
+    display: grid;
+    grid-template: repeat(3, 30px) / auto 40%;
+    grid-auto-flow: column;
+    justify-items: start;
+    gap: 0;
+    line-height: 30px;
+  }
+  /* The line of the year ends above these words and goes on under them. */
+  .on-river .hands {
+    background: var(--paper);
   }
   .time .run {
     left: 18px;
@@ -1305,6 +1456,33 @@ button:hover:not([disabled]) {
     font-size: 32px;
     line-height: 40px;
   }
+}
+
+/* Where a narrow page is high enough the key has room under the globe. */
+@media (max-width: 760px) and (max-aspect-ratio: 1/2) {
+  .key {
+    display: grid;
+    left: 18px;
+    bottom: calc(var(--ruler) + 108px);
+    grid-template-columns: auto 40%;
+    width: calc(100% - 36px);
+  }
+  .key .quiet {
+    grid-column: 1 / -1;
+  }
+  .with-sheet .key,
+  .river .key {
+    display: none;
+  }
+}
+
+/* A page whose code is still on its way. */
+.fetching {
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  height: 100%;
+  text-align: center;
 }
 
 @media (prefers-reduced-motion: reduce) {

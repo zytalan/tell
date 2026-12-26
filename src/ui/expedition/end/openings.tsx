@@ -338,17 +338,32 @@ function Story({ r }: Pick<Page, 'r'>) {
 }
 
 function Papers({ v, r }: Page) {
+  const books = r.recorders;
   return (
     <>
       <Verso>
         <h2>The papers</h2>
-        <p class="lead-in">There was more in writing that would have settled one question or another. This is what became of it.</p>
+        {r.fates.length > 0 && <p class="lead-in">There was more in writing that would have settled one question or another. This is what became of it.</p>}
+        {books.length > 0 && (
+          <section class="ears">
+            <p class="running">What those who wrote the notebooks did not hear</p>
+            <dl>
+              {books.map((b) => (
+                <div key={b.source}>
+                  <dt>{v.sources.find((s) => s.id === b.source)?.title}</dt>
+                  <dd>{b.notes.length === 0 ? 'Missed nothing.' : typeset(b.notes.join(' '))}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
       </Verso>
       <Recto>
         <ul class="fates">
           {r.fates.map((f, i) => (
             <li key={i}>
-              <p>{typeset(f.text)}</p>
+              {/* The engine counts mounds; whoever has dug in them calls them by their names. */}
+              <p>{typeset(f.text.replace(/\bmound (\d+)\b/g, (all, no: string) => (v.mounds[Number(no) - 1] ? nameOf(v.mounds[Number(no) - 1]!) : all)))}</p>
               <p class="where">For the {NTH[v.questions.findIndex((q) => q.no === f.question)] ?? 'same'} question</p>
             </li>
           ))}

@@ -28,12 +28,16 @@ interface Props {
   children?: ComponentChildren;
 }
 
+/** Said on the black plate until there is something to see on it, if that takes longer than a moment. */
+export const Dark = () => <p class="dark coming soon">The object is being brought to the lamp.</p>;
+
 export function Plate({ spec, light = [312, 17], fine = 1400, label, overlay, onpick, within, children }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<ObjectView | undefined>(undefined);
   const pick = useRef(onpick);
   pick.current = onpick;
   const [there, setThere] = useState(false);
+  const [failed, setFailed] = useState('');
 
   useEffect(() => {
     const el = canvas.current!;
@@ -56,10 +60,12 @@ export function Plate({ spec, light = [312, 17], fine = 1400, label, overlay, on
         view.current?.show(plate);
         view.current?.light(light[0], light[1]);
         setThere(true);
-      });
+      })
+      .catch((e: Error) => here && setFailed(e.message));
     return () => {
       here = false;
       setThere(false);
+      setFailed('');
     };
   }, [spec]);
 
@@ -74,6 +80,7 @@ export function Plate({ spec, light = [312, 17], fine = 1400, label, overlay, on
       }}
     >
       <canvas ref={canvas} aria-label={label} style={{ opacity: there ? 1 : 0, transition: 'opacity 700ms' }} />
+      {!there && (failed ? <p class="dark">It cannot be shown here. {failed.split('\n')[0]}</p> : <Dark />)}
       <figcaption>{children}</figcaption>
     </figure>
   );

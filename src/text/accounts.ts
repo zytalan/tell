@@ -7,7 +7,7 @@ import type { Rng } from '../kernel/index.ts';
 import type { EventId, Good, HEvent, SettlementId, Tech } from '../history/types.ts';
 import type { Desk, Place, Scene, Times } from './desk.ts';
 import { round } from './economy.ts';
-import { called, type Small } from './folk.ts';
+import { called, reach, type Small } from './folk.ts';
 import { giftOf, victimFor } from './gods.ts';
 import type { Lore } from './lore.ts';
 import type { Page } from './page.ts';
@@ -670,13 +670,14 @@ const INVENTORIES: Kind[] = [
         p.line(x);
         if (j.early) return;
         const w = rng.fork('note', k);
-        if (w.chance(0.2)) p.say(w.pick([is(one(they), 'old'), got('break', one(they)), has('see', some('no', 'person'), it), is(it, 'heavy'), does('know', some('no', 'person'), of('owner', it))]));
+        const [these, one_] = x.count === 1 ? [it, it] : [they, one(they)];
+        if (w.chance(0.2)) p.say(w.pick([is(one_, 'old'), got('break', one_), has('see', some('no', 'person'), these), is(these, 'heavy'), does('know', some('no', 'person'), of('owner', these))]));
       });
       if (temple && rng.chance(0.5)) p.line(giftOf(s.gods[0]!));
       if (!j.early && rng.chance(0.45)) {
         const old = rng.pick(j.men);
         const lost = rng.pick(things);
-        p.say(did('give', named(old), it, r(named(j.overseer, { appos: [c('overseer')] }))));
+        p.say(did('give', named(old), they, r(named(j.overseer, { appos: [c('overseer')] }))));
         p.say(does('lack', we, { ...lost, count: 1 }), rng.pick([does('say', named(old), that(did('see', he(old), it, 'never'))), does('say', named(old), that(did('take', the('king'), it))), does('swear', named(old), that(did('give', he(old), it)))]));
       }
       signed(j, 'in');
@@ -754,7 +755,9 @@ const LABELS: Kind[] = [
     write: (j) => {
       const { p, s, rng, thing } = j;
       p.title = `Jar of ${s.call(c(thing))}`;
-      p.line(c(thing, { count: 1, unit: 'jar' }), ...(j.early ? [] : [from(rng.pick([of('garden', named(rng.pick(j.men))), the(thing === 'wine' ? 'vineyard' : 'garden', { of: the('palace') })]))]));
+      // Wine and oil come from where they grow, beer from where it is brewed and kept.
+      const [his_, hers] = thing === 'wine' ? ['vineyard', 'vineyard'] : thing === 'beer' ? ['house', 'storehouse'] : ['garden', 'garden'];
+      p.line(c(thing, { count: 1, unit: 'jar' }), ...(j.early ? [] : [from(rng.pick([of(his_!, named(rng.pick(j.men))), the(hers!, { of: the('palace') })]))]));
       const y = s.f.yearNP(s.year);
       if (y && !j.early) p.line(undefined, on(y)).true('date');
       if (!j.early && rng.chance(0.25)) p.say(rng.pick([is(it, 'good'), dont('open', it), is(it, 'sweet')]));
@@ -850,7 +853,7 @@ function hire(d: Desk, room: Room): Omit<Staff, 'overseer' | 'room'> {
   const worker = (id: string, sex: Sex): Small => {
     const born = room.from - rng.fork(id).between(20, 48);
     const father = rng.fork(id, 'f').chance(0.45) ? d.folk.make({ id: `${d.town}/${room.key}/${id}f`, town: d.town, comm, sex: 'm', born: born - 28, trade: 'farmer' }) : undefined;
-    return d.folk.make({ id: `${d.town}/${room.key}/${id}`, town: d.town, comm, sex, born, lives: 60, trade: rng.fork(id, 't').pick(sex === 'f' ? ['weaver', 'weaver', 'baker', 'singer', 'brewer'] : ['farmer', 'farmer', 'smith', 'shepherd', 'carpenter', 'potter', 'messenger', 'guard', 'baker', 'fisherman', 'builder', 'overseer']), ...(father ? { father } : {}) });
+    return d.folk.make({ id: `${d.town}/${room.key}/${id}`, town: d.town, comm, sex, born, lives: reach(born, room.to, 60), trade: rng.fork(id, 't').pick(sex === 'f' ? ['weaver', 'weaver', 'baker', 'singer', 'brewer'] : ['farmer', 'farmer', 'smith', 'shepherd', 'carpenter', 'potter', 'messenger', 'guard', 'baker', 'fisherman', 'builder', 'overseer']), ...(father ? { father } : {}) });
   };
   // Some of them have papers of their own at home.
   const known = d.folk.houses(d.town).filter((h) => !h.home && h.head.born + 18 <= room.from && room.to <= h.head.died).map((h) => h.head);

@@ -375,7 +375,8 @@ function harbour(e: Of<'abandonment'>): Evening {
 
 // -- The last letter --------------------------------------------------------------------------------------------------
 
-function scribe(e: HEvent, town: SettlementId, script: { ended: number } | undefined): Evening {
+/** `ended` is the year of the last text in the signs of that town, where anybody could write there. */
+function scribe(e: HEvent, town: SettlementId, ended: number | undefined): Evening {
   const C = the('scribe');
   return {
     key: 'scribe',
@@ -385,7 +386,7 @@ function scribe(e: HEvent, town: SettlementId, script: { ended: number } | undef
     gain: the('word', { adj: ['last'] }),
     unpack: () => [],
     tell(m, H) {
-      m.say(did('dwell', a('scribe'), at(the('town', { adj: ['last'] })))).from(e, `${m.fact(e)} ${m.town(town)} was one of the last places here.${script && script.ended > 0 ? ` The last text that anybody wrote in these signs is of the year ${script.ended}.` : ''}`);
+      m.say(did('dwell', a('scribe'), at(the('town', { adj: ['last'] })))).from(e, `${m.fact(e)} ${m.town(town)} was one of the last places here.${ended === undefined ? '' : ` The last text that anybody wrote in the signs of that town is of the year ${ended}.`}`);
       m.say(did('write', him, pl('letter')), did('come', some(40, 'man'), to(him)), did('come', some(7, 'man'), 'afterwards'), did('come', some(1, 'man'), 'afterwards'));
       m.say(both(did('ask', the('man'), about(the('price'))), did('go', him)));
       m.say(did('write', C, a('letter'), to(his('house', { adj: undefined }))));
@@ -540,13 +541,22 @@ export function lastStory(planet: Planet, h: History, names: Names = plainNames(
   const split = h.events.find((e): e is Of<'split'> => e.t === 'split' && e.comm === me) ?? [...h.events].reverse().find((e): e is Of<'split'> => e.t === 'split' && lore.root(e.comm) === lore.root(me));
   const script = h.traditions.filter((t) => t.year < end).map((t) => ({ t, km: ch.km(h.settlements[t.at]!.cell, home) })).sort((p, q) => p.km - q.km || p.t.id - q.t.id)[0]?.t;
   const wrote = script && h.events.find((e): e is Of<'writing'> => e.t === 'writing' && e.tradition === script.id);
-  const last = best(late.filter((e) => (e.t === 'abandonment' && e.why !== 'silt') || e.t === 'state-end'), (e) => near(e) * (e.year - since));
+  const ends = late.filter((e): e is Of<'abandonment'> | Of<'state-end'> => (e.t === 'abandonment' && e.why !== 'silt') || e.t === 'state-end');
+  const lastTown = (e: Of<'abandonment'> | Of<'state-end'>): SettlementId => (e.t === 'abandonment' ? e.settlement : ch.capitalOf(e.polity, e.year - 1));
+  const signsOf = (town: SettlementId): number | undefined => {
+    const span = town < 0 ? undefined : lore.spans(town).at(-1);
+    const ended = span ? lore.tradition(span.tradition).ended : -1;
+    return ended > 0 ? ended : undefined;
+  };
+  // Somebody could write there within the memory of its last people, or the story would not have a scribe in it.
+  const literate = ends.filter((e) => lastTown(e) >= 0 && lore.spans(lastTown(e)).some((x) => x.to >= e.year - 60));
+  const last = best(literate.length > 0 ? literate : ends, (e) => near(e) * (e.year - since));
   const hill: ConceptId = GROUND[lore.features(home, 150, ['peak', 'range', 'river', 'lake', 'forest', 'marsh', 'valley', 'plateau', 'plain', 'sea', 'gulf', 'desert', 'volcano'])[0]?.kind ?? 'peak'] ?? 'hill';
 
   const all: Evening[] = [
     ...(split ? [sisters(split, hill)] : []),
     ...[...(wrote ? [mud(wrote)] : []), ...middle].sort((p, q) => p.year - q.year),
-    ...(last ? [scribe(last, last.t === 'abandonment' ? last.settlement : ch.capitalOf((last as Of<'state-end'>).polity, last.year - 1), script)] : []),
+    ...(last ? [scribe(last, lastTown(last), signsOf(lastTown(last)))] : []),
   ];
   const parts: Legend[] = [];
   const jar: NP[] = [];

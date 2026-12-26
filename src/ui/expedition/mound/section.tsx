@@ -14,6 +14,7 @@ import { numeral, pieceName, squareName } from '../words.tsx';
 import { useHand } from './hand.ts';
 import { extent, fit, titleOf, type Margins, type Shown } from './line.ts';
 import { marksOf, widthOf, type Mark } from './marks.ts';
+import { howOn, toOn } from './start.ts';
 import { over, picked, plan } from './state.ts';
 
 interface Props {
@@ -452,8 +453,8 @@ function Aim({ v, m, shown, win, at }: { v: View; m: MoundView; shown: Shown; wi
   const stack = section.stacks.find((s) => s.dug.at === at);
   // Whoever is at work there has their order already.
   const team = v.teams.find((t) => t.state !== 'waiting' && t.mound === m.id && t.square === shown.squares[at]);
-  const how = team?.how ?? plan.value.how;
-  const to = team?.to ?? plan.value.to;
+  const how = team?.how ?? howOn(v, m, plan.value);
+  const to = team?.to ?? toOn(v, m, shown.squares[at]!, how, plan.value);
   const c = (at + 0.5) * SQUARE;
   const half = (how === 'square' ? SQUARE : HOLE) / 2;
   const reached = stack ? (how === 'square' ? stack.dug.whole : Math.max(stack.dug.whole, stack.dug.sounding)) : 0;

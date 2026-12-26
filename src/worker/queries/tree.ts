@@ -10,7 +10,7 @@ import { scholar } from '../../tongue/phon/index.ts';
 import { LOAN } from '../../tongue/store.ts';
 import { CORE_INDEX, idOf, indexOf } from '../../tongue/tables.ts';
 import type { World } from '../../world.ts';
-import { query } from './query.ts';
+import { patient, query, type Steps } from './query.ts';
 import { gloss, Teller } from './teller.ts';
 import { scriptsOf } from './writing.ts';
 
@@ -60,7 +60,7 @@ export interface TreeModel {
 /** Fewer words than this do not make a current. */
 const CURRENT = 12;
 
-export const tree = query('scripts', (w: World, _: Record<string, never>): TreeModel => {
+export const tree = patient('scripts', function* (w: World, _: Record<string, never>): Steps<TreeModel> {
   const { history: h, planet: p } = w;
   const { archive, presentYear } = w.tongues;
   const { infos, words } = archive;
@@ -79,7 +79,7 @@ export const tree = query('scripts', (w: World, _: Record<string, never>): TreeM
       north[c] = [a + n * p.grid.z[h.landCells[i]!]!, b + n];
     }
 
-  const lects = infos.map((l): TreeLect => {
+  const lectOf = (l: (typeof infos)[number]): TreeLect => {
     const died = l.died < 0 ? presentYear : l.died;
     const counts = [...heads[l.comm]!].filter(([y]) => y >= l.born && y <= died).sort((a, b) => a[0] - b[0]);
     const most = counts.reduce((a, b) => (b[1] > a[1] ? b : a), counts[0] ?? [Math.max(0, l.born), 0]);
@@ -92,7 +92,12 @@ export const tree = query('scripts', (w: World, _: Record<string, never>): TreeM
       ...(l.substrate ? { instead: l.substrate.lect } : {}),
       written: scriptsOf(w, l.id).map((s) => [s.from, s.to] as [number, number]).sort((a, b) => a[0] - b[0]),
     };
-  });
+  };
+  const lects: TreeLect[] = [];
+  for (const l of infos) {
+    lects.push(lectOf(l));
+    yield;
+  }
 
   const currents = new Map<number, number[]>();
   for (let i = 0; i < words.length; i++)

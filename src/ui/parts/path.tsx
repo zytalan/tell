@@ -1,5 +1,6 @@
 /** One word through time, drawn to be printed, and the words of other languages laid under the same sounds. */
 import { useMemo, useState } from 'preact/hooks';
+import { framed } from '../frame.ts';
 import type { Part, PathRow } from '../../worker/queries/rich.ts';
 import { yearText } from '../numbers.ts';
 import { useWidth } from './drawings.tsx';
@@ -37,9 +38,11 @@ export function Path({ of, year }: { of: Of<'path'>; year: number }) {
         <button type="button" class="more" onClick={() => void say(line.map((x) => x.say), 'path', 'word')}>
           {now >= 0 ? 'Stop' : 'Hear it through time'}
         </button>
-        <button type="button" class="more" onClick={() => window.print()}>
-          Print this sheet
-        </button>
+        {!framed && (
+          <button type="button" class="more" onClick={() => window.print()}>
+            Print this sheet
+          </button>
+        )}
       </p>
       <div ref={ref} class="wide">
       <div class={`weave${wide ? ' broad' : ''}`} style={{ height: `${w.height}px`, width: `${w.width}px` }} onMouseLeave={() => setOver(-1)}>

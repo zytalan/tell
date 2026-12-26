@@ -264,6 +264,9 @@
 
 .verses li {
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 8px;
+  max-width: 100%;
   align-items: stretch;
   padding-left: 12px;
   border-left: 1px solid var(--rule);
@@ -310,10 +313,10 @@
 }
 
 .rhyme .old .caps {
-  max-width: 6.4em;
   min-height: 20px;
   padding: 0 3px;
   text-align: center;
+  white-space: nowrap;
   line-height: 18px;
 }
 

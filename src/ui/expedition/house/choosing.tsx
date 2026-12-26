@@ -6,12 +6,14 @@ import { MOST_SHOWN, type SentenceChange } from '../../../speaker/types.ts';
 import { TOPICS } from '../../../tongue/concepts/lists.ts';
 import { SENTENCES } from '../../../tongue/sentences.ts';
 import { Photograph } from '../photograph.tsx';
-import { busy } from '../play.ts';
+import { busy, late } from '../play.ts';
 import { byHeart, nameOf, pieceName, taken } from '../words.tsx';
-import { askedBefore, CHANGES, drawings, firstSentences, heartOf, her, lessons, NAMED, readable, sentence, sentenceOf, textKey, type Before, type Readable } from './asking.ts';
+import { askedBefore, CHANGES, drawings, firstSentences, heartOf, her, lessons, NAMED, readable, sentence, sentenceOf, she, textKey, type Before, type Readable } from './asking.ts';
 import { Beginning } from './aloud.tsx';
 import { Running } from './running.tsx';
 import { Drawn } from './signs.tsx';
+import { VoiceSwitch } from './switch.tsx';
+import { undecided } from './voice.ts';
 
 type Open = 'words' | 'sentence' | 'reading';
 
@@ -215,6 +217,8 @@ function Finished({ v, d, why, onAsk, draft, setDraft, teach, pictures }: Finish
   const { who } = v.speaker;
   const s = sentence(draft, who, { story: v.speaker.story, ...(draft.t === 'reading' ? { piece: pieceIn(v, draft.piece) } : draft.t === 'again' ? { heart: heartOf(v.speaker, draft.which) } : {}) });
   const go = useRef<HTMLButtonElement>(null);
+  // The line stays until one has gone in, even when the voice has been turned on by it.
+  const [first] = useState(() => undecided.peek());
   const empty = draft.t === 'show' && draft.types.length === 0;
   useEffect(() => go.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
@@ -272,13 +276,20 @@ function Finished({ v, d, why, onAsk, draft, setDraft, teach, pictures }: Finish
       {draft.t === 'show' && d && <Pictures d={d} from={pictures} now={draft.types} set={(types) => setDraft({ t: 'show', types })} had={askedBefore(v.speaker.evenings).shown} />}
       {why && <p class="refused">{why}</p>}
       <p class="go">
-        <button type="button" class="step" ref={go} disabled={busy.value || empty} onClick={() => onAsk(draft)}>
-          Go in
+        <button type="button" class={`step${late.value ? ' meanwhile' : ''}`} ref={go} disabled={busy.value || empty} onClick={() => onAsk(draft)}>
+          {late.value ? 'Somebody is coming to the door' : 'Go in'}
         </button>
-        <button type="button" class="less" onClick={() => setDraft(undefined)}>
-          Something else
-        </button>
+        {!late.value && (
+          <button type="button" class="less" onClick={() => setDraft(undefined)}>
+            Something else
+          </button>
+        )}
       </p>
+      {first && (
+        <p class="can-be-heard">
+          What {she(who)} says in {who.sex === 'f' ? 'her' : 'his'} own language can be heard. <VoiceSwitch />.
+        </p>
+      )}
     </div>
   );
 }

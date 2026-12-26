@@ -6,6 +6,7 @@ import { STAGES, World, type Stage } from '../world.ts';
 import { pack, unpack } from './pack.ts';
 import type { FromWorker, Role, ToWorker } from './protocol.ts';
 import { QUERIES, type AnyQuery } from './queries/index.ts';
+import type { SoFar, Steps } from './queries/query.ts';
 import { Store } from './store.ts';
 
 const store = new Store(__BUILD__);
@@ -39,6 +40,7 @@ async function open(seed: string, role: Role): Promise<void> {
   const w = new World(seed);
   world = w;
   waiting = waiting.filter((q) => q.seed === seed);
+  long = [];
   try {
     const files = await prepared(seed);
     for (const stage of STAGES) {
@@ -57,27 +59,78 @@ async function open(seed: string, role: Role): Promise<void> {
     }
     if (!files && role === 'first') await store.touch(seed);
   } catch (e) {
-    post({ t: 'broken', seed, why: e instanceof Error ? (e.stack ?? e.message) : String(e) });
+    post({ t: 'broken', seed, why: why(e) });
   }
 }
 
-/** Answer every question whose stage is known. */
+const why = (e: unknown): string => (e instanceof Error ? (e.stack ?? e.message) : String(e));
+
+/** Answer every question whose stage is known. What takes long is begun, and goes on between the others. */
 function serve(): void {
   const later: typeof waiting = [];
   for (const q of waiting) {
     const query = QUERIES[q.query as keyof typeof QUERIES] as AnyQuery | undefined;
     if (!query) post({ t: 'failed', id: q.id, why: `Nobody here knows about ${q.query}` });
     else if (!world || world.seed !== q.seed || !world.knows(typeof query.needs === 'function' ? query.needs(q.args) : query.needs)) later.push(q);
+    else if (query.steps) begin({ id: q.id, steps: query.steps(world, q.args), ...(q.query === 'names' ? { then: rehearse.bind(undefined, world, (q.args as { year: number }).year) } : {}) });
     else
       try {
         const value = query.run(world, q.args);
         post({ t: 'answer', id: q.id, value }, query.give?.(value) ?? []);
-        if (q.query === 'names') rehearse(world, (q.args as { year: number }).year);
       } catch (e) {
-        post({ t: 'failed', id: q.id, why: e instanceof Error ? (e.stack ?? e.message) : String(e) });
+        post({ t: 'failed', id: q.id, why: why(e) });
       }
   }
   waiting = later;
+}
+
+/** An answer in steps that somebody waits for; without a number nobody does. */
+interface Long {
+  id?: number;
+  steps: Steps<unknown>;
+  then?: () => void;
+}
+
+/** So many milliseconds of steps at once, before whoever has asked something meanwhile is heard. */
+const TURN = 24;
+
+/** What is being worked at, the last to be asked for on top: that is what somebody is looking at. */
+let long: Long[] = [];
+let working = false;
+
+function begin(job: Long): void {
+  if (job.id === undefined) long.unshift(job);
+  else long.push(job);
+  if (!working) setTimeout(work, 0);
+  working = true;
+}
+
+function work(): void {
+  const job = long.at(-1);
+  working = job !== undefined;
+  if (!job) return;
+  const since = performance.now();
+  let last: SoFar<unknown> | undefined;
+  const over = (m: FromWorker): void => {
+    long.splice(long.indexOf(job), 1);
+    if (job.id !== undefined) post(m);
+    job.then?.();
+  };
+  try {
+    do {
+      const { done, value } = job.steps.next();
+      if (done) {
+        over({ t: 'answer', id: job.id ?? -1, value });
+        last = undefined;
+        break;
+      }
+      last = value ?? last;
+    } while (performance.now() - since < TURN);
+    if (last && job.id !== undefined) post({ t: 'sofar', id: job.id, ...last });
+  } catch (e) {
+    over({ t: 'failed', id: job.id ?? -1, why: why(e) });
+  }
+  setTimeout(work, 0);
 }
 
 let rest: ReturnType<typeof setTimeout> | undefined;
@@ -96,9 +149,8 @@ function rehearse(w: World, year: number): void {
   if (next === undefined) return;
   rest = setTimeout(() => {
     if (world !== w || !w.knows('tongues')) return;
-    QUERIES.names.run(w, { year: next });
     centuries.add(next);
-    rehearse(w, year);
+    begin({ steps: QUERIES.names.steps!(w, { year: next }), then: () => rehearse(w, year) });
   }, 120);
 }
 

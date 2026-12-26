@@ -4,7 +4,7 @@ import type { Season, View } from '../../game/types.ts';
 import { standing } from '../../worker/play/standing.ts';
 import { address, format, go, type Digging, type DigPlace } from '../router.ts';
 import { learnt, unread } from './house/read.ts';
-import { act, busy, view } from './play.ts';
+import { act, busy, late, view } from './play.ts';
 import { turning, type Turning } from './turning.ts';
 import { count, inWords } from './words.tsx';
 
@@ -38,10 +38,30 @@ export function visit(place: DigPlace): void {
   unseen.value = new Set([...unseen.peek()].filter((p) => p !== place));
 }
 
+/** The step that is being taken, in words, for a step that takes a while. */
+const under = signal('');
+
+function meanwhile(v: View, action: 'week' | 'next' | 'finish' | 'close'): string {
+  if (action === 'week') return 'The week goes by';
+  if (action === 'close') return 'The answers are laid beside what was';
+  switch (v.season) {
+    case 'summer':
+      return 'The teams are packing up';
+    case 'autumn':
+      return learnt(v) ? 'The winter goes by' : 'You are on the road';
+    case 'winter':
+      return 'The winter goes by';
+    default:
+      return 'The post is being opened';
+  }
+}
+
 /** Do something that moves time, and lay the page between the seasons on top if one has gone. */
 export async function pass(action: { t: 'week' } | { t: 'next' } | { t: 'finish' } | { t: 'close' }): Promise<void> {
   refused.value = '';
+  under.value = meanwhile(view.peek()!, action.t);
   const out = await act(action);
+  under.value = '';
   if (!out.ok) {
     refused.value = out.why;
     return;
@@ -79,7 +99,8 @@ function Purse({ v }: { v: View }) {
   const who = idle < v.teams.length ? `${count(idle, 'team')} ${idle === 1 ? 'is' : 'are'}` : v.teams.length === 1 ? 'the team is' : `all ${inWords(idle)} teams are`;
   return (
     <p class="purse quiet">
-      {v.money} team-{v.money === 1 ? 'week' : 'weeks'} left{idle > 0 && <span class="rest">, {who} waiting</span>}
+      {v.money} team-{v.money === 1 ? 'week' : 'weeks'} left
+      {idle > 0 ? <span class="rest">, {who} waiting</span> : v.season === 'summer' && v.money > 0 && v.spending > v.money && <span class="rest">, for {inWords(v.spending)} teams</span>}
     </p>
   );
 }
@@ -94,6 +115,7 @@ export function Frame({ v }: { v: View }) {
   const a = address.value as Digging;
   const here = a.place === 'mound' ? 'country' : a.place;
   const [first, second] = steps(v);
+  const waits = late.value && under.value !== '';
   const to = (place: DigPlace): string => format({ page: 'dig', seed: a.seed, place, ...(a.game === undefined ? {} : { game: a.game }) });
   return (
     <header class="line">
@@ -114,14 +136,14 @@ export function Frame({ v }: { v: View }) {
       <Purse v={v} />
       <div class="on">
         {refused.value && <span class="refused" role="alert">{refused.value}</span>}
-        {second && (
+        {second && !waits && (
           <button type="button" class="less" disabled={busy.value} onClick={() => void pass(second.do)}>
             {second.on}
           </button>
         )}
         {first && (
-          <button type="button" class="step" disabled={busy.value} onClick={() => void pass(first.do)}>
-            {first.on}
+          <button type="button" class={`step${waits ? ' meanwhile' : ''}`} disabled={busy.value} onClick={() => void pass(first.do)}>
+            {waits ? under.value : first.on}
           </button>
         )}
       </div>

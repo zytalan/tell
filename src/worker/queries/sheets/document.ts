@@ -7,9 +7,11 @@ import type { World } from '../../../world.ts';
 import { plainGloss } from '../grammar.ts';
 import { bare, libraryOf, linked } from '../library.ts';
 import { an, count, grouped, upper } from '../prose.ts';
+import { patient, type Quiet, type Steps } from '../query.ts';
 import { glue, listed, rich, type Paper, type Part, type Ref, type Rich, type SaidLine, type SheetModel, type TextWord } from '../rich.ts';
-import { gloss, type Teller } from '../teller.ts';
-import { signIn } from '../writing.ts';
+import { gloss, Teller } from '../teller.ts';
+import { signIn, wearing } from '../writing.ts';
+import { USUAL } from '../../../view/tablet/body.ts';
 import { marked } from './places.ts';
 
 export const THING: Record<Support, string> = {
@@ -52,18 +54,41 @@ export function documentSheet(reader: Teller, id: number): SheetModel {
   // Names as they were when it was written, whatever year the reader has come from.
   const t = reader.in(plan.year);
 
-  const usual = library.thing(id);
-  const size = `${measure(usual.width)} by ${measure(usual.height)}`;
-  const parts: Part[] = [{
-    t: 'object', doc: id, size: [Math.round(usual.width), Math.round(usual.height)], caption: [`${upper(THING[plan.support])}, ${size}.`], note: `The ${THING[plan.support]} under a lamp`, round: ROUND.has(plan.support),
-  }];
-  parts.push(says(t, doc));
-  parts.push(words(t, doc));
+  const { width, height } = USUAL[plan.support];
+  const parts: Part[] = [{ t: 'later', head: '', ask: { query: 'object', args: { doc: id } }, size: [width, height] }, says(t, doc), { t: 'later', head: 'Word by word', ask: { query: 'wording', args: { doc: id } } }];
   const near = beside(t, plan);
   if (near) parts.push(near);
   const place = marked(w, [w.history.settlements[plan.at]!.cell], 1400);
   return { kind: 'document', id, title: bare(doc.title), opening: opening(t, doc), parts, ...(place ? { place } : {}), life: [plan.year, plan.year + 1] };
 }
+
+/** Everything on it has to be drawn once before it can be laid out, and that takes a second or two. */
+function* drawing(w: World, { plan, versions }: Doc): Quiet<void> {
+  for (const v of versions) {
+    yield* wearing(w, w.scripts.scripts[v.script]!, plan.year, v.tool);
+    for (const sign of new Set(v.lines.flatMap((l) => l.map((x) => x.sign)))) {
+      signIn(w, w.scripts.sign(sign), plan.year, v.tool);
+      yield;
+    }
+  }
+}
+
+/** The thing itself, as large as its text asked for. */
+export const object = patient('scripts', function* (w: World, { doc: id }: { doc: number }): Steps<Part[]> {
+  const library = libraryOf(w);
+  const doc = library.doc(id);
+  yield* drawing(w, doc);
+  const { width, height } = library.thing(id);
+  const { support } = doc.plan;
+  return [{ t: 'object', doc: id, size: [Math.round(width), Math.round(height)], caption: [`${upper(THING[support])}, ${measure(width)} by ${measure(height)}.`], note: `The ${THING[support]} under a lamp`, round: ROUND.has(support) }];
+});
+
+/** Its text, word by word and sign by sign. */
+export const wording = patient('scripts', function* (w: World, { doc: id }: { doc: number }): Steps<Part[]> {
+  const doc = libraryOf(w).doc(id);
+  yield* drawing(w, doc);
+  return [words(new Teller(w, doc.plan.year), doc)];
+});
 
 const measure = (mm: number): string => (mm < 1000 ? `${mm < 100 ? Math.round(mm) : Math.round(mm / 10) * 10} mm` : `${(mm / 1000).toFixed(1)} m`);
 

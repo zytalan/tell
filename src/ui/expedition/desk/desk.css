@@ -1958,6 +1958,24 @@
   background: var(--ink);
 }
 
+@media (max-width: 760px) {
+  /* The mound stands over its layers, and the whole breadth is for the scripts. */
+  .beds [role='row'] {
+    grid-template-columns: 3.4rem repeat(var(--scripts), minmax(0, 1fr));
+    gap: 0 4px;
+  }
+
+  .beds [role='row'] > :first-child {
+    display: none;
+  }
+
+  .beds .first > :first-child {
+    display: block;
+    grid-column: 1 / -1;
+    padding: 6px 0 2px;
+  }
+}
+
 .strips {
   display: block;
   width: 100%;
@@ -2232,4 +2250,12 @@
   .tasks li {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* What is left on a piece that is in no script: the drawings alone, as close as they stood. */
+.lines.worn .words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+  padding: 5px 0 9px;
 }

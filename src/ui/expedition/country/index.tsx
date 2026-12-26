@@ -1,18 +1,19 @@
 /** The country: the map, the notes of the teams, the mounds as a list, and beside it whichever mound was asked for. */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { MoundView, SquareNo, View } from '../../../game/types.ts';
-import { Hear } from '../../parts/hear.tsx';
 import { format, go, type Digging } from '../../router.ts';
 import type { PlaceProps } from '../index.tsx';
+import { news } from '../play.ts';
 import { soFar } from '../mound/layers.tsx';
 import { isOn, lineThrough } from '../mound/line.ts';
 import { Order } from '../mound/order.tsx';
 import { Plan } from '../mound/plan.tsx';
 import { adding, clear, plan } from '../mound/state.ts';
-import { firstSquare } from '../mound/start.ts';
-import { Teams, weeks } from '../teams.tsx';
-import { nameOf, taken } from '../words.tsx';
-import { Walked } from './card.tsx';
+import { firstSquare, summit } from '../mound/start.ts';
+import { Teams } from '../teams.tsx';
+import { HearHer } from '../voice.tsx';
+import { listed, nameOf, taken } from '../words.tsx';
+import { askedAbout, Scratches, Walked } from './card.tsx';
 import { CountryMap, pointed } from './map.tsx';
 import './country.css';
 import '../mound/mound.css';
@@ -54,22 +55,74 @@ function Mounds({ v, at, chosen }: { v: View; at: Digging; chosen: MoundView | u
           <li key={m.id} class={pointed.value === m.id || chosen?.id === m.id ? 'on' : undefined}>
             <a href={format(to(at, m))} onPointerEnter={() => (pointed.value = m.id)} onPointerLeave={() => (pointed.value = undefined)} aria-current={chosen?.id === m.id ? 'true' : undefined}>
               <b>{m.no}</b>
-              <span>{nameOf(m)}</span>
-              <small>{chosen ? (chosen.id === m.id ? '' : weeks(v.country.roads[chosen.id]![m.id]!)) : `${Math.round(m.km)} km`}</small>
+              <span>
+                {nameOf(m)}
+                {askedAbout(v, m).map((n) => (
+                  <sup key={n}>{n}</sup>
+                ))}
+                {m.surface.scratched && (
+                  <svg class="scratched" width="11" height="11" viewBox="0 0 11 11" role="img" aria-label="Something scratched lay about">
+                    <Scratches />
+                  </svg>
+                )}
+              </span>
+              <Hill m={m} />
+              <small>{chosen ? (chosen.id === m.id ? '' : inShort(v.country.roads[chosen.id]![m.id]!)) : `${Math.round(m.km)} km`}</small>
             </a>
           </li>
         ))}
       </ol>
+      <p class="what quiet">
+        <sup>1</sup> The questions in which a mound is named.
+      </p>
+      {v.mounds.some((m) => m.surface.scratched) && (
+        <p class="what quiet">
+          <svg class="scratched" width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
+            <Scratches />
+          </svg>{' '}
+          Something with scratches on it lay about.
+        </p>
+      )}
     </section>
+  );
+}
+
+/** Weeks on the road under a heading that says they are weeks: "½", "1½", "2". */
+const inShort = (x: number): string => (x <= 0.2 ? 'a day' : `${Math.floor(Math.round(x * 2) / 2) || ''}${Math.round(x * 2) % 2 ? '\u00bd' : ''}` || '\u00bd');
+
+/** Pixels to a square of twenty metres, and to a metre of height. */
+const [ACROSS, UP] = [0.72, 0.62];
+
+/** A mound from the south, through its highest square, all of them to one scale: what is high has stood long. */
+function Hill({ m }: { m: MoundView }) {
+  const [d, w, h] = useMemo(() => {
+    const row = m.relief.slice(Math.floor(summit(m) / m.w) * m.w).slice(0, m.w);
+    const foot = Math.max(...row) * 0.12;
+    const [from, to] = [row.findIndex((z) => z > foot), row.findLastIndex((z) => z > foot)];
+    const line = row.slice(from, to + 1);
+    const h = Math.max(...line) * UP;
+    return [`M0 ${h}${line.map((z, i) => `L${((i + 0.5) * ACROSS).toFixed(2)} ${(h - z * UP).toFixed(2)}`).join('')}L${(line.length * ACROSS).toFixed(2)} ${h}Z`, line.length * ACROSS, h];
+  }, [m.relief]);
+  return (
+    <svg class="hill" width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${m.height.toFixed(0)} metres high`}>
+      <path d={d} />
+    </svg>
   );
 }
 
 /** A mound beside the map: what is known of it, its plan, and the order to a team. */
 function Card({ v, m, at }: { v: View; m: MoundView; at: Digging }) {
   const [asked, setAsked] = useState<SquareNo | undefined>();
-  const first = useMemo(() => firstSquare(v, m), [m.id]);
+  const first = useMemo(() => firstSquare(v, m, true), [m.id, v]);
   const square = asked ?? first;
   const [line, setLine] = useState(() => lineThrough(m, square, 'row'));
+  // Whoever was sent is on the way; the next team is asked for another square.
+  useEffect(() => {
+    if (news.peek().after === 'send') setAsked(undefined);
+  }, [v]);
+  useEffect(() => {
+    if (!isOn(m, line, square)) setLine(lineThrough(m, square, line.along));
+  }, [square]);
   const choose = (q: SquareNo): void => {
     if (adding.peek()) {
       const p = plan.peek();
@@ -79,6 +132,7 @@ function Card({ v, m, at }: { v: View; m: MoundView; at: Digging }) {
     setAsked(q);
     if (!isOn(m, line, q)) setLine(lineThrough(m, q, line.along));
   };
+  const about = askedAbout(v, m);
   const there = format({ page: 'dig', seed: at.seed, place: 'mound', mound: m.no, line, square, ...(at.game === undefined ? {} : { game: at.game }) });
   return (
     <aside class="card" aria-label={nameOf(m)}>
@@ -87,10 +141,11 @@ function Card({ v, m, at }: { v: View; m: MoundView; at: Digging }) {
         <a href={format(to(at))}>Close</a>
       </p>
       <h1>
-        <span title={taken(m.name)}>{nameOf(m)}</span> <Hear say={[m.name]} what={nameOf(m)} />
+        <span title={taken(m.name)}>{nameOf(m)}</span> <HearHer say={[m.name]} what={nameOf(m)} />
       </h1>
       <p class="quiet">
-        Mound {m.no}, {Math.round(m.km)} km from the house. {soFar(v, m)}
+        Mound {m.no}, {Math.round(m.km)} km from the house. {about.length > 0 && `${about.length === 1 ? 'Question' : 'Questions'} ${listed(about.map(String))} ${about.length === 1 ? 'asks' : 'ask'} about it. `}
+        {soFar(v, m)}
       </p>
       {m.pits.length === 0 && <Walked v={v} m={m} />}
       <Plan v={v} m={m} line={line} square={square} onsquare={choose} online={setLine} />

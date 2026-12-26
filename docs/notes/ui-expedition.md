@@ -6,6 +6,11 @@
     npx vite --port 5199             http://localhost:5199/#/dig/a/mound/10
     node tools/browser/play.mjs --years 3 --shots out/tmp/play     plays by clicking, prints times and every complaint of the page
 
+While others change texts, ruins or the engine, prepared worlds and saved games go stale within the hour. Then copy the whole tree
+(`src tools demo` and the files at the top, `node_modules` as a link) to `out/tmp/<yours>/tree`, make stages, a whole game and its stops
+there, lay only `src/ui src/view src/worker src/voice` over it when they change, build with `--mode development --outDir out/site`, and
+serve the copy statically. A second build goes to another `outDir` while a browser still plays in the first.
+
 ## Files
 
 | file | what |
@@ -22,13 +27,21 @@
 | `mound/plan.tsx`, `mound/order.tsx` | plan: hachured hill, net, sketched walls, dug squares, teams, line of the section; the order to a team |
 | `mound/section.tsx` | the section: canvas for the ink, SVG for everything written or pointed at |
 | `mound/layers.tsx` | list of layers, one layer with its contexts, relinking |
-| `mound/{line,marks,strata,start,state,hand}.ts` | from the view to a scene; where numerals go; layers from the top down; the first square; what the hand is on; wheel and two fingers |
+| `mound/{line,marks,strata,state,hand}.ts` | from the view to a scene; where numerals go; layers from the top down; what the hand is on; wheel and two fingers |
+| `mound/start.ts` | what an order says before anybody has changed it: square, how, how deep |
+| `voice.tsx` | the hearing mark for names: the old voice as long as there is one |
 | `src/view/section/geometry.ts` | layers as curves. Pure, tested |
 | `src/view/section/{pen,fills,draw,hill}.ts` | the pen; the conventions of the earths, walls, floors, ash; the sheet; hachures |
 | `desk/`, `house/`, `letters/`, `end/` (`index.tsx` each), `pages.css` | plain working pages, to be replaced |
 
 ## Decisions
 
+- **An order proposes what somebody would do who has dug for some years**, and says nothing about it. On a mound nobody has walked: a
+  walk. While somebody walks there: a sounding at the top. Then whole squares, the one that promises most writing first (`promises` of the
+  automatic player, which knows only the view), high ground five metres at a time. Before that the hand lay on the summit with a
+  sounding, and whoever pressed Send three times and let the summer pass had one legible piece in autumn; now it is more than a hundred.
+- In the list of mounds stand their profiles, all to one scale, and as small raised numbers the questions that name them: that is all
+  the advice there is where to begin. A mound where something scratched lay about has a scratched mark.
 - **The section adds nothing.** Every line comes from a context of the view, a cut in the wall of a trench (`sight.ts`, only as deep as
   dug) or the relief. Between two squares only linked layers run through; one that is missing wedges out; what nobody linked ends at a
   joint. Walls within a layer are conventional signs for the kind of building (`shows`), at the same place in every layer of a square;

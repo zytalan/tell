@@ -216,21 +216,30 @@ export function Contacts() {
       {[...d.scripts].sort((a, b) => (a === s ? -1 : b === s ? 1 : b.texts.length - a.texts.length)).map((x) => (
         <Sheet key={x.script} d={d} v={v} name={x.name} no={x.script} mine={x === s} c={corpusFor(x)} ids={[...new Set(x.texts.map((t) => t.piece))].filter((id) => scriptOf(d, id) === x.script)} />
       ))}
+      <Sheet d={d} v={v} mine={false} ids={unsorted(d)} />
     </nav>
   );
 }
 
+/** Pieces with signs on them which the student could give to no script. */
+const unsorted = (d: DeskView): PieceId[] => d.evidence.pieces.flatMap((p) => (p.blocks.length > 0 && scriptOf(d, p.id) === undefined ? [p.id] : []));
+
 /** A stone with two scripts lies with the first of them. */
 const scriptOf = (d: DeskView, id: PieceId): number | undefined => d.scripts.find((s) => s.texts.some((t) => t.piece === id))?.script;
 
-function Sheet({ d, v, name, no, mine, c, ids }: { d: DeskView; v: View; name: string; no: number; mine: boolean; c: Corpus; ids: PieceId[] }) {
+/** The pieces of one script; without one, those whose marks nobody can give to any. */
+function Sheet({ d, v, name, no, mine, c, ids }: { d: DeskView; v: View; name?: string; no?: number; mine: boolean; c?: Corpus; ids: PieceId[] }) {
   if (ids.length === 0) return null;
   return (
     <section class={mine ? 'mine' : undefined}>
       <h2>
-        <button type="button" onClick={() => openScript(no)} aria-current={mine ? 'true' : undefined}>
-          Script {name}
-        </button>
+        {no === undefined ? (
+          'In no script'
+        ) : (
+          <button type="button" onClick={() => openScript(no)} aria-current={mine ? 'true' : undefined}>
+            Script {name}
+          </button>
+        )}
       </h2>
       {rowsOf(d, v, ids).map((r, i, all) => (
         <div class="row" key={r.key}>
@@ -240,7 +249,7 @@ function Sheet({ d, v, name, no, mine, c, ids }: { d: DeskView; v: View; name: s
           </p>
           <ul>
             {r.pieces.map((id) => (
-              <Contact key={id} id={id} c={c} d={d} v={v} />
+              <Contact key={id} id={id} {...(c ? { c } : {})} d={d} v={v} />
             ))}
           </ul>
         </div>
@@ -253,7 +262,7 @@ function Sheet({ d, v, name, no, mine, c, ids }: { d: DeskView; v: View; name: s
  * One small photograph. Until it is developed the signs are there as light lines on the black. The marks of what is pointed at are
  * drawn straight into the picture: three hundred of these should not be thought about anew for every movement of the hand.
  */
-function Contact({ id, c, d, v }: { id: PieceId; c: Corpus; d: DeskView; v: View }) {
+function Contact({ id, c, d, v }: { id: PieceId; c?: Corpus; d: DeskView; v: View }) {
   const p = v.pieces[id]!;
   const box = useRef<HTMLButtonElement>(null);
   const marks = useRef<SVGPathElement>(null);
@@ -283,7 +292,7 @@ function Contact({ id, c, d, v }: { id: PieceId; c: Corpus; d: DeskView; v: View
       effect(() => {
         const { type, word } = lit.value;
         const el = marks.current;
-        if (!el || !frame) return;
+        if (!el || !frame || !c) return;
         const ids = [...(type === undefined ? [] : (c.signs.get(type)?.pieces.get(id) ?? []))];
         if (word !== undefined) for (const u of c.words.get(word)?.uses ?? []) if (c.texts[u.text]!.piece === id) ids.push(...c.texts[u.text]!.words[u.word]!.signs);
         el.setAttribute('d', ids.map((x) => frame.boxes.get(x)).map((b) => (b ? `M${b[0]} ${b[1]}H${b[2]}V${b[3]}H${b[0]}Z` : '')).join(''));
@@ -326,10 +335,10 @@ function Contact({ id, c, d, v }: { id: PieceId; c: Corpus; d: DeskView; v: View
   );
 }
 
-/** The next piece of the script at hand, in the order of the contact sheet. */
+/** The next piece of the script at hand, or of those that are in none, in the order of the contact sheet. */
 export function beside(step: 1 | -1): PieceId | undefined {
   const [d, v, s, id] = [desk.peek(), view.peek(), script.peek(), piece.peek()];
-  if (!d || !v || !s || id === undefined) return undefined;
-  const all = rowsOf(d, v, [...new Set(s.texts.map((t) => t.piece))]).flatMap((r) => r.pieces);
+  if (!d || !v || id === undefined) return undefined;
+  const all = rowsOf(d, v, scriptOf(d, id) === undefined ? unsorted(d) : [...new Set((s?.texts ?? []).map((t) => t.piece))]).flatMap((r) => r.pieces);
   return all[all.indexOf(id) + step];
 }

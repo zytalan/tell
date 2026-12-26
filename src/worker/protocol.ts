@@ -17,6 +17,8 @@ export type FromWorker =
   /** A stage is known from now on. `fresh` when it was made just now and not taken from the store. */
   | { t: 'stage'; seed: string; stage: Stage; fresh: boolean }
   | { t: 'answer'; id: number; value: unknown }
+  /** A piece of an answer that takes its time, and what is being done for the rest. */
+  | { t: 'sofar'; id: number; value: unknown; doing: string }
   | { t: 'failed'; id: number; why: string }
   | { t: 'broken'; seed: string; why: string }
   | { t: 'lacks'; seed: string; stage: Stage }

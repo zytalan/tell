@@ -1,18 +1,33 @@
+/**
+ * The first page: an object under a lamp, and what one can do. A game that was begun comes first; then the two ways into a
+ * world; then the worlds themselves, those that are offered, those opened before, and one's own.
+ */
 import { signal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
 import type { TitlePlate } from '../../tools/commands/plate.ts';
 import type { Saved } from '../game/types.ts';
 import { Games, PLACES, type Game } from '../worker/play/games.ts';
+import { game, openGame } from './expedition/play.ts';
 import { Plate } from './parts/plate.tsx';
-import { format, go } from './router.ts';
+import { go } from './router.ts';
 import { night, paper, rememberSeed, seeds } from './settings.ts';
+import { OFFERED } from './worlds.ts';
 
 /** The object on the first page: a real document of a real world, prepared by `npm run cli -- plate`. */
 const plate = signal<TitlePlate | undefined>(undefined);
-const typed = signal(seeds.peek()[0] ?? 'a');
+
+/** The world that is marked in the list, and the word somebody wrote below it; once there is one, it counts. */
+const marked = signal(seeds.peek()[0] ?? OFFERED[0]!.seed);
+const own = signal('');
+const byOwn = signal(false);
+/** Whether all worlds that are offered are shown. */
+const all = signal(false);
 
 /** Games begun in this browser, the one played last first. */
 const games = signal<Game[]>([]);
+/** Games thrown away on this page: the expedition may still hold the last of them. */
+const gone = new Set<string>();
 /** Why a file was not taken, or a game that is about to be thrown away. */
 const trouble = signal('');
 const leaving = signal('');
@@ -21,34 +36,50 @@ const look = async (): Promise<void> => {
   games.value = await kept.list();
 };
 
-const seedOf = (text: string): string => text.trim().slice(0, 60) || 'a';
+const keyOf = (g: Game): string => `${g.seed}/${g.no}/${g.begun}`;
+
+/** Offered worlds that are shown at first, and worlds opened before beside them. */
+const SHOWN = 4;
+const BEFORE = 3;
 
 function observe(seed: string): void {
   rememberSeed(seed);
   go({ page: 'observe', seed });
 }
 
-/** Go on with a game, or begin one: a number that has no game yet is a new one. */
-async function dig(seed: string, no?: number): Promise<void> {
-  rememberSeed(seed);
-  const game = no ?? (await kept.room(seed));
-  go({ page: 'dig', seed, place: 'country', game });
+function goOn(g: Game): void {
+  rememberSeed(g.seed);
+  go({ page: 'dig', seed: g.seed, place: 'country', game: g.no });
 }
 
-/** A game from a file takes a free place among those of its world. */
+/** The engine finds a free place for a new game, whether it comes from a file or from nothing. */
+function begin(seed: string, from?: Saved): void {
+  rememberSeed(seed);
+  openGame(seed, undefined, from ? { from } : { begin: true });
+  go({ page: 'dig', seed, place: 'country' });
+}
+
+const full = (seed: string): string => `Three expeditions are under way in the world ${seed}. One of them has to end first.`;
+
 async function takeFile(file: File | undefined): Promise<void> {
   trouble.value = '';
   if (!file) return;
+  let saved: Partial<Saved> | undefined;
   try {
-    const saved = JSON.parse(await file.text()) as Partial<Saved>;
-    if (typeof saved.seed !== 'string' || !Array.isArray(saved.actions) || typeof saved.version !== 'number') throw new Error('no game');
-    const no = await kept.room(saved.seed);
-    const now = Date.now();
-    await kept.put({ seed: saved.seed, no, begun: now, used: now, stands: 'From a file', build: '' }, saved as Saved);
-    await dig(saved.seed, no);
+    saved = JSON.parse(await file.text()) as Partial<Saved>;
   } catch {
-    trouble.value = 'There is no expedition in that file.';
+    // Said below, like everything else that is no expedition.
   }
+  if (typeof saved?.seed !== 'string' || !Array.isArray(saved.actions) || typeof saved.version !== 'number') trouble.value = 'There is no expedition in that file.';
+  else if (underWay().filter((g) => g.seed === saved.seed).length >= PLACES) trouble.value = full(saved.seed);
+  else begin(saved.seed, saved as Saved);
+}
+
+/** Games that can be gone on with. Where the browser keeps nothing there is still the one that lies on the table. */
+function underWay(): Game[] {
+  const now = game.value;
+  const list = games.value;
+  return now && !gone.has(keyOf(now)) && !list.some((g) => g.seed === now.seed && g.no === now.no) ? [now, ...list] : list;
 }
 
 export function Title() {
@@ -58,11 +89,11 @@ export function Title() {
     void import('./title-plate.json').then((m) => (plate.value = m.default as unknown as TitlePlate));
   }, []);
   const p = plate.value;
-  const seed = seedOf(typed.value);
-  const others = seeds.value.filter((s) => s !== seed);
-  const begun = games.value.slice(0, 4);
-  const here = games.value.filter((g) => g.seed === seed);
-  const full = here.length >= PLACES;
+  const word = own.value.trim();
+  const mine = byOwn.value && word !== '';
+  const seed = mine ? word : marked.value;
+  const [last, ...others] = underWay();
+  const noRoom = underWay().filter((g) => g.seed === seed).length >= PLACES;
   return (
     <main class="title">
       <Plate spec={p?.spec} fine={1700} light={[326, 24]} label="An inscribed object under a lamp. The arrow keys move the lamp.">
@@ -76,9 +107,7 @@ export function Title() {
         )}
       </Plate>
       <div class="page">
-        <div>
-          <h1>Tell</h1>
-        </div>
+        <h1>Tell</h1>
         <div class="senses">
           <p>
             <i>n.</i> a mound made of everything a town left behind.
@@ -94,62 +123,22 @@ export function Title() {
           }}
         >
           <div class="ways">
-            <div class="way">
-              <button type="button" disabled={full} onClick={() => void dig(seed)}>
-                Begin an expedition
-              </button>
-              <span>{full ? `Three expeditions are under way in the world of ${seed}. One of them has to end first.` : 'Ten years, three teams and a notebook. What happened is for you to find out.'}</span>
-              {begun.length > 0 && (
-                <ul class="begun">
-                  {begun.map((g) => {
-                    const key = `${g.seed}/${g.no}`;
-                    return (
-                      <li key={key}>
-                        <button type="button" onClick={() => void dig(g.seed, g.no)}>
-                          Go on
-                        </button>
-                        <span>
-                          {g.stands}, in the world of {g.seed}
-                        </span>
-                        <button
-                          type="button"
-                          class="drop"
-                          onBlur={() => (leaving.value = '')}
-                          onClick={() => {
-                            if (leaving.value !== key) leaving.value = key;
-                            else void kept.drop(g.seed, g.no).then(look);
-                          }}
-                        >
-                          {leaving.value === key ? 'Yes, for good' : 'Throw away'}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-            <div class="way">
-              <button type="submit">Open the Observatory</button>
-              <span>Everything that happened, for those who do not mind knowing.</span>
-            </div>
+            {last && (
+              <Way name="Go on with the expedition" act={() => goOn(last)}>
+                <Under of={last} />
+                {others.slice(0, 3).map((g) => (
+                  <Under key={keyOf(g)} of={g} act={() => goOn(g)} />
+                ))}
+              </Way>
+            )}
+            <Way name="Begin an expedition" act={() => begin(seed)} off={noRoom}>
+              <p>{noRoom ? full(seed) : 'Ten years, three teams and a notebook. What happened is for you to find out.'}</p>
+            </Way>
+            <Way name="Open the Observatory">
+              <p>Everything that happened, for those who do not mind knowing.</p>
+            </Way>
           </div>
-          <div class="seed">
-            <label for="seed">The world grown from the word</label>
-            <input id="seed" value={typed.value} maxLength={60} autocomplete="off" autocapitalize="off" spellcheck={false} onInput={(e) => (typed.value = e.currentTarget.value)} />
-          </div>
-          {others.length > 0 && (
-            <p class="quiet" style={{ marginTop: '10px', fontSize: '15px' }}>
-              Opened before:{' '}
-              {others.map((s, i) => (
-                <span key={s}>
-                  {i > 0 && ', '}
-                  <a href={format({ page: 'observe', seed: s })} onClick={() => rememberSeed(s)}>
-                    {s}
-                  </a>
-                </span>
-              ))}
-            </p>
-          )}
+          <Worlds seed={mine ? undefined : seed} />
         </form>
         <div class="last">
           <PaperSwitch />
@@ -161,6 +150,103 @@ export function Title() {
         </div>
       </div>
     </main>
+  );
+}
+
+/** Something one can do, and below it what that is. Without an `act` it is what the key for a new line does in the field below. */
+const Way = ({ name, act, off, children }: { name: string; act?: () => void; off?: boolean; children: ComponentChildren }) => (
+  <div class="way">
+    <button type={act ? 'button' : 'submit'} disabled={off} onClick={act}>
+      {name}
+    </button>
+    {children}
+  </div>
+);
+
+/** A game that was begun: where it stands. Further ones have to be named to be gone on with. */
+function Under({ of: g, act }: { of: Game; act?: () => void }) {
+  const key = keyOf(g);
+  const where = `${g.stands}, in the world ${g.seed}`;
+  // What the browser does not keep ends with the page, and need not be thrown away.
+  const held = !games.value.includes(g);
+  return (
+    <p class="begun">
+      {act ? (
+        <button type="button" onClick={act}>
+          {where}
+        </button>
+      ) : (
+        <span>{where}</span>
+      )}
+      {!held && (
+        <button
+          type="button"
+          class="drop"
+          aria-label={`Throw away: ${where}`}
+          onBlur={() => (leaving.value = '')}
+          onClick={() => {
+            if (leaving.value !== key) leaving.value = key;
+            else {
+              gone.add(key);
+              void kept.drop(g.seed, g.no).then(look);
+            }
+          }}
+        >
+          {leaving.value === key ? 'Yes, for good' : 'Throw away'}
+        </button>
+      )}
+    </p>
+  );
+}
+
+/** One of them is marked, as with a pencil: that is the one the two ways above lead into. */
+function Worlds({ seed }: { seed: string | undefined }) {
+  const offered = OFFERED.filter((w, i) => all.value || OFFERED.length <= SHOWN + 1 || i < SHOWN || w.seed === seed);
+  const before = seeds.value.filter((s) => !OFFERED.some((w) => w.seed === s)).slice(0, BEFORE);
+  const row = (name: string, says: string) => (
+    <label key={name} class="world">
+      <input
+        type="radio"
+        name="world"
+        class="unseen"
+        checked={name === seed}
+        onChange={() => {
+          marked.value = name;
+          byOwn.value = false;
+        }}
+      />
+      <b>{name}</b>
+      <span>{says}</span>
+    </label>
+  );
+  return (
+    <fieldset class="worlds">
+      <legend>A world grows from a word, and the same word always gives the same world. The first time that takes about a minute.</legend>
+      {offered.map((w) => row(w.seed, w.says))}
+      {offered.length < OFFERED.length && (
+        <button type="button" class="more" onClick={() => (all.value = true)}>
+          {OFFERED.length - offered.length} more
+        </button>
+      )}
+      {before.map((s) => row(s, 'Opened before.'))}
+      <p class={`world own${seed === undefined ? ' chosen' : ''}`}>
+        <input
+          type="text"
+          aria-label="A word of your own, from which a world grows"
+          placeholder="a word of your own"
+          value={own.value}
+          maxLength={60}
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck={false}
+          onFocus={() => (byOwn.value = true)}
+          onInput={(e) => {
+            own.value = e.currentTarget.value;
+            byOwn.value = true;
+          }}
+        />
+      </p>
+    </fieldset>
   );
 }
 

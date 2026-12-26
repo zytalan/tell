@@ -164,22 +164,53 @@ export function format(a: Address): string {
   return query ? `${path}?${query}` : path;
 }
 
-export const address = signal<Address>(parse(typeof location === 'undefined' ? '' : location.hash));
+/**
+ * Where one is, as this page knows it. The address bar repeats it, so that back, forward and a link sent to somebody work; but
+ * the page may lie in a frame whose address must not change, and then it goes on without the bar.
+ */
+let here = typeof location === 'undefined' ? '' : location.hash;
+export const address = signal<Address>(parse(here));
 
-/** Follow the address bar. Returns the way to stop. */
+/** The address in writing, to come back to. */
+export const hereNow = (): string => here;
+
+/** Go to an address in writing: a new step in the history. */
+export function travel(hash: string): void {
+  if (hash === here) return;
+  here = hash;
+  address.value = parse(hash);
+  try {
+    location.hash = hash;
+  } catch {
+    // The frame keeps its address.
+  }
+}
+
+/** Follow the address bar, and every link that leads somewhere in this page. Returns the way to stop. */
 export function listen(): () => void {
   const follow = (): void => {
-    address.value = parse(location.hash);
+    if (location.hash === here) return;
+    here = location.hash;
+    address.value = parse(here);
+  };
+  // A frame made from a text resolves "#/..." against the page around it, and a click would load that page into the frame.
+  const click = (e: MouseEvent): void => {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const to = (e.target as Element | null)?.closest?.('a[href^="#"]')?.getAttribute('href');
+    if (!to) return;
+    e.preventDefault();
+    travel(to);
   };
   window.addEventListener('hashchange', follow);
+  document.addEventListener('click', click);
   follow();
-  return () => window.removeEventListener('hashchange', follow);
+  return () => {
+    window.removeEventListener('hashchange', follow);
+    document.removeEventListener('click', click);
+  };
 }
 
-export function go(to: Address): void {
-  const hash = format(to);
-  if (hash !== location.hash) location.hash = hash;
-}
+export const go = (to: Address): void => travel(format(to));
 
 /** Change the address without a new step in the history: for the year, which runs through a hundred values. */
 export function amend(change: Partial<Observing>): void {
@@ -194,6 +225,11 @@ export function point(change: Partial<Omit<Digging, 'page' | 'seed'>>): void {
 }
 
 function replace(next: Address): void {
-  history.replaceState(history.state, '', format(next));
+  here = format(next);
   address.value = next;
+  try {
+    history.replaceState(history.state, '', here);
+  } catch {
+    // The frame keeps its address.
+  }
 }

@@ -5,9 +5,10 @@ import { indexOf } from '../../../tongue/tables.ts';
 import type { World } from '../../../world.ts';
 import { grouped, inWords, upper } from '../prose.ts';
 import { glue, listed, rich, type Bit, type Part, type Ref, type Rich, type SheetModel, type SignCell, type SignStage } from '../rich.ts';
+import { patient, type Steps } from '../query.ts';
 import { under } from '../signs.ts';
-import { gloss, wordId, type Teller } from '../teller.ts';
-import { ancestry, isAlive, lastOf, offspring, picture, readAs, shows, signIn, soundsFor, speaks, strokesOf, TOOL, toolIn, wordsFor } from '../writing.ts';
+import { gloss, Teller, wordId } from '../teller.ts';
+import { ancestry, isAlive, lastOf, offspring, picture, readAs, shows, signIn, soundsFor, speaks, strokesOf, TOOL, toolIn, wearing, wordsFor } from '../writing.ts';
 import { placeOf } from './places.ts';
 
 const HOW = { stroke: 'with a stroke added', dot: 'with a dot added', turned: 'turned round', doubled: 'written double', cut: 'with a part left off' };
@@ -29,14 +30,28 @@ export function signSheet(t: Teller, id: number): SheetModel {
   const own = t.sign(id, when);
   const line = ancestry(w, x);
 
-  const parts: Part[] = [{ t: 'strokes', head: line.length > 1 || shows(x) ? 'From the first drawing to the last' : 'How it was written', rows: stages(t, line), text: [] }];
-  parts.push(...kindred(t, x, line));
-  parts.push({ t: 'later', head: 'Texts in which it stands', ask: { query: 'standsIn', args: { sign: id } } });
+  const parts: Part[] = [
+    { t: 'later', head: headOf(x, line), ask: { query: 'strokes', args: { sign: id, year: t.year } } },
+    { t: 'later', head: 'Texts in which it stands', ask: { query: 'standsIn', args: { sign: id } } },
+  ];
 
   const place = placeOf(w, [...new Set(line.map((y) => w.history.settlements[w.history.traditions[scriptOf(w, y).tradition]!.at]!.cell))], 2400);
   const title = titleOf(t, x, own, when);
   return { kind: 'sign', id, title, ...(title === `The sign ${own.text}` ? { cite: own.text } : {}), opening: opening(t, x, line, when), parts, ...(place ? { place } : {}), life: [x.born, last + 1] };
 }
+
+const headOf = (x: Sign, line: readonly Sign[]): string => (line.length > 1 || shows(x) ? 'From the first drawing to the last' : 'How it was written');
+
+/** How it was drawn from the first time to the last, and what else came of the same drawing. */
+export const strokes = patient('scripts', function* (w: World, { sign, year }: { sign: number; year: number }): Steps<Part[]> {
+  const t = new Teller(w, year);
+  const x = w.scripts.sign(sign);
+  const line = ancestry(w, x);
+  yield* wearing(w, scriptOf(w, x), lastOf(w, x));
+  const own: Part = { t: 'strokes', head: headOf(x, line), rows: stages(t, line), text: [] };
+  yield { value: [own], doing: 'Its kin are being looked for.' };
+  return [own, ...kindred(t, x, line)];
+});
 
 function titleOf(t: Teller, x: Sign, own: Ref, year: number): string {
   const r = readAs(x, year)[0]?.reading;

@@ -29,18 +29,24 @@ export function dugOf(pit: PitState, l: Layer): { whole: number; hole: number; s
   return { whole, hole, share: whole + (hole - whole) * TENTH };
 }
 
-/** Things of a layer that have come to light: a narrow hole meets few of them. */
+/** What stands where it stood tells most of a room; what was lost between the boards least. */
+const TELLING = ['in place', 'stacked', 'burnt', 'buried', 'unfinished', 'smashed', 'crushed', 'scattered', 'worn out', 'lost'];
+
+/** Things of a layer that have come to light: a narrow hole meets few of them. Levels that look like one are one list. */
 export function thingsIn(t: Table, s: State, c: ContextState): ThingView[] {
   const l = layerAt(t, c);
   const pit = s.pits.find((p) => p.mound === c.mound && p.square === c.square)!;
   const { whole, hole } = dugOf(pit, l);
   const r = t.rng.fork('things', t.mound(c.mound).site, c.square, c.k);
-  return l.things.flatMap((x, i) => {
+  const out = new Map<string, ThingView>();
+  l.things.forEach((x, i) => {
     const at = r.fork(i).float();
-    if (whole < at && (hole < at || r.fork(i, 'in the hole').float() > 0.25)) return [];
+    if (whole < at && (hole < at || r.fork(i, 'in the hole').float() > 0.25)) return;
     const count = whole >= at ? x.count : Math.max(1, Math.round(x.count * 0.15));
-    return [{ thing: x.thing, count, state: x.state, ...(x.note ? { note: x.note } : {}) }];
+    const key = `${x.thing}/${x.state}/${x.note ?? ''}`;
+    out.set(key, { thing: x.thing, count: count + (out.get(key)?.count ?? 0), state: x.state, ...(x.note ? { note: x.note } : {}) });
   });
+  return [...out.values()].sort((p, q) => TELLING.indexOf(p.state) - TELLING.indexOf(q.state));
 }
 
 const LOOKS: Partial<Record<QuarterKind, Shows>> = {

@@ -21,23 +21,31 @@ export const pointed = signal<MoundId | undefined>(undefined);
 /** Pixels to a square of twenty metres: hills are drawn some seventy times too large for the map, but in proportion to each other. */
 const SIGN = 1.4;
 const HOUSE = -1;
+/** A map as broad as a telephone has no room for twelve names. */
+const NARROW = 620;
 
 interface Mark {
   id: number;
   name: string;
   no: number;
   sign: ReturnType<typeof hillSign>;
-  /** Half the breadth of the lettering. */
+  /** Half the breadth of the lettering, and of the number alone. */
   wide: number;
+  narrow: number;
 }
 /** Beside, over and under a hill, then the four corners: as on any good map, in this order. */
 const SIDES = ['right', 'left', 'below', 'above', 'upper right', 'lower right', 'upper left', 'lower left'] as const;
 type Side = (typeof SIDES)[number];
 
 /** Where the lettering stands beside a hill, from the middle of the hill to the beginning, middle or end of the line. */
-function beside(k: Mark, side: Side): { x: number; y: number; anchor: 'start' | 'middle' | 'end'; box: [number, number, number, number] } {
+function beside(k: Mark, side: Side, short = false): { x: number; y: number; anchor: 'start' | 'middle' | 'end'; box: [number, number, number, number] } {
   const s = k.sign;
   const w = k.wide * 2;
+  if (short) {
+    // A number alone keeps away from the names of others: "1 the house" would be somebody else.
+    const at = beside({ ...k, wide: k.narrow }, side);
+    return { ...at, box: [at.box[0] - 9, at.box[1], at.box[2] + 9, at.box[3]] };
+  }
   switch (side) {
     case 'right':
       return { x: s.right + 6, y: 4.5, anchor: 'start', box: [s.right + 4, -8, s.right + 8 + w, 8] };
@@ -64,8 +72,11 @@ const lies = (a: Box, b: Box): number => Math.max(0, Math.min(a[2], b[2]) - Math
  * On which side of its hill every name stands. Each takes the side that costs least: not on another name, not on another hill, not
  * out of the picture, and, with nothing else against it, where it stood before. A name that is in the way of another moves once
  * more, so that a hill between others does not go without room only because it had its turn last.
+ *
+ * After the eight sides for the name come the same eight for the number alone, which costs `short`: on a narrow map a number that
+ * can be looked up in the list says more than half a name.
  */
-export function lettered(names: readonly { boxes: readonly Box[]; last: number }[], hills: readonly Box[], from: number, to: number): number[] {
+export function lettered(names: readonly { boxes: readonly Box[]; last: number }[], hills: readonly Box[], from: number, to: number, short = 0): number[] {
   const out = names.map((n) => (n.last >= 0 ? n.last : 0));
   const placed = names.map(() => false);
   for (let sweep = 0; sweep < 5; sweep++) {
@@ -73,7 +84,7 @@ export function lettered(names: readonly { boxes: readonly Box[]; last: number }
     names.forEach((n, i) => {
       let least = Infinity, best = out[i]!;
       n.boxes.forEach((b, side) => {
-        let cost = side * 0.6 + (side === n.last ? -4 : 0) + 6 * (Math.max(0, from - b[0]) + Math.max(0, b[2] - to));
+        let cost = (side % SIDES.length) * 0.6 + (side < SIDES.length ? 0 : short) + (side === n.last ? -4 : 0) + 6 * (Math.max(0, from - b[0]) + Math.max(0, b[2] - to));
         names.forEach((m, j) => j !== i && (sweep > 0 || placed[j]) && (cost += 1.2 * lies(b, m.boxes[out[j]!]!)));
         hills.forEach((h, j) => j !== i && (cost += 0.5 * lies(b, h)));
         if (cost < least) [least, best] = [cost, side];
@@ -96,8 +107,8 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
 
   const marks = useMemo<Mark[]>(
     () => [
-      { id: HOUSE, no: 0, name: 'the house', wide: 27, sign: { d: '', left: 7, right: 7, up: 9, down: 6 } },
-      ...v.mounds.map((m) => ({ id: m.id, no: m.no, name: nameOf(m), wide: (`${m.no} ${nameOf(m)}`.length * 7) / 2, sign: hillSign(m, SIGN) })),
+      { id: HOUSE, no: 0, name: 'the house', wide: 27, narrow: 27, sign: { d: '', left: 7, right: 7, up: 9, down: 6 } },
+      ...v.mounds.map((m) => ({ id: m.id, no: m.no, name: nameOf(m), wide: (`${m.no} ${nameOf(m)}`.length * 7) / 2, narrow: `${m.no}`.length * 3.6, sign: hillSign(m, SIGN) })),
     ],
     [v.mounds.length, v.seed],
   );
@@ -139,10 +150,11 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
     const inSight = (s: (typeof spots)[number]): boolean => s.z > 0.1 && s.x > -40 && s.y > -40 && s.x < w + 40 && s.y < h + 40;
     const shown = spots.filter(inSight);
     const side = lettered(
-      shown.map((s) => ({ last: sides.current.get(s.k.id) ?? -1, boxes: SIDES.map((x): Box => (([a, b, c, d]) => [a + s.x, b + s.y, c + s.x, d + s.y] as const)(beside(s.k, x).box)) })),
+      shown.map((s) => ({ last: sides.current.get(s.k.id) ?? -1, boxes: [false, true].slice(0, s.k.no > 0 ? 2 : 1).flatMap((short) => SIDES.map((x): Box => (([a, b, c, d]) => [a + s.x, b + s.y, c + s.x, d + s.y] as const)(beside(s.k, x, short).box))) })),
       shown.map((s) => [s.x - s.k.sign.left - 1, s.y - s.k.sign.up - 1, s.x + s.k.sign.right + 1, s.y + s.k.sign.down + 1]),
       Math.max(4, left - 20),
       Math.min(w - 4, w - right + 20),
+      w < NARROW ? 45 : 400,
     );
     shown.forEach((s, i) => sides.current.set(s.k.id, side[i]!));
     spots.forEach((s) => {
@@ -153,8 +165,12 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
       el.querySelector<SVGElement>(`[data-name="${s.k.id}"]`)!.style.display = g.style.display;
       if (!seen) return;
       g.setAttribute('transform', `translate(${s.x.toFixed(1)} ${s.y.toFixed(1)})`);
-      const b = beside(s.k, SIDES[sides.current.get(s.k.id)!]!);
+      const way = sides.current.get(s.k.id)!;
       const text = el.querySelector(`[data-name="${s.k.id}"]`)!;
+      // What one points at has its whole name.
+      const short = way >= SIDES.length && !text.classList.contains('on');
+      const b = beside(s.k, SIDES[way % SIDES.length]!, short);
+      text.classList.toggle('short', short);
       text.setAttribute('x', (s.x + b.x).toFixed(1));
       text.setAttribute('y', (s.y + b.y).toFixed(1));
       text.setAttribute('text-anchor', b.anchor);
@@ -265,7 +281,7 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
           return (
             <text key={`n${k.id}`} data-name={k.id} class={`name${m ? '' : ' of-house'}${m && (lit === m.id || chosen?.id === m.id) ? ' on' : ''}`} onPointerEnter={() => m && (pointed.value = m.id)} onPointerLeave={() => (pointed.value = undefined)} onClick={() => m && pick(m)}>
               {m && <tspan class="no">{k.no}</tspan>}
-              {m ? ` ${k.name}` : k.name}
+              {m ? <tspan class="called"> {k.name}</tspan> : k.name}
             </text>
           );
         })}

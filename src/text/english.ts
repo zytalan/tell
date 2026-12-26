@@ -25,6 +25,8 @@ export interface Context {
   told: boolean;
   /** What "it" stands for is a measure of something that is many in English: "forty pounds of spices ... weigh them". */
   goods?: boolean;
+  /** Sentences of one author, who says of persons whether they are he or she. In an example that stands by itself nobody says. */
+  text?: true;
 }
 
 export const newContext = (hearsay = false): Context => ({ mentioned: new Set(), around: [], hearsay, told: false });
@@ -77,6 +79,8 @@ const VERBS: Record<string, Partial<VerbEnglish>> = {
 
 const NOUNS: Record<string, Partial<NounEnglish>> = {
   herd: { s: 'flock', p: 'flocks' },
+  bag: { prep: { at: 'in', to: 'into' } },
+  power: { mass: true },
   harvest: { prep: { at: 'at', 'in-time': 'at' } },
   feast: { prep: { at: 'at', 'in-time': 'at' } },
   'new-moon': { prep: { at: 'at', 'in-time': 'at' } },
@@ -108,6 +112,7 @@ const NOUNS: Record<string, Partial<NounEnglish>> = {
   loom: { prep: { at: 'on' } },
   chest: { prep: { at: 'on' } },
   thread: { prep: { at: 'on' } },
+  cloth: { prep: { at: 'on' } },
 };
 
 /** Where English has another word for being so than for a thing that is so: "I am well". */
@@ -245,9 +250,10 @@ function pronoun(x: NP, env: Env): [string, string, string, string] {
   if (h.p !== 3) return PRONOUN[`${h.p}${x.num ?? 'sg'}`]!;
   if (x.num === 'pl') return PRONOUN['they']!;
   if (h.sex) return PRONOUN[h.sex === 'f' ? 'she' : 'he']!;
-  // Without a hint it is a thing if there is one about; authors say of persons what they are.
+  // Without a hint it is a thing if there is one about, and in a text whether there is one or not: authors say of persons what they are.
   const near = env.ctx.around;
-  return PRONOUN[near.includes('it') ? (env.ctx.goods ? 'they' : 'it') : near.includes('he') ? 'he' : near.includes('she') ? 'she' : 'he']!;
+  if (near.includes('it')) return PRONOUN[env.ctx.goods ? 'they' : 'it']!;
+  return PRONOUN[env.ctx.text ? 'it' : near.includes('he') ? 'he' : near.includes('she') ? 'she' : 'he']!;
 }
 /** Whether a thing that is one in the text is taken up as many. */
 const goods = (x: NP, env: Env): boolean => x.head.t === 'pro' && x.head.p === 3 && x.num !== 'pl' && !x.head.sex && !x.dem && env.ctx.goods === true && env.ctx.around.includes('it');
@@ -674,7 +680,7 @@ function oblique(o: Oblique, c: Clause, env: Env, compared = false): string {
   if (id === 'home' && (o.role === 'at' || o.role === 'to') && !o.np.adj && !o.np.dem && !o.np.rel && (!o.np.of || (isPro(o.np.of) && o.role === 'to'))) return o.role === 'at' ? 'at home' : 'home';
   if (o.role === 'at' && id === 'home' && o.np.of) prep = 'in';
   if (o.role === 'as' && id && (OFFICE.has(id) || c.v === 'call') && !o.np.of && o.np.def === undefined && !o.np.adj) return join(prep, nounOf(id).s);
-  if (o.role === 'in-time' && id === 'night' && !o.np.of && !o.np.adj && !o.np.dem && !o.np.rel && o.np.count === undefined) return 'at night';
+  if (o.role === 'in-time' && (id === 'night' || (id === 'day' && o.np.def)) && !o.np.of && !o.np.adj && !o.np.dem && !o.np.rel && o.np.count === undefined && o.np.ord === undefined && o.np.num !== 'pl') return id === 'night' ? 'at night' : 'by day';
   if (o.role === 'in-time' && (o.np.head.t === 'name' || (id === 'day' && o.np.num === 'pl'))) prep = 'in';
   // "Every evening", "this year", "last year" need no preposition.
   if (o.role === 'in-time' && (o.np.count === 'every' || (o.np.count === 1 && id && ONCE.has(id) && !o.np.of) || (o.np.dem === 'this' && id !== 'day') || (o.np.adj?.includes('last') && !o.np.of && !o.np.rel))) return np({ ...o.np, ...(o.np.adj?.includes('last') ? { def: undefined, num: 'pl' } : {}) }, env).replace(/^last (\w+?)s$/, 'last $1');
@@ -1022,7 +1028,7 @@ export function rowName(x: SignRow): string {
 
 /** A whole text, one English sentence per utterance. */
 export function translate(us: readonly Utterance[], names: Names, hearsay = false): string[] {
-  const ctx = newContext(hearsay);
+  const ctx: Context = { ...newContext(hearsay), text: true };
   return us.map((u) => english(u, names, ctx));
 }
 

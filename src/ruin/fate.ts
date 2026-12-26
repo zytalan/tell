@@ -273,6 +273,7 @@ export class Papers {
     const square = pickOf(there.squaresOf(s, 'palace', 'temple'), r.fork('trophy')) ?? there.squaresOf(s, 'houses')[0];
     if (square === undefined) return gone(p, 'carried off', year, m, event);
     const out = this.use({ m: there, square, year, day: 0 }, p, r.fork('abroad'), event);
+    out.fate.taken = event;
     for (const f of out.finds) if (f.displaced === 'no' || f.displaced === 'dump') f.displaced = 'booty';
     return out;
   }

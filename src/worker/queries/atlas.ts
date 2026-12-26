@@ -4,7 +4,7 @@ import { dexp } from '../../kernel/index.ts';
 import type { LandmarkKind } from '../../planet/types.ts';
 import { DAWN, lectsOf } from '../../tongue/lects.ts';
 import type { World } from '../../world.ts';
-import { query } from './query.ts';
+import { patient, query, type Quiet, type Steps } from './query.ts';
 import { Teller } from './teller.ts';
 
 export interface GroundModel {
@@ -182,7 +182,7 @@ export interface NamesModel {
 }
 
 /** Names on the map in a year. They are those of the century: a name does not change between two years of a ruler. */
-export const names = query('tongues', (w: World, { year }: { year: number }): NamesModel => {
+export const names = patient('tongues', function* (w: World, { year }: { year: number }): Steps<NamesModel> {
   const { chronicle: c, history: h, planet: p } = w;
   const t = new Teller(w, year);
   const when = Math.min(Math.max(0, year), h.options.endYear - 1);
@@ -194,17 +194,28 @@ export const names = query('tongues', (w: World, { year }: { year: number }): Na
     const [god] = c.godsOf(id, when);
     if (god !== undefined && !chief.has(root(w, god))) chief.set(root(w, god), id);
   }
+  // The first time a century is asked about, each of these names has to be led through its sound laws: some hundred at a time.
+  const called = function* (ids: readonly number[], ref: (id: number) => { text: string }): Quiet<[number, string][]> {
+    const out: [number, string][] = [];
+    for (const id of ids) {
+      out.push([id, ref(id).text]);
+      yield;
+    }
+    return out;
+  };
+  const peoples = yield* called(alive, (id) => t.people(id));
+  const towns = yield* called(c.townsAt(when), (id) => t.town(id));
+  const states = yield* called(c.statesAt(when), (id) => t.state(id));
+  // What nobody lives near has no name.
+  const beside = new Map<number, number>();
+  for (const l of p.landmarks) {
+    if (l.kind === 'river' && l.prominence < 0.35) continue;
+    const comm = [l.centre, ...l.cells].map(speakers).find((x) => x >= 0) ?? nearestSpeakers(w, l.centre, when);
+    if (comm >= 0) beside.set(l.id, comm);
+  }
+  const landmarks = yield* called([...beside.keys()], (id) => t.landmark(id, beside.get(id)!));
   return {
-    year,
-    peoples: alive.map((id) => [id, t.people(id).text]),
-    towns: c.townsAt(when).map((id) => [id, t.town(id).text]),
-    states: c.statesAt(when).map((id) => [id, t.state(id).text]),
-    // What nobody lives near has no name.
-    landmarks: p.landmarks.flatMap((l) => {
-      if (l.kind === 'river' && l.prominence < 0.35) return [];
-      const comm = [l.centre, ...l.cells].map(speakers).find((x) => x >= 0) ?? nearestSpeakers(w, l.centre, when);
-      return comm < 0 ? [] : [[l.id, t.landmark(l.id, comm).text] as [number, string]];
-    }),
+    year, peoples, towns, states, landmarks,
     families: [...founders].map((id) => [id, t.people(id).text]),
     scripts: h.traditions.filter((x) => x.year <= when && (x.ended < 0 || when <= x.ended)).map((x) => [x.id, t.script(x.id).text.replace(/^the /, '')]),
     gods: [...chief].map(([god, comm]) => [god, t.god(god, comm).text]),

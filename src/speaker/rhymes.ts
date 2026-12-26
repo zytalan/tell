@@ -367,7 +367,7 @@ class Attic {
 
       const lore = new Lore(planet, h);
       const page = new Page();
-      new Formulary(lore, new Folk(lore), new Usage(lore), tradition, tongue, ch.stateOf(town, year), year).greet(page, [lore.patron(town), ...lore.gods(tongue, year)].filter((g, i, gs) => gs.findIndex((q) => q.deity.id === g.deity.id) === i), 'equal');
+      new Formulary(lore, new Folk(lore), new Usage(lore), tradition, tongue, ch.stateOf(town, year), year).greet(page, lore.pantheon(town, tongue, year), 'equal');
       const taught = tongues.lectOf(tongue, year);
       const whole = tongues.realise(page.utterances, taught, year, { salt: 'door' }).flatMap((w): First[] =>
         w.form === '' ? [] : [{ was: w.form, ...(w.concept !== undefined ? { concept: w.concept } : {}), ...(w.lexeme >= 0 ? { lexeme: w.lexeme } : {}), ...(w.name ? { name: true } : {}) }],

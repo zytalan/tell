@@ -70,7 +70,7 @@ export function worldSheet(t: Teller): SheetModel {
       rows: largest.map((x) => ({ left: about(c.populationOf(x, y)), text: glue(t.town(x), c.stateOf(x, y) >= 0 ? rich`, in ${t.state(c.stateOf(x, y))}` : '') })),
     });
   const wide = states.map((x) => ({ x, n: c.townsOf(x, y).length })).sort((a, b) => b.n - a.n || a.x - b.x).slice(0, 12);
-  if (wide.length > 0) parts.push({ t: 'list', head: `The largest states in ${y}`, show: 6, rows: wide.map(({ x, n }) => ({ left: count(n, 'town'), text: rich`${t.state(x)}, of the ${t.people(c.rulingPeopleOf(x, y))}` })) });
+  if (wide.length > 0) parts.push({ t: 'list', head: `The largest states in ${y}`, show: 6, rows: wide.map(({ x, n }) => ({ left: `${n} ${n === 1 ? 'town' : 'towns'}`, text: rich`${t.state(x)}, of the ${t.people(c.rulingPeopleOf(x, y))}` })) });
 
   const families = new Map<CommId, { peoples: number; heads: number }>();
   for (const x of alive) {

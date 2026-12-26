@@ -21,7 +21,8 @@ import { havePassed, haveRead, learnt, unread } from './read.ts';
 import { rowsOf, type Row } from './scene.ts';
 import { SignSheet } from './signs.tsx';
 import { Spoken, Telling } from './telling.tsx';
-import { aloud, turnVoice } from './voice.ts';
+import { VoiceSwitch } from './switch.tsx';
+import { undecided } from './voice.ts';
 import './house.css';
 
 /** What lies on the page: the choice, an evening that is being told, or the door that somebody else opens. */
@@ -97,7 +98,8 @@ export function House({ v, at }: PlaceProps) {
         )}
       </div>
       <div class="edge-of-page">
-        {!gone && <VoiceSwitch />}
+        {/* Until it has been turned for the first time it stands where one goes in (choosing.tsx). */}
+        {!gone && !(undecided.value && stage.t === 'choose' && again === undefined) && <VoiceSwitch />}
         {again !== undefined ? <Noted of={v.speaker.evenings[again]!.scene} who={v} /> : stage.t === 'told' && !on && v.speaker.evenings[stage.index] && !gone && <Noted of={v.speaker.evenings[stage.index]!.scene} who={v} />}
       </div>
       {on && <Hint />}
@@ -278,14 +280,6 @@ function Outside({ v }: { v: View }) {
       <p class="about">{typeset(who.about)}</p>
       <p class="row room">{v.season === 'winter' ? 'The winter is over.' : v.season === 'over' || v.season === 'answers' ? '' : 'One visits in winter.'}</p>
     </article>
-  );
-}
-
-function VoiceSwitch() {
-  return (
-    <button type="button" class="voice" role="switch" aria-checked={aloud.value} title="Words of the language are said as their line comes" onClick={() => turnVoice(!aloud.value)}>
-      The voice is {aloud.value ? 'on' : 'off'}
-    </button>
   );
 }
 

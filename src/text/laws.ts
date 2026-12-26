@@ -5,7 +5,7 @@
 import type { HEvent, PersonId, PolityId } from '../history/types.ts';
 import type { Desk, Scene } from './desk.ts';
 import { neat } from './economy.ts';
-import type { House, Small } from './folk.ts';
+import { rivalOf, type House, type Small } from './folk.ts';
 import type { Line } from './letters.ts';
 import type { Lore } from './lore.ts';
 import type { Page } from './page.ts';
@@ -68,7 +68,7 @@ const BANK: readonly Paragraph[] = [
   { id: 'liar', deed: (w) => does('to-lie', w, before(the('judge'))), then: (w, x) => (x.harsh ? will('lose', w, his('tongue')) : will('pay', w, x.fine('liar', 25))) },
   { id: 'grave', deed: (w) => does('open', w, a('grave')), then: (w) => will('bury', nobody, w) },
   { id: 'well', deed: (w) => does('throw', w, a('corpse'), to(the('well'))), then: (w) => will('dig', w, a('well', { adj: ['new'] })) },
-  { id: 'soldier', deed: (w) => does('send', w, his('slave'), to(the('war'))), then: (w) => will('take', the('slave'), his('field')) },
+  { id: 'soldier', deed: (w) => does('send', w, his('slave'), to(the('war'))), then: (w) => will('give', w, his('field'), r(the('slave'))) },
   { id: 'king', deed: (w) => does('to-curse', w, the('king')), then: (w) => will('lose', w, his('tongue')) },
   // Not about one man's deed.
   { id: 'builder', whole: () => [will('die', the('builder'), if_(does('kill', a('house'), of('owner', it))))] },
@@ -201,7 +201,7 @@ function ownStone(p: Page, s: Scene, h: House): void {
   const x = s.rng.fork('own').int(5);
   if (x === 0) p.say(dont('push', this1('stone')));
   else if (x === 1) p.say(does('see', named(h.god), you));
-  else if (x === 2) p.say(does('know', named(h.rival), it));
+  else if (x === 2) p.say(does('know', named(rivalOf(h, s.year)), it));
   else if (x === 3) s.f.curse(p, (w) => does('push', w, this1('stone')), [h.god], s.rng.fork('curse'), 1);
 }
 
@@ -251,6 +251,6 @@ export function laws(d: Desk): void {
   for (const h of d.folk.houses(town)) {
     const x = d.rng('stone', h.key);
     if (!x.chance(h.trade === 'farmer' ? 0.09 : 0.03 * h.wealth)) continue;
-    d.add({ key: `${h.key}/stone`, genre: 'boundary', year: x.between(h.from, h.to), day: x.fork('day').int(lore.yearDays), place: 'open', voice: h.head, comm: h.comm, support: 'stela', care: 0.5, write: (p, s) => ownStone(p, s, h) });
+    d.add({ key: `${h.key}/stone`, genre: 'boundary', year: x.between(h.from, Math.max(h.from, Math.min(h.to, h.head.died))), day: x.fork('day').int(lore.yearDays), place: 'open', voice: h.head, comm: h.comm, support: 'stela', care: 0.5, write: (p, s) => ownStone(p, s, h) });
   }
 }

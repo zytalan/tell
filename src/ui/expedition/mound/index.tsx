@@ -1,12 +1,12 @@
 /** A mound: the plan and the order at the left, the section in the middle, what the week and the layers brought at the right. */
 import { useEffect, useMemo } from 'preact/hooks';
 import type { MoundView, SquareNo, View } from '../../../game/types.ts';
-import { Hear } from '../../parts/hear.tsx';
 import { go, point, type Line } from '../../router.ts';
 import { Walked } from '../country/card.tsx';
 import type { PlaceProps } from '../index.tsx';
 import { cuts } from '../play.ts';
 import { Teams } from '../teams.tsx';
+import { HearHer } from '../voice.tsx';
 import { nameOf, taken } from '../words.tsx';
 import { Layers, soFar } from './layers.tsx';
 import { isOn, lineLength, lineThrough, shownOn } from './line.ts';
@@ -30,7 +30,7 @@ export function MoundPage({ v, at }: PlaceProps) {
 
 function Sheet({ v, m, at }: { v: View; m: MoundView; at: PlaceProps['at'] }) {
   const given = at.square !== undefined && at.square < m.w * m.h ? at.square : undefined;
-  const square = useMemo(() => given ?? firstSquare(v, m), [given, m.id]);
+  const square = useMemo(() => given ?? firstSquare(v, m), [given, m.id, v]);
   const line: Line = at.line && at.line.at < (at.line.along === 'row' ? m.h : m.w) ? at.line : lineThrough(m, square, 'row');
   const shown = useMemo(() => shownOn(v, cuts.value, m, line), [v, cuts.value, m, line.along, line.at]);
 
@@ -54,7 +54,7 @@ function Sheet({ v, m, at }: { v: View; m: MoundView; at: PlaceProps['at'] }) {
       <div class="where">
         <header>
           <h1>
-            <span title={taken(m.name)}>{nameOf(m)}</span> <Hear say={[m.name]} what={nameOf(m)} />
+            <span title={taken(m.name)}>{nameOf(m)}</span> <HearHer say={[m.name]} what={nameOf(m)} />
           </h1>
           <p class="quiet">
             Mound {m.no}, {Math.round(m.km)} km from the house. {m.built === 'daub' ? 'Clay and wattle' : m.built === 'timber' ? 'Timber' : m.built === 'stone' ? 'Stone' : 'Mud brick'}, {LIES[m.lies]}. {soFar(v, m)}

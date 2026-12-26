@@ -3,7 +3,8 @@
  *
  * There are two. The first makes the world and answers for the map, the history and the languages, which takes a moment.
  * What concerns writing can take seconds (three thousand texts of one town, the wear of a script through a thousand
- * years), and nobody should have to wait behind it: a second worker with the same world answers for that.
+ * years), and nobody should have to wait behind it: a second worker with the same world answers for that, as soon as it
+ * has taken up the world. What takes longer than a moment is answered piece by piece (`steps` in queries/query.ts).
  */
 import { signal } from '@preact/signals';
 import { useLayoutEffect, useState } from 'preact/hooks';
@@ -29,13 +30,26 @@ export const opening = signal<Opening | undefined>(undefined);
 export const knows = (stage: Stage): boolean => opening.value?.known.includes(stage) ?? false;
 export const ready = (): boolean => (opening.value?.known.length ?? 0) === STAGE_ORDER.length;
 
+/** What has been heard of an answer that takes its time, and what is being done for the rest. */
+interface SoFar {
+  value: unknown;
+  doing: string;
+}
+
+/** A question that was asked, and whoever wants to hear of it before it is answered in full. */
+interface Question {
+  answer: Promise<unknown>;
+  soFar?: SoFar;
+  ears: Set<(x: SoFar) => void>;
+}
+
 const REMEMBERED = 240;
-const answers = new Map<string, Promise<unknown>>();
+const answers = new Map<string, Question>();
 const settled = new Map<string, unknown>();
-const open_ = new Map<number, { resolve(x: unknown): void; reject(e: Error): void; ask: Extract<ToWorker, { t: 'ask' }> }>();
+const open_ = new Map<number, { resolve(x: unknown): void; reject(e: Error): void; hear(x: SoFar): void; ask: Extract<ToWorker, { t: 'ask' }> }>();
 const workers: Partial<Record<Role, Worker>> = {};
-/** The world the second worker has, and whether it has given up. */
-let second: { seed?: string; broken: boolean } = { broken: false };
+/** The world the second worker has or is taking up, whether it has all of it, and whether it has given up. */
+let second: { seed?: string; ready: boolean; broken: boolean } = { ready: false, broken: false };
 let count = 0;
 
 function line(role: Role): Worker {
@@ -53,11 +67,15 @@ function line(role: Role): Worker {
 
 const send = (m: ToWorker, role: Role = 'first'): void => line(role).postMessage(m);
 
-/** Questions about writing and about texts. */
-const WRITING = new Set<QueryName>(['signs', 'papers', 'standsIn', 'thing', 'grammar', 'dictionary', 'find', 'voices', 'relics']);
-const about = (query: string, args: unknown): Role => {
+/** Questions for which texts have to be read: they wait until the second worker has unpacked. */
+const READING = new Set<QueryName>(['papers', 'standsIn', 'thing', 'object', 'wording', 'grammar', 'dictionary', 'find', 'voices', 'relics']);
+/** Those about writing go to it as well, but straight after the opening the first answers them sooner. */
+const about = (query: QueryName, args: unknown): Role => {
+  if (second.broken) return 'first';
+  if (READING.has(query)) return 'second';
   const kind = query === 'sheet' ? (args as Args<'sheet'>).kind : undefined;
-  return !second.broken && (WRITING.has(query as QueryName) || kind === 'script' || kind === 'sign' || kind === 'document') ? 'second' : 'first';
+  const writing = query === 'signs' || query === 'strokes' || kind === 'script' || kind === 'sign' || kind === 'document';
+  return writing && second.ready && second.seed === opening.peek()?.seed ? 'second' : 'first';
 };
 
 /** Let the second worker take up the world, once the first has all of it. */
@@ -65,6 +83,7 @@ function follow(): void {
   const now = opening.peek();
   if (!now || !ready() || second.broken || second.seed === now.seed) return;
   second.seed = now.seed;
+  second.ready = false;
   send({ t: 'open', seed: now.seed, role: 'second' }, 'second');
 }
 
@@ -72,26 +91,39 @@ function follow(): void {
 function forgo(why: string): void {
   console.warn(`The second worker stopped: ${why}`);
   second.broken = true;
-  for (const o of open_.values()) if (WRITING.has(o.ask.query as QueryName) || o.ask.query === 'sheet') send(o.ask);
+  for (const [id, o] of open_) if (lent.has(id)) send(o.ask);
+  lent.clear();
 }
+
+/** Questions that the second worker was given. */
+const lent = new Set<number>();
 
 /** The second worker. Its stages are nobody's concern. */
 function overhear(m: FromWorker): void {
-  if (m.t === 'answer' || m.t === 'failed') hear(m);
+  if (m.t === 'answer' || m.t === 'failed' || m.t === 'sofar') hear(m);
+  else if (m.t === 'stage') second.ready ||= m.seed === second.seed && m.stage === STAGE_ORDER.at(-1);
   else if (m.t === 'lacks') send({ t: 'lend', seed: m.seed, stage: m.stage });
   else if (m.t === 'broken') forgo(m.why);
 }
+
+const over = (id: number): void => {
+  open_.delete(id);
+  lent.delete(id);
+};
 
 function hear(m: FromWorker): void {
   const now = opening.peek();
   switch (m.t) {
     case 'answer':
       open_.get(m.id)?.resolve(m.value);
-      open_.delete(m.id);
+      over(m.id);
       return;
     case 'failed':
       open_.get(m.id)?.reject(new Error(m.why));
-      open_.delete(m.id);
+      over(m.id);
+      return;
+    case 'sofar':
+      open_.get(m.id)?.hear({ value: m.value, doing: m.doing });
       return;
     case 'progress':
       if (now?.seed === m.seed) opening.value = { ...now, event: m.event, fresh: true };
@@ -122,22 +154,31 @@ export function openWorld(seed: string): void {
 }
 
 /** Ask about the open world. The answer comes as soon as the stage it needs is known; the same question is sent once. */
-export function ask<Q extends QueryName>(query: Q, args: Args<Q>): Promise<Answer<Q>> {
+export const ask = <Q extends QueryName>(query: Q, args: Args<Q>): Promise<Answer<Q>> => question(query, args).answer as Promise<Answer<Q>>;
+
+function question<Q extends QueryName>(query: Q, args: Args<Q>): Question {
   const seed = opening.peek()?.seed;
-  if (seed === undefined) return Promise.reject(new Error('No world is open'));
+  if (seed === undefined) return { answer: Promise.reject(new Error('No world is open')), ears: new Set() };
   const key = `${query} ${JSON.stringify(args)}`;
-  let p = answers.get(key);
-  if (p) {
+  const old = answers.get(key);
+  if (old) {
     // Move to the end: the oldest go first.
     answers.delete(key);
-    answers.set(key, p);
-    return p as Promise<Answer<Q>>;
+    answers.set(key, old);
+    return old;
   }
-  p = put(seed, query, args);
-  answers.set(key, p);
-  p.then(
+  const ears: Question['ears'] = new Set();
+  const q: Question = {
+    ears,
+    answer: put(seed, query, args, (x) => {
+      q.soFar = x;
+      ears.forEach((ear) => ear(x));
+    }),
+  };
+  answers.set(key, q);
+  q.answer.then(
     (x) => {
-      if (answers.get(key) === p) settled.set(key, x);
+      if (answers.get(key) === q) settled.set(key, x);
     },
     () => answers.delete(key),
   );
@@ -146,16 +187,19 @@ export function ask<Q extends QueryName>(query: Q, args: Args<Q>): Promise<Answe
     answers.delete(oldest);
     settled.delete(oldest);
   }
-  return p as Promise<Answer<Q>>;
+  return q;
 }
 
-function put<Q extends QueryName>(seed: string, query: Q, args: Args<Q>): Promise<Answer<Q>> {
+function put<Q extends QueryName>(seed: string, query: Q, args: Args<Q>, hear: (x: SoFar) => void = () => {}): Promise<Answer<Q>> {
   const id = ++count;
-  const question = { t: 'ask', id, seed, query, args } as const;
-  const p = new Promise<Answer<Q>>((resolve, reject) => open_.set(id, { resolve: resolve as (x: unknown) => void, reject, ask: question }));
+  const ask = { t: 'ask', id, seed, query, args } as const;
+  const p = new Promise<Answer<Q>>((resolve, reject) => open_.set(id, { resolve: resolve as (x: unknown) => void, reject, hear, ask }));
   const role = about(query, args);
-  if (role === 'second') follow();
-  send(question, role);
+  if (role === 'second') {
+    lent.add(id);
+    follow();
+  }
+  send(ask, role);
   return p;
 }
 
@@ -173,22 +217,29 @@ export interface Asked<T> {
   error?: Error;
   /** The value belongs to an earlier question; the new answer is on its way. */
   late: boolean;
+  /** The value is not all of it yet: what is being done for the rest. */
+  doing?: string;
 }
 
 /** `ask` for components. While a new answer is on its way the old one stays, so that nothing flickers. */
 export function useAsk<Q extends QueryName>(query: Q, args: Args<Q> | undefined): Asked<Answer<Q>> {
   const key = args === undefined ? '' : `${opening.value?.seed} ${query} ${JSON.stringify(args)}`;
-  const [state, set] = useState<{ key: string; value?: Answer<Q>; error?: Error }>({ key: '' });
+  const [state, set] = useState<{ key: string; value?: Answer<Q>; error?: Error; doing?: string }>({ key: '' });
   // Before the next picture, not after it: on a slow card a picture takes longer than the answer.
   useLayoutEffect(() => {
     if (args === undefined) return undefined;
+    const q = question(query, args);
+    const ear = (x: SoFar): void => set({ key, value: x.value as Answer<Q>, doing: x.doing });
     let here = true;
-    ask(query, args).then(
-      (value) => here && set({ key, value }),
+    if (q.soFar && known(query, args) === undefined) ear(q.soFar);
+    q.ears.add(ear);
+    q.answer.then(
+      (value) => here && set({ key, value: value as Answer<Q> }),
       (error: Error) => here && set({ key, error }),
     );
     return () => {
       here = false;
+      q.ears.delete(ear);
     };
   }, [key]);
   if (state.key === key) return { ...state, late: false };

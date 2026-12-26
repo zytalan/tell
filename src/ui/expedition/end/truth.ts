@@ -13,7 +13,7 @@ export interface Turn {
 }
 
 /** The openings in their order. What there is nothing of has no page: no papers, no story if none was told. */
-export function turns(r: Pick<Reveal, 'questions' | 'signs' | 'chronicle' | 'story' | 'fates' | 'rhymes'>): Turn[] {
+export function turns(r: Pick<Reveal, 'questions' | 'signs' | 'chronicle' | 'story' | 'fates' | 'rhymes' | 'recorders'>): Turn[] {
   return [
     { chapter: 'The answers' },
     ...r.questions.map((_, question): Turn => ({ chapter: 'The questions', question })),
@@ -21,7 +21,7 @@ export function turns(r: Pick<Reveal, 'questions' | 'signs' | 'chronicle' | 'sto
     ...(r.chronicle.length > 0 ? [{ chapter: 'The country' } as const] : []),
     ...(r.story.length > 0 ? [{ chapter: 'The story' } as const] : []),
     ...(r.rhymes ?? []).map((_, rhyme): Turn => ({ chapter: 'By heart', rhyme })),
-    ...(r.fates.length > 0 ? [{ chapter: 'The papers' } as const] : []),
+    ...(r.fates.length > 0 || r.recorders.some((b) => b.notes.length > 0) ? [{ chapter: 'The papers' } as const] : []),
     { chapter: 'The house' },
     { chapter: 'What is left' },
   ];
@@ -68,10 +68,43 @@ export function misplaced(layers: ChronicleReveal['layers']): Set<number> {
   }
 }
 
-/** "In 5875 the children ..." has its year at the edge, and then goes on: "The children ...". */
-export function dated(text: string): { year?: number; about?: true; text: string } {
-  const m = /^(In|About) (\d{3,4}),? (.)/.exec(text);
-  return m ? { year: Number(m[2]), ...(m[1] === 'About' ? { about: true as const } : {}), text: m[3]!.toUpperCase() + text.slice(m[0].length) } : { text };
+/** A stretch of the way of a rhyme: what stands at the edge of the page, and the sentences. */
+export interface Step {
+  when: string;
+  text: string;
+  /** What was written, if the last sentence ends with it. */
+  quotes?: string;
+}
+
+const DATED = /^(In|About|Until) (\d{3,4}),? (.)/;
+/** The sentence that says how much of it is left. It speaks of today, wherever it stands. */
+const BALANCE = /^(Of the .* left after|In [a-z-]+ centuries nothing)/;
+
+/**
+ * The way from the first mouth to the last as a chronicle. A year with which a sentence begins stands at the edge ("In 5875 the
+ * children ..." goes on as "The children ..."); sentences without one belong to what was told before them; how much is left comes last.
+ */
+export function wayDown(way: readonly string[]): Step[] {
+  const steps: (Step & { year: number })[] = [];
+  for (const sentence of way) {
+    const m = DATED.exec(sentence);
+    const last = steps.at(-1);
+    if (m) steps.push({ year: Number(m[2]), when: m[1] === 'In' ? m[2]! : `${m[1]!.toLowerCase()} ${m[2]}`, text: m[3]!.toUpperCase() + sentence.slice(m[0].length) });
+    else if (BALANCE.test(sentence)) steps.push({ year: Infinity, when: 'today', text: sentence });
+    else if (last) last.text += `${last.text && ' '}${sentence}`;
+    else steps.push({ year: -Infinity, when: '', text: sentence });
+    // What follows is told after the quotation, and not behind it.
+    const now = steps.at(-1)!;
+    const q = /^(.*:) "([^"]*)"$/.exec(now.text);
+    if (q) {
+      steps[steps.length - 1] = { ...now, text: q[1]!, ...(q[2] ? { quotes: q[2] } : {}) };
+      steps.push({ year: now.year, when: '', text: '' });
+    }
+  }
+  return steps
+    .filter((x) => x.text !== '')
+    .sort((a, b) => a.year - b.year)
+    .map(({ year: _, ...x }) => x);
 }
 
 /** Below this two lines have nothing to do with each other that one could hear. */

@@ -4,6 +4,7 @@ import type { ContextView, LayerId, LayerView, MoundView, PieceView, Said, Thing
 import type { Form } from '../../tongue/types.ts';
 import { nameCase, scholar } from '../../tongue/phon/ipa.ts';
 import { Hear } from '../parts/hear.tsx';
+import { HearHer } from './voice.tsx';
 
 /** A name as one writes it on a map, without the marks of the notebook. The catch in the throat is set as a proper apostrophe. */
 export const named = (form: Form): string => nameCase(form).replace(/'/g, '\u2019');
@@ -81,7 +82,7 @@ export function Sentence({ of, names, quiet }: { of: Said; names?: boolean; quie
         return (
           <span key={i} class="heard">
             {names === false ? <i class="word">{written}</i> : <span title={taken(form)}>{written}</span>}
-            {!quiet && <Hear say={[form]} what={written} />}
+            {!quiet && (names === false ? <Hear say={[form]} what={written} /> : <HearHer say={[form]} what={written} />)}
           </span>
         );
       })}

@@ -1,8 +1,8 @@
 # The browser app
 
 What is built: the worker and its queries, the opening (title and prologue), the globe, the ruler of years, the river of
-languages, and the sheets about the world, peoples, towns, states, persons, events, landmarks, languages, words, scripts,
-signs and documents. Order: `docs/spec/ui.md`. Not built yet: sheets for gods and wars of their own; search.
+languages, looking up, and the sheets about the world, peoples, towns, states, persons, gods, wars, events, landmarks,
+languages, words, scripts, signs and documents. Order: `docs/spec/ui.md`.
 
 ## Running it
 
@@ -11,6 +11,13 @@ signs and documents. Order: `docs/spec/ui.md`. Not built yet: sheets for gods an
 
 The prepared file is fetched only by the development server. Without it (and in the built app) the world is made in the
 worker, about a minute, and kept in IndexedDB. In development `window.globe` is the `GlobeView`.
+
+    npx vite build                                   # the page for the public, in dist/
+    node test/ui-built.mjs --pictures out/tmp/x      # whether that runs in a frame that allows nothing (three minutes)
+    node test/ui-pictures.mjs --at observe/a/town/170 --widths 1440,390 --paper day,night     # needs the development server
+
+While others change files, the development server may hand out a module twice (one old, one new): two copies of a signal then
+do not know of each other, and a page waits for ever. Load it again before looking for a mistake.
 
 `npm run cli -- plate` writes `src/ui/title-plate.json`, the tablet of the title page: a real document of world `a`, chosen
 for few and large signs. Its caption stands under the scale, never on the object. The lamp moves by itself only where the
@@ -30,10 +37,18 @@ card draws fast enough; on slow ones the sharp still picture stays.
 | `src/worker/queries/sheets/language.ts`, `word.ts` | languages and words; `grammar.ts` beside the folder answers what takes the whole language: grammar and dictionary |
 | `src/worker/queries/descent.ts` | the way of a word as strands that run together: law by law, from lender to borrower, from parts to the whole |
 | `src/worker/queries/letters.ts` | which sound of a form answers which sound of the form before |
+| `src/worker/queries/writing.ts`, `signs.ts` | what a sign looked like in a year, who wrote with it; the table of signs, the figures, the row |
+| `src/worker/queries/papers.ts`, `library.ts` | the texts of a town in a list; every text there is, chapter by chapter, and who speaks of whom |
+| `src/worker/queries/voices.ts` | what people wrote about a war, a god, a person, an event: a few sentences out of their own texts |
+| `src/worker/queries/relics.ts` | the row of signs, the beginning of letters and the numbers as they went once and as they go now |
+| `src/worker/queries/find.ts` | the register for looking up: names, words, meanings, titles |
 | `src/worker/queries/rich.ts` | text with references, and the parts a sheet can have |
+| `src/worker/queries/query.ts` | what a question is, and answers in steps (`patient`) |
 | `src/ui/client.ts` | `ask`, `useAsk`: questions to the worker, the last 240 answers remembered |
 | `src/ui/router.ts` | the address behind the hash; `SHEETS` lists what has a sheet, all else is plain text |
-| `src/ui/observatory/` | the page, its state (`state.ts`), ruler (`time.tsx`), key, prologue, and `sheet.tsx`, which draws any sheet |
+| `src/ui/title.tsx`, `worlds.ts` | the first page, and the worlds it offers |
+| `src/ui/frame.ts` | what a page has to do by itself in a frame without an origin: workers from their text, forms |
+| `src/ui/observatory/` | the page, its state (`state.ts`), ruler (`time.tsx`), key, prologue, looking up (`lookup.tsx`), and `sheet.tsx`, which draws any sheet |
 | `src/ui/parts/` | `Thing`, `Word` and `Words` (links), `Hear` (the voice), `Plate` (an object to turn), `drawings.tsx` (curve, spans, kin, chain), `language.tsx`, `path.tsx` with `weave.ts` (the threads of a word; pure geometry) |
 | `src/ui/fonts/` | "Sounds": Gentium Plus 6.2 cut down to phonetic letters and all accents, under another name as its licence asks |
 | `src/view/globe/` | the globe; knows nothing of Preact |
@@ -52,7 +67,90 @@ card draws fast enough; on slow ones the sharp still picture stays.
 A question of another shape goes into `src/worker/queries/index.ts` and is asked with `useAsk('name', args)`.
 
 4. What costs more than a tenth of a second is a part of kind `later`: the sheet comes at once, and the part asks its own
-   question when it is shown.
+   question when it is shown. Give it a sentence in `DOING` (`sheet.tsx`): waiting is never without a word.
+5. What still takes long then is a `patient` question. It is a generator that yields what it has so far and what it is doing
+   now (`{ value, doing }`), or nothing when there is nothing new to show; no step should take longer than a tenth of a
+   second. In Node and in tests it runs through at once.
+
+## Who answers
+
+The world lives in two workers. The first makes it (or takes it from the shelf) and answers for the map, the history and the
+languages; the second takes up the same world a little later and reads the texts, which takes longer. `READING` in
+`client.ts` lists the questions that go to the second. Signs, documents and scripts go there too once it is ready. Without
+storage the first lends the second its stages.
+
+A worker does patient questions for 24 ms at a time, the newest first, and lets every short question pass between two turns.
+Thus a sheet never waits for the voices of the sheet before it. Names of the neighbouring centuries are worked out when
+there is nothing else to do.
+
+One thing cannot be divided from here: `plansOf(town)` (`src/text`) plans everything that was ever written in a town in one
+piece, 2 to 5 seconds for the three greatest towns of world `a` when it is asked for the first time. The voices of the war
+114 wait for it. If it came century by century, they would come one after the other.
+
+## Waiting
+
+Nobody waits without a word. The prologue says what is being made, in the numbers of this world; a page whose code is on its way
+says so (`lazy.tsx`), and so do the globe until its plate is cut, the key until the names are there, the sheet, each later part
+of it, and the black plate until the object lies on it (`Dark` in `plate.tsx`). What is usually there at once has the class
+`soon`: the words come only after a third of a second. `test/ui-pictures.mjs` waits until none of `.prologue`, `.wait`,
+`.waiting`, `.coming`, `.late` is left on the page.
+
+## The first page
+
+A game that was begun comes first, then the two ways, then the worlds in one list: those that are offered, up to three opened
+before, and a word of one's own, which counts as soon as something is written there. The mark in the margin is that of the list
+of layers. The worlds are those of `src/game/offered.ts` if there is such a file (any list of things with a `seed` and a
+sentence will do), otherwise three out of `docs/notes/game.md`. Beginning a game always asks the engine for a new one
+(`openGame(seed, undefined, { begin: true })`), which finds the free place; a game from a file goes the same way. Where the
+browser keeps nothing the list has only the game that lies on the table, from the signal `game` of the expedition.
+
+## Keys, and narrow pages
+
+- Everything can be reached with the tab key, in the order of reading, and what has the hand has a ring. Whoever opens a sheet
+  with the keys has the hand on its title, so that the arrows scroll it; on closing it goes back to the globe or the river.
+  With the mouse the hand is not moved, and no ring is shown.
+- `/` looks something up, Escape closes, arrows turn the globe, move the river and the year.
+- Up to 760 px the page is a column: words, globe, key, links, ruler. The globe lies between the words above and below it
+  (`between` in `observatory.tsx` measures them); the key is there where the page is at least twice as high as broad. A sheet is
+  a drawer over the lower half.
+- On wide pages the globe takes the whole height, unless the links would lie on it; then it begins below them.
+- The class of a sheet is `of-<kind>`. The bare names of kinds mean other things in the drawings (`.word`, `.event`).
+
+## The build for the public
+
+`dist/` is one page, one classic script, one stylesheet and six workers, 7 MB, and asks nobody else for anything. It runs from any
+folder and in `<iframe sandbox="allow-scripts">`. There the origin is `null`, and this is refused:
+
+- Modules, fonts and data from files (they are asked for with CORS). So the script is classic (`format: 'iife'`, no
+  chunks), the fonts lie in the stylesheet, `import()` is only a way of writing. Everything lies in one folder, since such a
+  script finds its workers from the address of the page.
+- Workers from files. Each worker's file is wrapped so that a page can load it as a script, where it only leaves its text; a
+  worker is then made from a blob (`either` in `vite.config.ts`, `Stand` in `frame.ts`). Whoever writes `new Worker(new URL(...),
+  { type: 'module' })` need not know.
+- Storage: it throws. Worlds are then made anew in every page, and by the expedition once more, because its worker cannot see
+  what the Observatory's has made; games live as long as the page.
+- Sending forms, without so much as an event. `frame.ts` tells the form itself.
+- Changing the address, perhaps. The page keeps its address in memory (`travel`, `hereNow` in `router.ts`) and only repeats it
+  behind the hash; links with `#/` are followed by the page and not by the browser. So never write `location.hash`.
+- Printing: the button is missing in any frame.
+
+The names of files carry a fingerprint, the workers' too. `demo/` is served in development only.
+
+## Looking up
+
+One field at the top of the page; `/` opens it from everywhere. The register (`find.ts`) does not exist beforehand: it is
+written while somebody looks, and every answer says what is not in it yet. The page asks again until it is complete. Letters
+count as one types them, without accents (`fold`); a meaning gives the word in every language that is spoken.
+
+## Gods, wars, voices, rhymes
+
+- A god is one through all peoples that took it over; its names are words, and its sheet shows how they grew apart.
+- A war lists how the two sides stood when it began, side by side, what happened, and what led to it as the history has it.
+- `voices` reads the texts of the towns that had a part in it, town by town, and quotes the sentences that name it. No quote is
+  made for the purpose: each is a link to its document. It says how many towns were looked through, and when nobody wrote.
+- The rhyme (`parts/rhyme.tsx`): above, each piece as it was when somebody last knew what it was; below the line, what is said
+  in the present; where a piece is lost, the year by which nobody said it any more. Pieces that grew into a word of the last
+  language hang on one bracket, with the word beneath. The facts are those of `src/speaker/rhymes.ts`.
 
 ## Languages and words
 

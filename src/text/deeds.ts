@@ -25,10 +25,11 @@ export interface Ware {
 const emptyHands = with_(c('hand', { num: 'pl', adj: ['empty'], def: false }));
 
 /** The end of every deed: how it was sealed, who saw it, when. */
-function sealed(p: Page, s: Scene, parties: NP, ws: readonly Small[], x: { fine?: number; oath?: boolean; hands?: [Small, Small] } = {}): void {
+function sealed(p: Page, s: Scene, parties: NP | Small, ws: readonly Small[], x: { fine?: number; oath?: boolean; hands?: [Small, Small] } = {}): void {
+  const [who_, own] = 'ref' in parties ? [named(parties), he(parties)] : [parties, they];
   if (x.hands) s.f.gesture(p, x.hands[0], x.hands[1]);
   if (x.fine) s.f.breach(p, s.eco.pay(x.fine, s.year), s.gods);
-  if (x.oath ?? s.rng.fork('oath').chance(0.5)) s.f.oath(p, parties, s.gods, s.rng.fork('king').chance(0.6) ? s.king : undefined);
+  if (x.oath ?? s.rng.fork('oath').chance(0.5)) s.f.oath(p, who_, own, s.gods, s.rng.fork('king').chance(0.6) ? s.king : undefined);
   s.f.witnesses(p, ws);
   s.f.dated(p, s.year, s.day, s.town, true);
 }
@@ -100,7 +101,7 @@ export function loan(p: Page, s: Scene, l: Loan, ws: readonly Small[]): void {
   ];
   p.say(l.interest > 0 ? s.f.one('interest', share)() : is(it, without(c('interest'))));
   if (l.pledge) p.say(is(l.pledge, c('pledge')));
-  sealed(p, s, named(l.debtor), ws, l.grain ? {} : { fine: l.sum * 0.5 });
+  sealed(p, s, l.debtor, ws, l.grain ? {} : { fine: l.sum * 0.5 });
 }
 
 /** A line under a loan: part of it came back. */
@@ -223,10 +224,10 @@ export function release(p: Page, s: Scene, owner: Small, slave: Small, ws: reado
       did('turn', he(slave), to(the('sun'))),
     ]),
   );
-  p.say(does('have', some('no', 'person'), c('power'), over(he(slave))));
+  p.say(does('have', some('no', 'person'), c('power', { def: false }), over(he(slave))));
   p.say(will('serve', named(slave), named(owner), while_(does('live', named(owner)))));
   p.say(may('go', he(slave), 'then', to(c('place', { count: 'every', rel: does('want', he(slave), gap()) }))));
-  sealed(p, s, named(owner), ws, { oath: true });
+  sealed(p, s, owner, ws, { oath: true });
 }
 
 /** Two purses in one bag. */

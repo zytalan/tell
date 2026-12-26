@@ -155,10 +155,11 @@ function Leaf({ there }: { there: boolean }) {
 /** A summer may bring nothing with writing on it. */
 function Nothing() {
   const told = desk.value?.evidence.words.length ?? 0;
+  const worn = piece.value !== undefined;
   return (
     <article class="nothing">
       <h1>Nothing to read yet</h1>
-      <p>No piece with writing on it has come out of the ground.</p>
+      <p>{worn ? 'On the pieces that were found the signs are too few, or too worn, to tell them apart.' : 'No piece with writing on it has come out of the ground.'}</p>
       <p>
         {told > 0 && (
           <>
@@ -179,7 +180,7 @@ function Nothing() {
 }
 
 function Sheet() {
-  if (!script.value && ['text', 'signs', 'words', 'laws'].includes(sheet.value)) return <Nothing />;
+  if (!script.value && (['signs', 'words', 'laws'].includes(sheet.value) || (sheet.value === 'text' && piece.value === undefined))) return <Nothing />;
   switch (sheet.value) {
     case 'text':
       return <TextSheet />;

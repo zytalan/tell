@@ -75,6 +75,13 @@ Order: `docs/spec/ui-house.md`. This file says what stands where, why, and what 
   squares and a ring if it lay where somebody dug.
 - The country shows layers in the player's order with the true years. Marked are only layers that cannot have lain there: `misplaced`
   takes out, one after another, the layer that contradicts most others, until none does. Layers that overlap in time never count.
+- What is said by heart (`heart.tsx`), one opening for each: at the left today's lines and the old ones, beat under beat, a thread between
+  a line and the one it comes from; what was lost or never heard stands in grey. "Hear both" says a line of today in the speaker's
+  voice and then its old line in a child's. At the right the way from there to here as a chronicle: `wayDown` in `truth.ts` takes the
+  sentences of `RhymeReveal.way` apart by their years. Which place of the old row a beat comes from is worked out by likeness
+  (`linesBack`): the contract does not say it, though `src/speaker/rhymes.ts` knows it.
+- The papers: at the right what became of texts that would have settled a question, at the left what the writers of the notebooks did not
+  hear (`Reveal.recorders`).
 - The house: the curve twice, once over all the years, once over one life in steps, where every step is a person. Under the life the
   sheet in the old signs, now with what it says.
 - Last the two numbers and a link into the Observatory: the town most was dug at, in the middle of the layer that was dug in most

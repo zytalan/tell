@@ -61,7 +61,7 @@ async function timed(name, button, where) {
 
 const since = Date.now();
 await page.goto(`${url}#/`);
-await page.locator('.seed input').fill(seed);
+await page.locator('.worlds .own input').fill(seed);
 await shot('title');
 await page.getByText('Begin an expedition').first().click();
 await page.waitForSelector('.morning', { timeout: 300000 });
@@ -73,65 +73,98 @@ await page.waitForSelector('.mounds');
 await page.waitForTimeout(2500);
 await shot('country');
 
-/** The mound with the most height, then the next ones. */
-const heights = [];
-const list = await page.locator('.mounds li').count();
-for (let i = 0; i < list; i++) {
-  await page.locator('.mounds li a').nth(i).click();
-  await page.waitForSelector('.card h1');
-  heights.push([i, Number(/([\d.]+) m high/.exec(await text('.card'))?.[1] ?? 0)]);
-}
-heights.sort((a, b) => b[1] - a[1]);
+const refusals = [];
+const refused = async () => {
+  for (const x of await page.locator('.refused').allInnerTexts()) if (x) refusals.push(x);
+};
+
+/** Mounds as somebody takes them up who goes by the list: those the letter names, then the others, the nearest first. */
+const names = (await page.locator('.mounds li a > span').allInnerTexts()).map((x) => x.replace(/[\s\d]+$/, ''));
+const asked7 = await page.locator('.mounds li').evaluateAll((all) => all.map((li) => li.querySelectorAll('sup').length));
+const list = [...names.keys()].sort((a, b) => Number(asked7[b] > 0) - Number(asked7[a] > 0) || a - b);
+/** Orders that were given on each mound in this year, and mounds through which a narrow hole was sent. */
+let given = new Map();
+const sounded = new Set();
+const country = async () => {
+  await page.locator('.line nav a', { hasText: 'The country' }).click();
+  await page.waitForSelector('.mounds');
+};
+
+const purse = async () => Number(/\d+/.exec(await text('.purse'))?.[0] ?? 0);
+
+/**
+ * Whoever waits gets an order on the map, as the card proposes it: where they are, and after four orders on the next mound. When the
+ * money does not reach for all of them any more, those who are too many are called off.
+ */
+const orders = async () => {
+  for (let i = 0; i < 4; i++) {
+    const [idle, all] = [page.locator('.teams li.idle'), page.locator('.teams > ul > li')];
+    if (!(await idle.count()) || (await all.count()) - (await idle.count()) >= (await purse())) break;
+    const link = idle.first().locator('a');
+    const at = (await link.count()) ? names.indexOf(await link.innerText()) : -1;
+    const free = list.filter((m) => !given.has(m));
+    const m = at >= 0 && (given.get(at) ?? 0) < 4 ? at : (free[0] ?? list[0]);
+    given.set(m, (given.get(m) ?? 0) + 1);
+    await page.locator('.mounds li a').nth(m).click();
+    await page.waitForSelector('.card .order');
+    await page.waitForTimeout(80);
+    if (given.get(m) === 3 && !sounded.has(m)) {
+      sounded.add(m);
+      await page.locator('.order [role=radio]', { hasText: 'a sounding' }).click();
+    }
+    const go = page.locator('.order .go');
+    if (!(await go.count())) wrong.push(`${names[m]}: nothing is proposed for a team that waits`);
+    // The team that is here already, if one is.
+    else await go.nth(Math.max(0, (await go.allInnerTexts()).findIndex((t) => !/from/.test(t)))).click();
+    await page.waitForTimeout(150);
+    await refused();
+    await page.locator('.card .back a', { hasText: 'Close' }).click();
+    await page.waitForFunction(() => !document.querySelector('.card'));
+  }
+  if (!(await page.locator('.teams .short').count())) return;
+  await shot('money-short');
+  while (await page.locator('.teams .short').count()) {
+    const off = page.locator('.teams .off');
+    const n = await off.count();
+    await off.last().click();
+    await page.waitForFunction((x) => document.querySelectorAll('.teams .off').length < x, n, { timeout: 5000 });
+  }
+};
 
 const summer = async (year) => {
-  const at = heights[(year - 1) % 3][0];
-  await page.locator('.line nav a', { hasText: 'The country' }).click();
-  await page.locator('.mounds li a').nth(at).click();
-  await page.waitForTimeout(500);
-  if (year === 1) await shot('card');
-  await page.getByText('To the mound').click();
-  await page.waitForSelector('.section canvas');
-  await page.locator('.plan').focus();
-  for (const [key, how] of [['', 'a sounding'], ['ArrowRight', 'the whole square'], ['ArrowRight', 'the whole square']]) {
-    if (key) {
-      await page.locator('.plan').focus();
-      await page.keyboard.press(key);
-      await page.waitForTimeout(100);
-    }
-    await page.locator('.order').getByText(how, { exact: true }).click();
-    const go = page.locator('.order .go').first();
-    if (await go.count()) await go.click();
-    await page.waitForTimeout(150);
+  given = new Map();
+  await country();
+  if (year === 1) {
+    await page.locator('.mounds li a').nth(list[0]).click();
+    await page.waitForTimeout(600);
+    await shot('card');
+    await page.locator('.card .back a', { hasText: 'Close' }).click();
   }
   for (;;) {
-    const season = await text('.line .when');
-    if (!/summer/.test(season)) break;
+    if (!/summer/.test(await text('.line .when'))) break;
     if (!(await page.locator('.line .step', { hasText: 'Let a week pass' }).count())) break;
+    await orders();
     await timed('a week', 'Let a week pass', '.line .when');
-    // Whoever has nothing to do digs on beside the others.
     if (await page.locator('.between').count()) break;
     await page.waitForTimeout(150);
-    const idle = page.locator('.order .go');
-    if ((await idle.count()) && /1[02]|[4-8]/.test(season)) {
-      await page.locator('.plan').focus();
-      await page.keyboard.press('ArrowDown');
-      if (await idle.count()) await idle.first().click();
-      await page.waitForTimeout(100);
+    const week = Number(/week (\d+)/.exec(await text('.line .when'))?.[1] ?? 0);
+    if (year === 1 && [2, 3, 6].includes(week)) {
+      await page.waitForTimeout(2500);
+      await shot(`country-week-${week}`);
     }
-    if (year === 1 && /week [1259] /.test(season)) {
-      await page.waitForTimeout(1500);
-      await shot(`week-${/week (\d+)/.exec(season)[1]}`);
+    // The mound where most is going on, with its section.
+    if ((year === 1 || year % 4 === 0) && [4, 9].includes(week)) {
+      await page.locator('.teams li a').first().click();
+      await page.waitForSelector('.section canvas');
+      await page.waitForTimeout(2500);
+      await shot(`mound-${year}-${week}`);
+      await country();
     }
   }
   if (!(await page.locator('.between').count())) await timed('packing up', 'Pack up for the autumn', '.dig');
   await page.waitForSelector('.between');
   await page.waitForTimeout(400);
   await shot(`autumn-${year}`);
-};
-
-const refusals = [];
-const refused = async () => {
-  for (const x of await page.locator('.refused').allInnerTexts()) if (x) refusals.push(x);
 };
 
 const button = (name) => page.getByRole('button', { name, exact: true });
@@ -346,6 +379,64 @@ const leaf = async (year) => {
   }
 };
 
+/**
+ * The signs as pupils learnt them, in every script that has such a row: whatever can be laid beside it, a rhyme or the row of another
+ * script, is laid there, slid to where the most agrees among a few places, looked at, and written down once.
+ */
+const row = async (year) => {
+  const scripts = await page.locator('.things .scripts button').count();
+  for (let i = 0; i < Math.max(1, scripts); i++) {
+    if (scripts) await page.locator('.things .scripts button').nth(i).click();
+    await sheet('Signs');
+    const way = page.locator('.signs-sheet .kinds button', { hasText: 'as pupils learnt them' });
+    await page.waitForTimeout(300);
+    if (!(await way.count())) {
+      if (await page.locator('.in-hand .what button').count()) await page.locator('.in-hand .what button').click();
+      continue;
+    }
+    const t = Date.now();
+    await way.click();
+    await page.waitForFunction(() => !document.querySelector('.signs-sheet .sorting'), undefined, { timeout: 60000 });
+    (times['a row laid out'] ??= []).push(Date.now() - t);
+    const beside = page.locator('.along .which button');
+    const many = await beside.count();
+    for (let k = 0; k < Math.max(many, await page.locator('.along').count()); k++) {
+      if (many) await beside.nth(k).click();
+      const name = (await page.locator('.along .which [aria-checked=true], .along header p').first().innerText()).trim();
+      const rhyme = !/^The row of script/.test(name);
+      const lay = page.locator('.along .step', { hasText: 'Lay it under the signs' });
+      if (!(await lay.count())) continue;
+      const since = Date.now();
+      await lay.click();
+      await page.waitForSelector('.along .less');
+      (times[rhyme ? 'a rhyme laid under' : 'a row laid beside'] ??= []).push(Date.now() - since);
+      for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp']) await page.keyboard.press(key);
+      await page.waitForFunction(() => document.querySelector('.along .weighed:not(.late), .along .would .quiet'), undefined, { timeout: 60000 }).catch(() => undefined);
+      await page.waitForTimeout(1200);
+      if (rhyme) await page.locator('.along .aloud-line button').click();
+      await page.waitForTimeout(rhyme ? 1500 : 200);
+      await shot(`${rhyme ? 'rhyme' : 'pair'}-${year}-${i}-${k}`);
+      if (rhyme) await page.locator('.along .aloud-line button').click();
+      const keep = page.locator('.along .step');
+      const kept = `${year}: ${name} beside script ${i + 1}`;
+      if ((await keep.count()) && !(await keep.isDisabled())) {
+        const then = Date.now();
+        await keep.click();
+        await page.waitForFunction(() => document.querySelector('.register .back'), undefined, { timeout: 20000 }).catch(() => wrong.push(`${kept}: it was not written down`));
+        (times[rhyme ? 'a rhyme written' : 'a pair written'] ??= []).push(Date.now() - then);
+        console.log(`year ${kept}`);
+        // Nobody has looked whether it is right: it is taken back.
+        await page.keyboard.press('u');
+        await page.waitForTimeout(300);
+      }
+      const away = page.locator('.along .less');
+      if (await away.count()) await away.click();
+    }
+    await page.locator('.signs-sheet .kinds button').first().click();
+    await sheet('Texts');
+  }
+};
+
 for (let year = 1; year <= years; year++) {
   await summer(year);
   await page.locator('.between button').click();
@@ -362,6 +453,9 @@ for (let year = 1; year <= years; year++) {
   await decipher(year);
   await refused();
   await leaf(year);
+  await refused();
+  await row(year);
+  await refused();
   await shot(`desk-${year}`);
   await page.locator('.dig .step').click();
   await page.waitForSelector('.between');

@@ -67,6 +67,11 @@ function asks(l: Later): boolean {
       return there({ to: l.args.about, id: l.args.id });
     case 'relics':
       return l.args.script === undefined || there({ to: 'script', id: l.args.script });
+    case 'object':
+    case 'wording':
+      return there({ to: 'document', id: l.args.doc });
+    case 'strokes':
+      return there({ to: 'sign', id: l.args.sign });
   }
 }
 
@@ -268,6 +273,26 @@ describe('sheets', () => {
       const all = QUERIES.dictionary.run(w, { lect, year }).flatMap((f) => f.words);
       expect(all.length).toBeGreaterThan(300);
       expect(all.every((x) => there(x) && x.say)).toBe(true);
+    }
+  });
+
+  it('come part by part where they take long, and what is there already stays', () => {
+    const script = w.scripts.scripts.length - 1;
+    const war = history.events.find((e) => e.t === 'war')!;
+    const ask = { signs: { script, year: YEAR }, voices: { about: 'war', id: (war as { war: number }).war }, relics: {}, tree: undefined, names: { year: YEAR } } as const;
+    for (const [name, args] of Object.entries(ask)) {
+      const q = QUERIES[name as 'signs'];
+      const steps = q.steps!(w, args as { script: number; year: number });
+      let before: unknown[] = [];
+      let last = steps.next();
+      for (; !last.done; last = steps.next()) {
+        if (last.value === undefined) continue;
+        expect(last.value.doing, name).toMatch(/^\p{Lu}.*\.$/u);
+        if (!Array.isArray(last.value.value)) continue;
+        expect(last.value.value.length, name).toBeGreaterThanOrEqual(before.length);
+        before = last.value.value;
+      }
+      expect(last.value, name).toEqual(q.run(w, args as { script: number; year: number }));
     }
   });
 

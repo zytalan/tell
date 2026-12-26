@@ -24,6 +24,12 @@ export function Key({ film, year, layer }: { film: FilmModel; year: number; laye
   const { value: names } = useAsk('names', { year: Math.floor(year / 100) * 100 });
   const dark = night();
   const entries = useMemo(() => entriesOf(film, year, layer, names), [film, Math.floor(year / 25), layer, names]);
+  if (!names && layer !== 'nothing' && layer !== 'population')
+    return (
+      <ul class="key lettering">
+        <li class="quiet soon">The names are being looked up.</li>
+      </ul>
+    );
   if (entries.length === 0) return null;
   const shown = entries.slice(0, MOST);
   const rest = entries.length - shown.length;

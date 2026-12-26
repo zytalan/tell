@@ -530,6 +530,26 @@
   color: var(--ink-3);
 }
 
+.house .can-be-heard {
+  margin-top: calc(var(--lead) * 2);
+  font-size: 19px;
+  line-height: 28px;
+  color: var(--ink-3);
+}
+
+.house .can-be-heard .voice {
+  font: inherit;
+  color: var(--ink-2);
+  text-decoration: none;
+  border-bottom: 1px solid var(--rule);
+}
+
+.house .can-be-heard .voice:hover,
+.house .can-be-heard .voice[aria-checked='true'] {
+  color: var(--ink);
+  border-bottom-color: currentColor;
+}
+
 /* -------------------------------------------------------------------------------------------------------- signs --- */
 
 .house .drawn path {

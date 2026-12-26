@@ -12,7 +12,7 @@ import { scholar } from '../../tongue/phon/index.ts';
 import { indexOf } from '../../tongue/tables.ts';
 import type { World } from '../../world.ts';
 import { an, inWords, upper } from './prose.ts';
-import { query } from './query.ts';
+import { patient, type Steps } from './query.ts';
 import { glue, listed, rich, type Beat, type Part, type Rich } from './rich.ts';
 import { gloss, Teller } from './teller.ts';
 import { signIn, writersOf } from './writing.ts';
@@ -51,14 +51,29 @@ const first = (s: string): string => /^.[\u0300-\u036f\u02b0-\u02ff]*/u.exec(s.n
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Relics of one script, or all that there are. */
-export const relics = query('scripts', (w: World, { script }: { script?: number }): Part[] =>
-  relicsOf(w)
+export const relics = patient('scripts', function* (w: World, { script }: { script?: number }): Steps<Part[]> {
+  const out: Part[] = [];
+  const all = relicsOf(w)
     .filter((r) => script === undefined || (r.which === 'row' && w.scripts.current(r.tradition, r.year)?.id === script))
-    .sort((a, b) => ORDER.indexOf(a.which) - ORDER.indexOf(b.which))
-    .map((r) => rhyme(w, r)),
-);
+    .sort((a, b) => ORDER.indexOf(a.which) - ORDER.indexOf(b.which));
+  for (const r of all) {
+    yield { value: [...out], doing: DOING[r.which] };
+    out.push(rhyme(w, r));
+  }
+  if (script !== undefined && out.length === 0) out.push(unsaid(w));
+  return out;
+});
+
+/** The question has been asked on the sheet, so it gets its answer when that is no. */
+function unsaid(w: World): Part {
+  const other = relicsOf(w).find((r) => r.which === 'row');
+  const of = other && w.scripts.current(other.tradition, other.year);
+  const now = new Teller(w, w.history.options.presentYear);
+  return { t: 'prose', head: 'Whether its row is still said', text: [of ? rich`Nobody says it any more. Of all the rows that children learnt one is still said, that of ${now.script(of.id)}.` : ['Nobody says it any more, nor any other.']] };
+}
 
 const ORDER: Legacy['which'][] = ['row', 'door', 'count'];
+const DOING: Record<Legacy['which'], string> = { row: 'The row of signs is being said over.', door: 'The beginning of a letter is being said over.', count: 'The numbers are being said over.' };
 const HEAD: Record<Legacy['which'], string> = { row: 'The row of signs, still said', door: 'How letters began, still said', count: 'The numbers of a lost language, still said' };
 
 function rhyme(w: World, r: Legacy): Part {

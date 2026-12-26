@@ -202,23 +202,23 @@
 
 /* On the large sheet the object lies beside its text and stays in sight. */
 @media (min-width: 1100px) {
-  .sheet.full article.document {
+  .sheet.full article.of-document {
     display: grid;
     grid-template-columns: minmax(0, 10fr) minmax(0, 11fr);
     column-gap: 56px;
     align-items: start;
   }
 
-  .sheet.full article.document > * {
+  .sheet.full article.of-document > * {
     grid-column: 2;
   }
 
-  .sheet.full article.document > h1,
-  .sheet.full article.document > .opening {
+  .sheet.full article.of-document > h1,
+  .sheet.full article.of-document > .opening {
     grid-column: 1 / -1;
   }
 
-  .sheet.full article.document > section:has(> .object) {
+  .sheet.full article.of-document > section:has(> .object) {
     grid-column: 1;
     grid-row: 3 / span 40;
     position: sticky;

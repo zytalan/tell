@@ -10,11 +10,11 @@ import { scholar } from '../../tongue/phon/index.ts';
 import { FIELD, indexOf } from '../../tongue/tables.ts';
 import type { World } from '../../world.ts';
 import { count, grouped, inWords } from './prose.ts';
-import { query } from './query.ts';
+import { patient, type Steps } from './query.ts';
 import { rowOf } from './relics.ts';
 import { listed, rich, type Part, type Rich, type SignCell } from './rich.ts';
 import { gloss, Teller } from './teller.ts';
-import { ancestry, forebears, inForce, isAlive, readAs, shows, signIn, soundsFor, speaks, strokesOf, TOOL, toolIn, wordsFor } from './writing.ts';
+import { ancestry, forebears, inForce, isAlive, readAs, shows, signIn, soundsFor, speaks, strokesOf, TOOL, toolIn, wearing, wordsFor } from './writing.ts';
 
 /** As many times as fit side by side on a large sheet; the page takes fewer where there is less room. */
 const COLUMNS = 8;
@@ -192,11 +192,24 @@ function figures(t: Teller, s: Script, year: number): Part | undefined {
   return { t: 'figures', head: 'Numbers', units: units.map((u) => ({ n: u.n, sign: t.sign(u.sign, year), glyph: glyph.get(u.sign)! })), samples: [sample(7), sample(46), sample(365), sample(year)], text };
 }
 
-export const signs = query('scripts', (w: World, { script, year }: { script: number; year: number }): Part[] => {
+export const signs = patient('scripts', function* (w: World, { script, year }: { script: number; year: number }): Steps<Part[]> {
   const t = new Teller(w, year);
   const s = w.scripts.scripts[script]!;
   const when = Math.max(s.born, Math.min(year, s.died - 1));
-  const numbers = figures(t, s, when);
+  const out: Part[] = [];
+  yield* wearing(w, s, s.died - 1);
+  out.push(shapes(t, s));
+  yield { value: [...out], doing: 'The row is being looked for in which children learnt the signs.' };
   const row = rowOf(t, s, when);
-  return [shapes(t, s), ...(row ? [row] : []), table(t, s, when), ...(numbers ? [numbers] : [])];
+  if (row) out.push(row);
+  yield { value: [...out], doing: 'All the signs are being drawn.' };
+  // One after the other: a script can have some hundreds of them.
+  for (const x of s.signs)
+    if (isAlive(x, when)) {
+      signIn(w, x, when);
+      yield;
+    }
+  out.push(table(t, s, when));
+  const numbers = figures(t, s, when);
+  return numbers ? [...out, numbers] : out;
 });

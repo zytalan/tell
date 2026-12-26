@@ -436,6 +436,10 @@
   justify-self: end;
 }
 
+.foot > button {
+  white-space: nowrap;
+}
+
 .foot > [disabled] {
   visibility: hidden;
 }
@@ -843,11 +847,40 @@
 
 .then-now {
   display: grid;
-  grid-template-columns: max-content var(--between) minmax(0, 1fr);
-  margin-top: 26px;
+  grid-template-columns: max-content var(--between) max-content;
+  row-gap: 14px;
+  margin-top: 28px;
 }
 
+.over-now {
+  grid-column: 1;
+}
+
+.over-then {
+  grid-column: 3;
+}
+
+.then-now .running {
+  margin: 0;
+}
+
+.spread .link {
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.spread .link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Beats of all lines stand under each other, as in the house. */
 .then-now ol {
+  display: grid;
+  grid-template-columns: repeat(var(--beats), max-content);
+  column-gap: 0.72em;
+  align-content: start;
   font: 400 20px/var(--high) var(--sound);
 }
 
@@ -857,22 +890,18 @@
 
 .then-now li,
 .then-now li button {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   height: var(--high);
   white-space: nowrap;
 }
 
-.then-now li button {
-  display: flex;
-  gap: 0.62em;
-}
-
 .then-now li button:hover {
   text-decoration: none;
-  color: var(--accent);
 }
 
-.then-now .missed,
-.then-now .lost {
+.then-now .faint {
   color: var(--ink-3);
 }
 
@@ -888,6 +917,7 @@
   fill: none;
   stroke: var(--hair);
   stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
 .then-now path.on {
@@ -895,21 +925,14 @@
   stroke-width: 1.5;
 }
 
-.then-now .hear-it {
-  margin-top: 12px;
-  font-size: 17px;
-  color: var(--ink-2);
-}
-
-.then-now .hear-it .link {
-  text-decoration: underline;
-  text-decoration-color: var(--hair);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.18em;
+.in-turn {
+  margin-top: 20px;
+  font-size: 18.5px;
 }
 
 .never {
-  margin-top: 22px;
+  margin-top: 14px;
+  max-width: 30rem;
   font-size: 17px;
   line-height: 26px;
   color: var(--ink-3);
@@ -917,8 +940,8 @@
 
 .way-down li {
   display: grid;
-  grid-template-columns: 6.2rem minmax(0, 1fr);
-  padding: 13px 0 15px;
+  grid-template-columns: 6.4rem minmax(0, 1fr);
+  padding: 13px 0 16px;
   border-top: 1px solid var(--rule);
   font-size: 19px;
   line-height: 29px;
@@ -933,8 +956,37 @@
   text-wrap: pretty;
 }
 
+.way-down .quoted {
+  margin: 9px 0 4px;
+  font-size: 23px;
+  line-height: 34px;
+  font-style: italic;
+}
+
 .fates {
   padding-top: 8px;
+}
+
+.ears {
+  margin-top: 34px;
+}
+
+.ears dl {
+  margin-top: 6px;
+}
+
+.ears dl > div {
+  display: grid;
+  grid-template-columns: 7.2rem minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 8px 0 9px;
+  border-top: 1px solid var(--rule);
+  font-size: 16.5px;
+  line-height: 25px;
+}
+
+.ears dt {
+  color: var(--ink-2);
 }
 
 .fates li {
@@ -1051,6 +1103,12 @@
   margin: -26px 0 0 7px;
 }
 
+/* Near the edge of the page the words stand before their place, not behind it. */
+.field .mark.back {
+  margin-left: 0;
+  transform: translateX(-100%);
+}
+
 .field .mark.none {
   margin: 5px 0 0;
   color: var(--ink);
@@ -1164,11 +1222,28 @@
     grid-template-columns: 3.2rem 5.9rem minmax(0, 1fr);
     font-size: 16px;
   }
+  /* Two columns stand beside each other as long as their lines are short; else one under the other, without the threads. */
+  .then-now {
+    grid-template-columns: max-content minmax(30px, var(--between)) max-content;
+  }
+  .then-now svg {
+    width: 100%;
+  }
   .then-now ol {
     font-size: 17px;
+    column-gap: 0.5em;
   }
   .then-now.single ol {
-    font-size: 20px;
+    font-size: 21px;
+  }
+  .then-now.long {
+    display: block;
+  }
+  .then-now.long svg {
+    display: none;
+  }
+  .then-now.long .over-then {
+    margin-top: 22px;
   }
   .way-down li {
     grid-template-columns: minmax(0, 1fr);

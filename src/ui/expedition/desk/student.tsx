@@ -24,6 +24,8 @@ const TASKS: [StudentTask, string, string][] = [
 
 const working = signal<string>('');
 const why = signal('');
+/** Reports that have come while the page is open. */
+const brought = signal(0);
 
 async function ask(task: StudentTask, what: string): Promise<void> {
   const n = script.peek()?.script ?? 0;
@@ -34,7 +36,10 @@ async function ask(task: StudentTask, what: string): Promise<void> {
     const o = await act({ t: 'student', task, script: n, ...(found ? { found } : {}) });
     if (!o.ok) why.value = o.why;
     // The engine keeps the student's work among the steps that can be taken back.
-    else past.value = [...past.peek(), { what: 'the student\u2019s work', actions: 1 }];
+    else {
+      past.value = [...past.peek(), { what: 'the student\u2019s work', actions: 1 }];
+      brought.value++;
+    }
   } catch (e) {
     why.value = e instanceof Error ? e.message : String(e);
   } finally {

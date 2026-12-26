@@ -9,7 +9,7 @@ import { stapleAt } from '../script/goods.ts';
 import { concept } from '../tongue/concepts/index.ts';
 import type { Lore } from './lore.ts';
 import type { ConceptId, NP } from './say.ts';
-import { much, some } from './say.ts';
+import { it, much, some, they } from './say.ts';
 
 /** Ounces of silver for one unit (or one head) in a middling year, near the place it comes from. */
 const WORTH: Record<string, number> = {
@@ -31,6 +31,9 @@ const UNIT: Record<string, ConceptId> = {
 const FARM_BEASTS = ['sheep', 'goat', 'ox', 'cow', 'donkey', 'pig'] as const;
 
 export type Money = 'silver' | 'coin' | 'copper' | 'grain';
+
+/** How a sum is taken up again: silver is weighed and is one thing, coins are many. */
+export const sum = (x: NP): NP => (x.unit || x.count === 1 ? it : they);
 
 export class Economy {
   readonly lore: Lore;

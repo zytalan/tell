@@ -219,9 +219,11 @@ describe('seven answers', () => {
 describe('the last pages', () => {
   const layer = (label: string, from: number, to: number, what = 'lived in') => ({ label, from, to, what });
   it('have no page for what there is not', () => {
-    const r = { questions: [{}, {}], signs: [], chronicle: [], story: [], fates: [] } as unknown as Reveal;
+    const r = { questions: [{}, {}], signs: [], chronicle: [], story: [], fates: [], recorders: [{ source: 0, notes: [] }] } as unknown as Reveal;
     expect(turns(r).map((t) => t.chapter)).toEqual(['The answers', 'The questions', 'The questions', 'The house', 'What is left']);
     expect(turns({ ...r, story: [{ told: '', was: '' }], fates: [{ question: 0, text: '' }] }).map((t) => t.chapter).slice(3)).toEqual(['The story', 'The papers', 'The house', 'What is left']);
+    // What the writer of a notebook did not hear stands on the same page as the papers.
+    expect(turns({ ...r, recorders: [{ source: 0, notes: ['Writes long vowels and short ones alike.'] }] }).map((t) => t.chapter).slice(3)).toEqual(['The papers', 'The house', 'What is left']);
   });
   it('take only those layers for misplaced that cannot have lain there', () => {
     const right = [layer('I', 500, 900), layer('II', 300, 520), layer('III', 300, 300), layer('IV', 100, 310)];

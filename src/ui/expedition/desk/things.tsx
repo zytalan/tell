@@ -3,13 +3,16 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Weight } from '../../../desk/types.ts';
 import type { View } from '../../../game/types.ts';
 import { desk, view } from '../play.ts';
-import { count, nameOf, upper } from '../words.tsx';
-import { placeNames, type WordCard } from './corpus.ts';
+import { count, inWords, nameOf, upper } from '../words.tsx';
+import { placeNames, times, type WordCard } from './corpus.ts';
 import { Sign } from './glyphs.tsx';
 import { readWord, written } from './reading.ts';
 import { FEW, inSentence, Scale } from './scale.tsx';
 import { belief, corpus, corpusFor, notebook, open, openScript, script, weigh } from './state.ts';
 import { Says } from './text.tsx';
+
+/** So many texts of a script are scraps. */
+const SCRAPS = 2;
 
 /** A word as a small thing one can take up: its signs, and how far it is read. */
 export function Word({ of, size = 22, says = true }: { of: string; size?: number; says?: boolean }) {
@@ -55,13 +58,14 @@ export function Things() {
       clearTimeout(t);
     };
   }, [s, n]);
+  const [every, setAll] = useState(false);
   if (d && v && !s)
     return (
       <div class="things">
         <header>
           <h2>The state of things</h2>
         </header>
-        <p>Nothing with writing on it has been found.</p>
+        <p>{v.pieces.some((p) => p.onDesk) ? 'What was found is too worn to be read.' : 'Nothing with writing on it has been found.'}</p>
         <Student v={v} />
       </div>
     );
@@ -74,13 +78,17 @@ export function Things() {
   const beside = (type: number): WordCard[] => c.list.filter((w) => (w.beside.get(type) ?? 0) >= 1).sort((a, b) => b.beside.get(type)! - a.beside.get(type)! || b.count - a.count).slice(0, 3);
   const places = placeNames(c);
   const often = c.list.filter((w) => w.types.length > 1 && w.count > 2).slice(0, 7);
+  const scripts = [...d.scripts].sort((a, b) => corpusFor(b).list.length - corpusFor(a).list.length);
+  // A script of which there is one text or two is no more than a name yet: they stand together in one line until somebody asks.
+  const scraps = scripts.filter((x) => x !== s && x.texts.length <= SCRAPS);
+  const folded = !every && scraps.length > 2;
   return (
     <div class="things">
       <header>
         <h2>The state of things</h2>
       </header>
       <ul class="scripts">
-        {[...d.scripts].sort((a, b) => corpusFor(b).list.length - corpusFor(a).list.length).map((x) => (
+        {scripts.filter((x) => !folded || !scraps.includes(x)).map((x) => (
           <li key={x.script}>
             <button type="button" aria-current={x === s ? 'true' : undefined} onClick={() => openScript(x.script)}>
               Script {x.name}
@@ -90,6 +98,14 @@ export function Things() {
             </span>
           </li>
         ))}
+        {folded && (
+          <li>
+            <button type="button" onClick={() => setAll(true)}>
+              {upper(inWords(scraps.length))} more
+            </button>
+            <span class="quiet">of which there {scraps.every((x) => x.texts.length === 1) ? 'is one text each' : 'are one or two texts'}</span>
+          </li>
+        )}
       </ul>
       <section>
         <h3>Script {s.name}</h3>
@@ -115,7 +131,7 @@ export function Things() {
                 <li key={g.type}>
                   <SignOf type={g.type} size={34} />
                   <span class="of">
-                    {g.picture} times
+                    {times(g.picture)}
                     {value && <b>{written(value)}</b>}
                   </span>
                   <span class="with">

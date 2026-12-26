@@ -12,6 +12,7 @@ import { usersOf, type Users } from '../../script/users.ts';
 import { concept, hasConcept } from '../../tongue/concepts/index.ts';
 import type { World } from '../../world.ts';
 import { an } from './prose.ts';
+import type { Quiet } from './query.ts';
 import type { Drawn } from './rich.ts';
 import { gloss } from './teller.ts';
 
@@ -108,6 +109,27 @@ export const lastOf = (w: World, x: Sign): number => (x.died < 0 ? w.scripts.scr
 /** The ideal form of a sign in a year: what the masters showed the children. */
 export function signIn(w: World, x: Sign, year: number, tool = toolIn(w.scripts.scripts[x.script]!, year)): Drawn {
   return drawn(w.scripts.glyph(x.id, year, tool), tool);
+}
+
+/** So many years of wear are worked up in one step. */
+const STEP = 60;
+
+/**
+ * Before a sign can be drawn as it was in a late year, its script has to be written again generation by generation, and
+ * those it came from before it. That takes up to a second or two the first time and nothing afterwards; here it is done in
+ * short steps, so that others can be answered meanwhile.
+ */
+export function* wearing(w: World, s: Script, year: number, tool?: Tool): Quiet<void> {
+  const line = forebears(w, s);
+  for (const [i, x] of line.entries()) {
+    const until = Math.min(year, line[i + 1]?.born ?? year, x.died - 1);
+    for (let y = x.born; y < until + STEP; y += STEP) {
+      const at = Math.min(y, until);
+      const sign = x.signs.find((z) => isAlive(z, at) && speaks(z, at));
+      if (sign) w.scripts.glyph(sign.id, at, x === s ? tool : undefined);
+      yield;
+    }
+  }
 }
 
 /** Movements of the hand that a sign takes. */

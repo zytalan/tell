@@ -99,7 +99,7 @@ export const piece = computed((): PieceId | undefined => {
   if (asked !== undefined && (d.evidence.pieces[asked]?.blocks.length ?? 0) > 0) return asked;
   // A joined piece lies under the number of its first part.
   const head = asked === undefined ? undefined : headOf(d, asked);
-  return head ?? longest(script.value) ?? d.scripts[0]?.texts[0]?.piece;
+  return head ?? longest(script.value) ?? d.scripts[0]?.texts[0]?.piece ?? d.evidence.pieces.find((p) => p.blocks.length > 0)?.id;
 });
 
 const longest = (s: ScriptView | undefined): PieceId | undefined => s && [...s.texts].sort((a, b) => b.words.length - a.words.length)[0]?.piece;

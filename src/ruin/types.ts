@@ -235,7 +235,7 @@ export interface Ware {
 // Finds
 // ---------------------------------------------------------------------------------------------------------------
 
-/** How a piece got to where it lies. */
+/** How a piece got to where it lies: what moved it last. What came from another town has that in its `Fate` as well, wherever it was dug up again. */
 export type Displacement =
   /** Where it was kept or stood when the place was destroyed or left. */
   | 'no'
@@ -307,6 +307,8 @@ export interface Fate {
   /** Town it ended in. */
   at: SettlementId;
   event?: EventId;
+  /** The sack in which it was carried off, for what ended in another town than its own. */
+  taken?: EventId;
   pieces: FindId[];
 }
 

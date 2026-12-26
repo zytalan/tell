@@ -6,7 +6,7 @@
 import type { HEvent, SettlementId } from '../history/types.ts';
 import type { Rng } from '../kernel/index.ts';
 import type { Desk, Note, Scene } from './desk.ts';
-import { alive, called, type House, type Small } from './folk.ts';
+import { alive, called, rivalOf, type House, type Small } from './folk.ts';
 import { presentFor, titles, type God } from './gods.ts';
 import type { Line } from './letters.ts';
 import type { Page } from './page.ts';
@@ -77,7 +77,7 @@ const REASONS: readonly Reason[] = [
   { say: ({ him, G }) => [did('wash', him, of('foot', him, { num: 'pl' }), at(of('spring', G))), did('to-hurt', they, him, during(some(1, 'year'))), does('wash', him, they, at(c('home')), 'now')] },
   { say: ({ him, G }) => [did('ask', him, c('god', { count: 'other', num: 'pl' })), did('be-silent', they), did('answer', G)] },
   { fits: (x) => x.thing !== 'image' && x.w.sex === 'm' && alive(x.h.wife, x.s.year), say: ({ him, thing }) => [did('say', of('wife', him), that(must(him, 'give', this1(thing))))] },
-  { say: ({ him, h, G }) => [did('accuse', named(h.rival), him), did('hear', G, the('truth'))] },
+  { say: ({ him, h, G, s }) => [did('accuse', named(rivalOf(h, s.year)), him), did('hear', G, the('truth'))] },
   { say: ({ him }) => [did('come', the('fire'), to(of('door', him))), did('turn', the('fire'))] },
   { say: ({ him }) => [did('fall', him, from(the('roof'))), did('rise', him), did('laugh', the('street'))] },
   { say: ({ him, G }) => [did('lose', him, a('ring')), did('find', him, it, at(of('belly', a('fish')))), does('know', him, that(did('see', G, it)))] },
@@ -101,7 +101,7 @@ const REASONS: readonly Reason[] = [
   { trades: ['priest'], say: ({ him, G, rng }) => [has('serve', him, G, during(some(rng.between(12, 34), 'year'))), did('speak', G, r(him), 'once')] },
   { trades: ['soldier'], say: ({ him, G }) => [did('strike', a('arrow'), of('shield', him)), did('hold', G, it)] },
   { trades: ['brewer'], say: ({ him, G }) => [did('drink', G, of('beer', him)), did('come', c('rain')), does('know', him, asks('why', did('come', it)))] },
-  { trades: ['weaver'], say: ({ him, G }) => [did('see', him, of('garment', G)), did('weave', him, a('garment', { adj: ['new'] })), is(the('garment', { adj: ['old'] }), at(c('home')))] },
+  { trades: ['weaver'], say: ({ him, G, thing }) => [did('weave', him, a('garment'), for_(G)), does('write', some('no', 'person'), at(c('cloth'))), does('say', this1(thing), it)] },
 ];
 
 /** Things that history knows about as well: what the town went through in these years, and who came out of it. */

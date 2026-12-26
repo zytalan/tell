@@ -264,7 +264,7 @@ export function TextSheet() {
   const d = desk.value;
   const v = view.value;
   const id = piece.value;
-  if (!d || !v || id === undefined || !belief.value) return null;
+  if (!d || !v || id === undefined) return null;
   const p = v.pieces[id]!;
   const found = d.scripts.flatMap((s) => s.texts.filter((t) => t.piece === id).map((t) => ({ s, t }))).sort((a, b) => a.t.block - b.t.block);
   const [before, after] = [beside(-1), beside(1)];
@@ -286,11 +286,38 @@ export function TextSheet() {
           {to(after, 'Next')}
         </p>
       </header>
-      {found.length === 0 && <p class="quiet">There are marks on it, but too few to say in which script.</p>}
-      {found.map(({ s, t }) => (
+      {found.length === 0 && <Marks d={d} id={id} />}
+      {belief.value && found.map(({ s, t }) => (
         <TextOf key={`${t.piece}/${t.block}`} d={d} s={s} t={t} alone={found.length === 1} />
       ))}
     </article>
+  );
+}
+
+/** A piece on which too little can be seen for the student to say what it is written in: what there is, as it was drawn. */
+function Marks({ d, id }: { d: DeskView; id: PieceId }) {
+  const e = d.evidence;
+  // Gaps in a row are one gap: how many signs have gone nobody can count.
+  const lines = e.pieces[id]!.blocks.flatMap((b) => b.lines).map((l) => l.filter((x, i) => e.specimens[x]!.glyph.strokes.length > 0 || i === 0 || e.specimens[l[i - 1]!]!.glyph.strokes.length > 0));
+  const seen = lines.map((l, i) => ({ l, no: i + 1 })).filter(({ l }) => l.some((x) => e.specimens[x]!.glyph.strokes.length > 0));
+  return (
+    <section class="written">
+      <p class="quiet">{seen.length === 0 ? 'There were signs on it. Nothing is left of them.' : 'Its signs are too few, or too worn, to say in which script they are.'}</p>
+      {seen.length > 0 && (
+        <ol class="lines worn">
+          {seen.map(({ l, no }) => (
+            <li key={no}>
+              <span class="no">{no}</span>
+              <div class="words">
+                {l.map((x) => (
+                  <Ink key={x} e={e} id={x} size={24} />
+                ))}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 

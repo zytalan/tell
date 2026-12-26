@@ -6,9 +6,22 @@ export function later<P extends object>(load: () => Promise<ComponentType<P>>): 
   let ready: ComponentType<P> | undefined;
   return function Later(props: P) {
     const [Page, set] = useState<{ of?: ComponentType<P> }>({ ...(ready ? { of: ready } : {}) });
+    const [failed, fail] = useState(false);
     useEffect(() => {
-      if (!ready) void load().then((c) => set({ of: (ready = c) }));
+      if (!ready) load().then((c) => set({ of: (ready = c) }), () => fail(true));
     }, []);
-    return Page.of ? <Page.of {...props} /> : null;
+    if (Page.of) return <Page.of {...props} />;
+    return failed ? (
+      <main class="fetching">
+        <p>This page could not be fetched.</p>
+        <p>
+          <a href="#/">Back to the beginning</a>
+        </p>
+      </main>
+    ) : (
+      <main class="fetching">
+        <p class="waiting soon">The tools are being fetched.</p>
+      </main>
+    );
   };
 }

@@ -10,7 +10,7 @@ import { TextsWith } from '../house/choosing.tsx';
 import { Running } from '../house/running.tsx';
 import { strataOf } from '../mound/strata.ts';
 import { Photograph } from '../photograph.tsx';
-import { act, busy } from '../play.ts';
+import { act, busy, late } from '../play.ts';
 import { count, inWords, nameOf, numeralOf, Sentence, upper } from '../words.tsx';
 import { HOW, SURE } from './letters.ts';
 
@@ -150,7 +150,7 @@ export function Print({ v, d }: { v: View; d: DeskView | undefined }) {
       <p class="go">
         <button
           type="button"
-          class="step"
+          class={`step${late.value ? ' meanwhile' : ''}`}
           disabled={busy.value || sure === undefined}
           onClick={() =>
             void act({ t: 'publish', what: { ...draft, sure: sure! } }).then((o) => {
@@ -159,7 +159,7 @@ export function Print({ v, d }: { v: View; d: DeskView | undefined }) {
             })
           }
         >
-          Print it
+          {late.value ? 'It is being set' : 'Print it'}
         </button>
         <button type="button" class="less" onClick={() => setDraft(undefined)}>
           Something else

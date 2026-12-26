@@ -216,7 +216,7 @@ export class Desk {
       comm,
       polity,
       f: this.formulary(comm, year, town),
-      gods: [patron, ...lore.gods(comm, year).filter((g) => g.deity.id !== patron.deity.id)],
+      gods: lore.pantheon(town, comm, year),
       ...(king ? { king } : {}),
       call: (x) => phrase(x, this.names),
       tell: (e) => translate((tale(lore, e, { rng: lore.rng.fork('tell', e.id) }) ?? []).map((x) => s(x)), this.names).join(' '),
