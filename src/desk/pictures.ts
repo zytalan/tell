@@ -237,6 +237,21 @@ export function alike(a: readonly TypeId[], b: readonly TypeId[]): number {
   return (2 * row[b.length]!) / (a.length + b.length);
 }
 
+/** From this likeness on two long words are one in two spellings. */
+const ONE_WORD = 0.72;
+
+/** How alike two words are if they may be one word in two spellings, else 0. Two short words are easily alike by chance: they must begin alike and differ in the end only. */
+export function sameWord(a: readonly TypeId[], b: readonly TypeId[]): number {
+  const short = Math.min(a.length, b.length);
+  if (short < 4) {
+    if (short < 2 || Math.abs(a.length - b.length) > 1) return 0;
+    for (let i = 0; i < Math.max(2, short); i++) if (a[i] !== b[i]) return 0;
+    return alike(a, b);
+  }
+  const x = alike(a, b);
+  return x >= ONE_WORD ? x : 0;
+}
+
 /** On which side of the figures the texts have their pictures. One people counts "two sheep", another "sheep two"; both may use the same script. */
 export function sidesOf(texts: readonly Text[], likely: (t: TypeId) => number): Side[] {
   const each = texts.map(({ words }) => {
@@ -419,6 +434,17 @@ export function agreed(each: readonly { n: number; means: ReadonlyMap<string, nu
   return new Map([...score].map(([x, v]) => [x, dexp(v - top) / sum] as const));
 }
 
+/**
+ * How sure it is that a word says what is drawn beside it, when the drawing alone says so with `p`. Half of that is lost where the
+ * sign may be no picture at all, and most of it where it stands beside many different words: the sign of a measure goes
+ * with barley and flour and the names of those who get it, and is none of them. The weights were fitted on the desks of seven worlds
+ * (docs/notes/desk.md).
+ */
+export function saysIt(p: number, sure: number, words: number): number {
+  const x = Math.min(0.97, Math.max(0.005, p));
+  return 1 / (1 + dexp(4.9 - 0.83 * dlog(x / (1 - x)) - 4.35 * sure + 1.94 * Math.max(0, dlog(words / 4))));
+}
+
 /** What is measured by the vessel it comes in. */
 const COMES_IN = new Map<string, readonly string[]>([['jar', ['oil', 'beer', 'wine', 'honey']], ['sack', ['flour', 'salt', 'grain']], ['basket', ['fish', 'date', 'fig', 'onion']], ['jug', ['oil', 'wine', 'honey']]]);
 
@@ -439,7 +465,16 @@ export function wordsShown(texts: readonly Text[], pictures: ReadonlyMap<TypeId,
   const own = new Map([...(sight ? standingFor(texts) : [])].flatMap(([type, n]) => (pictures.has(type) ? [] : [[type, { type, count: n, beside: n, sight: sight!(type), sure: 0.7 }] as const])));
   const meant = meaningsTogether(new Map([...pictures, ...own]));
   const main = new Map<TypeId, { key: string; n: number }>();
-  for (const [key, m] of by) for (const [t, n] of m) if (n > (main.get(t)?.n ?? 0)) main.set(t, { key, n });
+  // Beside how many different words each picture stands, a word in two spellings being one.
+  const words = new Map<TypeId, TypeId[][]>();
+  for (const [key, m] of by) {
+    const types = key.split('-').map(Number);
+    for (const [t, n] of m) {
+      if (n > (main.get(t)?.n ?? 0)) main.set(t, { key, n });
+      const met = words.get(t) ?? words.set(t, []).get(t)!;
+      if (!met.some((x) => sameWord(x, types) > 0)) met.push(types);
+    }
+  }
   for (const [key, m] of by) {
     const beside = [...m].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([type, n]) => ({ type, n }));
     const all = beside.reduce((a, b) => a + b.n, 0);
@@ -455,7 +490,9 @@ export function wordsShown(texts: readonly Text[], pictures: ReadonlyMap<TypeId,
         const sum = inside.reduce((a, y) => a + drawn(y), 0);
         for (const y of inside) means.set(y, (means.get(y) ?? 0) + (0.65 * trust * x * drawn(y)) / sum);
       }
-      return { n, means };
+      const p = Math.max(0, ...means.values());
+      const rightly = p > 0 ? saysIt(p, pictures.get(type)!.sure, words.get(type)!.length) / p : 1;
+      return { n, means: new Map([...means].map(([c, x]) => [c, x * rightly])) };
     });
     out.set(key, { key, beside, means: agreed(each), each });
   }

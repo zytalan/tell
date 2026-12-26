@@ -345,8 +345,10 @@ export class Papers {
     const shapes = breakUp(bodyOutline(p.support, b), parts, p.support, b);
     const { x: x0, y: y0 } = how === at.how && at.spot ? at.spot : { x: c.range(1.5, 18.5), y: c.range(1.5, 18.5) };
     // Rain and lamplight, feet and frost: what lay open or shallow has lost most of its skin.
-    const shallow = clamp01(1 - depth / 1.2);
-    const weather = STONE.has(p.support) && !SMALL.has(p.support) ? clamp01(at.open / (900 + 900 * (1 - country.damp))) : at.open > 0 ? 0.12 : 0;
+    // Who writes on a rock looks for a wall that hangs over, where there is one; there it is as on the first day, and beside it all is gone.
+    const cliff = c.fork('cliff'), bare = p.support !== 'rock' ? 1 : cliff.chance(0.55) ? cliff.range(0.04, 0.35) : cliff.range(0.5, 1);
+    const shallow = bare * clamp01(1 - depth / 1.2);
+    const weather = STONE.has(p.support) && !SMALL.has(p.support) ? clamp01((bare * at.open) / (900 + 900 * (1 - country.damp))) : at.open > 0 ? 0.12 : 0;
     const soft = p.support === 'tablet' && !at.burnt ? 0.12 : 0;
     // A wet thumb, and room for the next line.
     const wiped = p.place === 'school' && p.genre === 'school' && b.fork('thumb').chance(0.45) ? b.fork('wiped').range(0.08, 0.34) : 0;

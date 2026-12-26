@@ -9,7 +9,8 @@
  *     how else a sign may look, so that shapes which drifted over centuries are followed from one text to the next.
  *  3. Texts that agree with no standard found the next one: another script, or the same script in another ductus, as ink on
  *     leaves looks beside wedges in clay. Whether two of these are one script shapes cannot tell; words can (`concord.ts`).
- *  4. What is worn is sorted last, among the signs one expects there.
+ *  4. What is worn is sorted last, among the signs one expects there. A piece on which nothing is whole goes to the standard
+ *     in which most of what is left of it finds a sign that nothing else looks like.
  */
 import { lay, likely, PLAIN, shapeOf, undo, Bearing, blend, type Manner, type Shape } from './shape.ts';
 import type { Evidence, SignList, SignType, SpecimenId, TypeId } from './types.ts';
@@ -24,9 +25,13 @@ const SURE = 1.25;
 const VARIANT = 1.15;
 /** Share of the signs of a text that must be found in a standard for the text to be written in it. */
 const AT_HOME = 0.5;
-/** A specimen that has lost nothing, and one that can still be sorted. */
+/** A specimen that has lost nothing, one that can still be sorted, and one that says to which script a piece belongs. */
 const WHOLE = 0.95;
 const LEGIBLE = 0.45;
+const TELLING = 0.5;
+/** So many telling drawings of a worn piece must find their sign, and this share of them. */
+const FEWEST = 4;
+const FOUND = 0.2;
 
 interface Group {
   text: number;
@@ -177,6 +182,7 @@ export function sortSigns(e: Evidence, o: SortOptions = {}): SignList {
   kinds.forEach(({ members }, t) => members.forEach((m) => (typeOf[m] = t)));
   const home = new Int32Array(sheets.length).fill(-1);
   standards.forEach((std, k) => std.sheets.forEach((s) => (home[s] = k)));
+  placeWorn(worn, shapes, sheets, home, standards, e);
   sortWorn(worn, shapes, sheets, home, kinds, typeOf, e);
   return named(e, kinds, typeOf, home, sheets, shapes, groups, o.before);
 }
@@ -341,6 +347,61 @@ function join(kinds: Kind[], groups: readonly Group[], texts: number): Kind[] {
   return out.map(({ variants, groups: g }) => ({ variants, groups: g }));
 }
 
+/** What a worn drawing costs as this sign: strokes that are gone cost little where the surface is bad; strokes that are there must fit. */
+function wornAs(plain: Shape, kind: Kind, whole: number, at?: { v: number }): number {
+  let c = Infinity;
+  kind.variants.forEach((v, i) => {
+    const x = lay(plain, v.shape).cost - Math.max(0, v.shape.n - plain.n) * 5 * Math.min(0.9, 1.6 * (1 - whole));
+    if (x < c) {
+      c = x;
+      if (at) at.v = i;
+    }
+  });
+  return c;
+}
+
+/**
+ * Pieces on which no sign is whole. Each is laid beside every standard, with the best of what is left of it, and its hand is measured on
+ * what fits. Where hardly anything finds a sign of its own, the piece stays without a script.
+ */
+function placeWorn(worn: readonly { id: SpecimenId; sheet: number }[], shapes: readonly (Shape | undefined)[], sheets: readonly Sheet[], home: Int32Array, standards: readonly Standard[], e: Evidence): void {
+  const of = new Map<number, SpecimenId[]>();
+  for (const { id, sheet } of worn) if (home[sheet]! < 0 && e.specimens[id]!.legibility >= TELLING && shapes[id]!.n >= 2) (of.get(sheet) ?? of.set(sheet, []).get(sheet)!).push(id);
+  // A standard of one text is no standard to go by.
+  const known = standards.map((std, k) => ({ std, k, kinds: std.kinds.filter((x) => x.groups.length > 0) })).filter((x) => x.std.sheets.length >= 3);
+  for (const [sheet, all] of of) {
+    if (all.length < FEWEST) continue;
+    const ids = all.sort((a, b) => e.specimens[b]!.legibility - e.specimens[a]!.legibility || a - b).slice(0, 30);
+    let best: { k: number; share: number; manner: Manner; std: Standard } | undefined;
+    for (const { std, k, kinds } of known) {
+      let manner: Manner = PLAIN, found = 0;
+      for (let round = 0; round < 3; round++) {
+        const b = new Bearing();
+        found = 0;
+        for (const id of ids) {
+          const shape = shapes[id]!, plain = undo(shape, manner), { legibility } = e.specimens[id]!;
+          let first = Infinity, second = Infinity, which: Shape | undefined;
+          for (const kind of kinds) {
+            const at = { v: 0 }, c = wornAs(plain, kind, legibility, at);
+            if (c < first) [second, first, which] = [first, c, kind.variants[at.v]!.shape];
+            else if (c < second) second = c;
+          }
+          if (!which || first > (round === 0 ? 2.6 : 1.9) * shape.n || second - first < 0.25 * shape.n) continue;
+          found++;
+          b.add(shape, which, 1 / (0.6 + Math.max(0, first / shape.n)));
+        }
+        manner = b.manner();
+      }
+      const share = found / ids.length;
+      if (found >= FEWEST && share >= FOUND && share > (best?.share ?? 0)) best = { k, share, manner, std };
+    }
+    if (!best) continue;
+    home[sheet] = best.k;
+    sheets[sheet]!.manner = best.manner;
+    best.std.sheets.push(sheet);
+  }
+}
+
 /** What has lost some strokes: compared with the signs of its own text first, then with all of its standard. */
 function sortWorn(worn: readonly { id: SpecimenId; sheet: number }[], shapes: readonly (Shape | undefined)[], sheets: readonly Sheet[], home: Int32Array, kinds: readonly { kind: Kind; k: number }[], typeOf: Int32Array, e: Evidence): void {
   const byStandard = new Map<number, number[]>();
@@ -354,18 +415,12 @@ function sortWorn(worn: readonly { id: SpecimenId; sheet: number }[], shapes: re
     let best = -1, d = Infinity, next = Infinity;
     for (const t of list) {
       const { kind } = kinds[t]!;
-      let c = Infinity;
-      for (const v of kind.variants) {
-        const x = lay(plain, v.shape);
-        // Strokes that are gone cost little where the surface is bad; strokes that are there must fit.
-        const gone = Math.max(0, v.shape.n - plain.n);
-        c = Math.min(c, x.cost - gone * 5 * Math.min(0.9, 1.6 * (1 - whole)));
-      }
+      let c = wornAs(plain, kind, whole);
       c -= 1.2 * Math.min(1, kind.groups.length / 12);
       if (c < d) [best, d, next] = [t, c, d];
       else if (c < next) next = c;
     }
-    if (best >= 0 && d < 1.9 * Math.max(1, plain.n) && next - d > 0.5) typeOf[id] = best;
+    if (best >= 0 && d < 2.2 * Math.max(1, plain.n) && next - d > 0.15) typeOf[id] = best;
   }
 }
 

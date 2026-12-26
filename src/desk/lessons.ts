@@ -70,7 +70,7 @@ const BUNDLES = [10, 20, 12, 60, 100];
 /** The numbers of a list with other values for its bundles, if it counts evenly by them and by nothing else. The same mark is ten for one people and twenty for its neighbours. */
 function otherwise(items: readonly Item[], values: ReadonlyMap<TypeId, number>): Map<TypeId, number> | undefined {
   const types = [...new Set(items.flatMap((x) => x.figure.types))].filter((t) => t >= 0);
-  const large = types.filter((t) => values.get(t) !== 1);
+  const large = types.filter((t) => values.get(t) !== 1 && values.get(t) !== 0);
   if (large.length === 0 || large.length > 2 || types.length > 4) return undefined;
   let best: Map<TypeId, number> | undefined, most = 3;
   const go = (i: number, v: Map<TypeId, number>): void => {
@@ -81,7 +81,7 @@ function otherwise(items: readonly Item[], values: ReadonlyMap<TypeId, number>):
     const c = countOf(items.map((x) => numberOf(x.figure, v)));
     if (c.right > most && c.right >= 0.8 * c.of && c.by >= 5) [best, most] = [v, c.right];
   };
-  go(0, new Map([...values].filter(([, n]) => n === 1)));
+  go(0, new Map([...values].filter(([, n]) => n <= 1)));
   return best;
 }
 

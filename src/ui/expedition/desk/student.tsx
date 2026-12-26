@@ -90,6 +90,23 @@ function Joins({ r, d, v }: { r: ReportView; d: DeskView; v: View }) {
   );
 }
 
+/** What speaks for one word, a line for each reason. Shut, for there are two dozen of them. */
+function Because({ why }: { why: readonly string[] | undefined }) {
+  if (!why || why.length === 0) return null;
+  return (
+    <details class="because-of">
+      <summary>Why</summary>
+      <ul class="because">
+        {why.map((w, i) => (
+          <li key={i}>
+            <Prose text={`${upper(w)}.`} size={18} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function Found({ r, d, v }: { r: ReportView; d: DeskView; v: View }) {
   const n = notebook.value!;
   const f = r.found;
@@ -126,6 +143,7 @@ function Found({ r, d, v }: { r: ReportView; d: DeskView; v: View }) {
                     Pencil it in
                   </button>
                 )}
+                <Because why={q.why} />
               </li>
             );
           })}
@@ -198,7 +216,7 @@ export function StudentSheet() {
               {TASKS.find(([t]) => t === r.task)?.[1]}
               {r.task === 'edges' || r.script === '' ? '' : `, script ${r.script}`}, year {r.year}. {sureness(r.sure)}
             </p>
-            {!r.joins && r.why.length > 0 && !(r.task === 'try' || r.task === 'names') && (
+            {!r.joins && r.why.length > 0 && r.task !== 'names' && (
               <ul class="because">
                 {r.why.map((w, i) => (
                   <li key={i}>

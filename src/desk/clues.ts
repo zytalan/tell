@@ -1,6 +1,6 @@
 /**
  * Clues: words of the texts of which something is known before a single sign can be read. All kinds come in one form, a
- * word with the things it may mean and the chance of each, so that one solver can weigh them together (`joint.ts`).
+ * word with the things it may mean and the chance of each, so that the reader can weigh them together (`board.ts`).
  *
  *  - The name of a town stands in the texts found there. On maps of today the same mounds still have names, worn down by the
  *    same mouths, and a name is long: nothing else says so much about so many signs at once.
@@ -12,10 +12,10 @@
  * together first, for five spellings of one name are one clue and not five.
  */
 import { clamp01, dexp, dlog } from '../kernel/index.ts';
-import { commonness, drawn, isCounted, MEASURES } from './common.ts';
+import { drawn, isCounted, MEASURES } from './common.ts';
 import type { Entry } from './lexis.ts';
 import type { Lesson, NumberWord } from './lessons.ts';
-import { agreed, alike, type Shown } from './pictures.ts';
+import { agreed, sameWord, type Shown } from './pictures.ts';
 import { rolesOf } from './roles.ts';
 import { ROLES } from './roles-table.ts';
 import type { Evidence, MoundId, Notebook, Text, TypeId } from './types.ts';
@@ -44,10 +44,7 @@ export interface Clue {
   why: string[];
 }
 
-/** From this likeness on two long words are one in two spellings. */
-const ONE_WORD = 0.72;
-
-/** Spellings of one word taken together, the commonest first. Two short words are easily alike by chance: they must begin alike and differ in the end only. */
+/** Spellings of one word taken together, the commonest first. */
 export function clans(entries: readonly Entry[]): Clan[] {
   const out: Clan[] = [];
   const bySign = new Map<TypeId, Clan[]>();
@@ -55,10 +52,8 @@ export function clans(entries: readonly Entry[]): Clan[] {
     let best: Clan | undefined;
     let most = 0;
     for (const c of new Set(x.types.flatMap((t) => bySign.get(t) ?? []))) {
-      const a = alike(x.types, c.types);
-      const short = Math.min(x.types.length, c.types.length) < 4;
-      const same = short ? x.types.length >= 2 && c.types.length >= 2 && Math.abs(x.types.length - c.types.length) <= 1 && begins(x.types, c.types) >= Math.max(2, Math.min(x.types.length, c.types.length)) : a >= ONE_WORD;
-      if (same && a > most) [best, most] = [c, a];
+      const a = sameWord(x.types, c.types);
+      if (a > most) [best, most] = [c, a];
     }
     if (!best) {
       best = { key: x.key, types: x.types, members: [], count: 0, mounds: new Map(), pieces: new Set() };
@@ -72,12 +67,6 @@ export function clans(entries: readonly Entry[]): Clan[] {
   }
   return out.sort((a, b) => b.count - a.count || (a.key < b.key ? -1 : 1));
 }
-
-const begins = (a: readonly TypeId[], b: readonly TypeId[]): number => {
-  let i = 0;
-  while (i < a.length && i < b.length && a[i] === b[i]) i++;
-  return i;
-};
 
 /**
  * Signs that open words and are not read: the sign for "town" before every name of a town, for "wood" before every thing of
@@ -184,7 +173,7 @@ function townNames(all: readonly Clan[], p: Pool, classes: ReadonlyMap<TypeId, n
 /** Numbers that have a word of their own in lists of words. */
 const NUMBERS = new Map<number, string>([[1, 'one'], [2, 'two'], [3, 'three'], [4, 'four'], [5, 'five'], [6, 'six'], [7, 'seven'], [8, 'eight'], [9, 'nine'], [10, 'ten'], [20, 'twenty'], [100, 'hundred'], [1000, 'thousand']]);
 /** The key of a number in the dictionary of meanings; larger numbers are told in figures. */
-export const numberKey = (n: number): string => NUMBERS.get(n) ?? `#${n}`;
+const numberKey = (n: number): string => NUMBERS.get(n) ?? `#${n}`;
 
 /** What a word of this class may mean, each meaning by how common it is. */
 const within = (is: string): Map<string, number> => {
@@ -252,6 +241,3 @@ export function gather(p: Pool): { clues: Clue[]; clans: Clan[]; classes: Map<Ty
 }
 
 const strength = (h: Hint): number => [...(h.means?.values() ?? []), ...(h.names?.values() ?? [])].reduce((a, b) => a + b, 0);
-
-/** Whether a storehouse would count it, for the words of accounts that have no clue of their own. */
-export const inAccounts = (means: string): number => (isCounted(means) ? 0.5 : 0.05) * Math.min(1, 200 * commonness(means));

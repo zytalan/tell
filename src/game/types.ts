@@ -110,9 +110,11 @@ export type Publication =
 export interface Found {
   /** Type, form, how sure (0..1, two decimals). */
   values: [TypeId, Form, number][];
-  /** Word of the texts, known word or mound, how sure. */
-  equations: { word: string; known?: KnownId; mound?: MoundId; sure: number }[];
+  /** Word of the texts, known word or mound, how sure, and what speaks for it. */
+  equations: { word: string; known?: KnownId; mound?: MoundId; sure: number; why?: string[] }[];
   sure: number;
+  /** Whether the sounds that stood in the notebook did better than the same sounds dealt out at random. */
+  because?: string;
 }
 
 export interface Saved {

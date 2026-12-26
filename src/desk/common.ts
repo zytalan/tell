@@ -1,5 +1,6 @@
 /** What anybody who has read the papers of a few palaces expects of the next one, whatever its language: general knowledge, none of it about this world. */
-import { concept, hasConcept } from '../tongue/concepts/index.ts';
+import { dexp, dlog } from '../kernel/index.ts';
+import { CONCEPTS, concept, hasConcept } from '../tongue/concepts/index.ts';
 
 /**
  * What archives talk about, in words out of a thousand: he and to and give, sheep and silver and the king's year. The
@@ -20,6 +21,49 @@ export function commonness(means: string): number {
   const known = ARCHIVES[means];
   if (known !== undefined) return known / 1000;
   return (hasConcept(means) ? concept(means).freq : 5) * 5e-5;
+}
+
+/** Small words that no list of concepts has, as they are asked for in the field. */
+const SMALL = [...new Set([...Object.keys(ARCHIVES).filter((m) => m.startsWith('f:')), ...'f:pro:2pl f:adp:with f:adp:over f:adp:under f:adp:about f:adp:without f:link:when f:link:so-that f:link:but f:link:or f:dem:that f:quant:all'.split(' ')])];
+
+/** The normal distribution (Abramowitz and Stegun 26.2.17). */
+function below(x: number): number {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * dexp((-x * x) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return x > 0 ? 1 - p : p;
+}
+
+/**
+ * How many words that are written so often (`count`) mean a thing of which one expects `expected` uses. One word takes most of the uses; beside it
+ * stand its other words and its odd spellings. Counted in the archives of four worlds.
+ */
+function wordsOf(expected: number, count: number, small: boolean): number {
+  const met = small ? 0.85 * (1 - dexp(-0.2 * expected)) : 1 - dexp(-0.17 * expected);
+  const ln = dlog(Math.max(1e-6, expected)), c = dlog(count);
+  // The share of a log-normal that is rounded to this count.
+  const at = (mean: number, sd: number): number => {
+    if (count <= 1) return below((dlog(1.5) - mean) / sd);
+    const z = (c - mean) / sd;
+    return Math.max(1e-12, (dexp(-0.5 * z * z) / (sd * 2.5066)) * (dlog(count + 0.5) - dlog(count - 0.5)));
+  };
+  return met * (at(Math.max(ln - 0.6, 0.25), 0.9) + Math.max(0.35, 1.1 * ln - 0.6) * at(0.3 + 0.15 * Math.max(0, ln), 0.8));
+}
+
+/** What a word of a text of `all` words may mean that is written `count` times: the chance of each of these meanings. What is missing to 1 is a name, or something else. */
+export function chancesOf(meanings: readonly string[], all: number): (count: number) => Float64Array {
+  const kept = new Map<number, Float64Array>();
+  const everything = [...CONCEPTS.map((c) => c.id as string), ...SMALL];
+  return (count) => {
+    let out = kept.get(count);
+    if (out) return out;
+    let sum = 0;
+    for (const m of everything) sum += wordsOf(all * commonness(m), count, m.startsWith('f:'));
+    // Names, of which there is no end, and mostly on one piece only.
+    sum *= 1 + 0.42 * (count <= 2 ? 1 : count <= 8 ? 0.6 : 0.25);
+    out = Float64Array.from(meanings, (m) => wordsOf(all * commonness(m), count, m.startsWith('f:')) / sum);
+    kept.set(count, out);
+    return out;
+  };
 }
 
 const COUNTABLE = new Set(['animal', 'thing', 'stuff', 'plant', 'person', 'man', 'woman', 'place']);

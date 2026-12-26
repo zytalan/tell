@@ -109,7 +109,7 @@ export class Expedition {
     return tally(this.table, this.state, this.cabinet.at(this.state));
   }
 
-  /** The student's night of work on the values of a script: seconds, and changes nothing. The answer goes into `{ t: 'student', task: 'try', found }`. */
+  /** The student's night of work on a script: up to a minute, and changes nothing. The answer goes into `{ t: 'student', task: 'try', found }`. */
   study(script: number): Found {
     const d = this.cabinet.at(this.state);
     return search(d, script, notebookOf(this.state, d.joins), `${this.table.seed} ${this.state.year}`);
@@ -120,7 +120,7 @@ export class Expedition {
     const d = this.cabinet.at(this.state);
     // The rival has what was printed: the values, as something to start from, and part of the texts. And more courage.
     const n = notebookOf(this.state, d.joins);
-    const rival = new Student(d.evidence, d.signs, e.script, { seed: `${this.table.seed} rival ${this.state.year}`, share: 0.7, courage: 0.35, hope: 0.45 });
+    const rival = new Student(d.evidence, d.signs, e.script, { seed: `${this.table.seed} rival ${this.state.year}`, share: 0.7, courage: 0.15 });
     return boiled(rival.tryThis({ notebook: n }));
   }
 

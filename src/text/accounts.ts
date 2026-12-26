@@ -868,11 +868,11 @@ export function accounts(d: Desk): void {
     const end = room.end === undefined ? undefined : ch.event(room.end);
     const rng = d.rng('room', room.key);
     let staff: ReturnType<typeof hire> | undefined;
-    const n = Math.round((room.place === 'palace' ? 5 + Math.min(20, pop / 600) : 3 + Math.min(9, pop / 1200)) * rng.range(0.5, 1.6) * (end ? 1.5 : 1));
+    const n = Math.round((room.place === 'palace' ? 5 + Math.min(20, pop / 600) : 3 + Math.min(9, pop / 1200)) * rng.range(0.5, 1.6) * (end ? 5 : 1));
     const hand = { training: rng.range(0.6, 0.97), care: rng.range(0.25, 0.8), hand: `${d.town}/${room.key}/clerk` };
     for (let k = 0; k < n; k++) {
       const x = rng.fork('doc', k);
-      const year = end && x.chance(0.45) ? room.to : x.between(room.from, room.to);
+      const year = end && x.chance(0.6) ? room.to : x.between(room.from, room.to);
       const id = d.tradition(year);
       if (id < 0) continue;
       const last = end && year === end.year ? Math.max(2, d.lore.dayOf(end)) : d.lore.yearDays;

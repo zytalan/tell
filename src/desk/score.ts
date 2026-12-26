@@ -2,8 +2,9 @@
 import { distance, has, SEG_MASK } from '../tongue/phon/index.ts';
 import type { Form } from '../tongue/types.ts';
 import type { Truth } from './truth.ts';
+import { lexis } from './lexis.ts';
 import type { Evidence, SignList, Text } from './types.ts';
-import type { Attempt } from './student.ts';
+import type { Reading } from './reader.ts';
 
 /** Main consonant and vowel of what a sign says; 0 where there is none. */
 function core(f: Form): [consonant: number, vowel: number] {
@@ -80,21 +81,21 @@ export interface ReadingScore {
   allUse: number;
 }
 
-export function scoreAttempt(e: Evidence, truth: Truth, list: SignList, texts: readonly Text[], a: Attempt): ReadingScore {
+export function scoreReading(e: Evidence, truth: Truth, list: SignList, texts: readonly Text[], a: Pick<Reading, 'values' | 'equations'>): ReadingScore {
   const s = truth.open();
   const sounds = soundsOfTypes(truth, list);
   let n = 0, c = 0, v = 0, both = 0, use = 0, used = 0;
-  a.laid.types.forEach((t, i) => {
+  for (const [t, said] of a.values) {
     const x = sounds.get(t);
-    if (!x || x.word) return;
-    const [c1, v1] = core(x.form), [c2, v2] = core(a.solution.values[i]!.form);
+    if (!x || x.word) continue;
+    const [c1, v1] = core(x.form), [c2, v2] = core(said.form);
     const okC = near(c1, c2, 0.25), okV = near(v1, v2, 0.2);
     n++;
     if (okC) c++;
     if (okV) v++;
     if (okC && okV) [both, used] = [both + 1, used + x.uses];
     use += x.uses;
-  });
+  }
   // A word of the texts is known by the first place where it stands.
   const first = new Map<string, number>();
   for (const t of texts) for (const w of t.words) if (!w.types.includes(-1) && !first.has(w.types.join('-'))) first.set(w.types.join('-'), w.signs[0]!);
@@ -108,7 +109,7 @@ export function scoreAttempt(e: Evidence, truth: Truth, list: SignList, texts: r
   const places = new Set(s.mounds);
   let claimed = 0, right = 0, could = 0, claimedUse = 0, rightUse = 0, couldUse = 0, allUse = 0;
   const said = new Map(a.equations.map((q) => [q.word, q]));
-  for (const x of a.laid.entries) {
+  for (const x of lexis(texts)) {
     const w = wordAt(x.key);
     allUse += x.count;
     if (w && ((w.lexeme >= 0 && known.has(w.lexeme)) || (w.name?.t === 'settlement' && places.has(w.name.id)))) [could, couldUse] = [could + 1, couldUse + x.count];

@@ -1,20 +1,18 @@
 /**
  * What lies on the desk as a board for `key.ts`: the words of one script in all its spellings, everything that was told, by
- * list, and what is known of each word before a sign is read. That is little, but it is not nothing: how often it is
- * written, what stands beside it, where it was found (`clues.ts`), and what archives talk about anywhere (`common.ts`).
+ * list, what is known of each word before a sign is read, and what the notebook says. Of the words that is little, but it is
+ * not nothing: how often it is written, what stands beside it, where it was found (`clues.ts`), and what archives talk about
+ * anywhere (`common.ts`).
  */
-import { dexp, dlog, dpow } from '../kernel/index.ts';
 import { concept, hasConcept } from '../tongue/concepts/index.ts';
 import { bare } from '../tongue/phon/index.ts';
 import type { Form } from '../tongue/types.ts';
 import { gather, type Pool } from './clues.ts';
-import { commonness } from './common.ts';
+import { chancesOf } from './common.ts';
 import type { Whole } from './hands.ts';
-import type { KeyBoard, KeyList, KeyWord } from './key.ts';
+import type { Given, KeyBoard, KeyList, KeyWord } from './key.ts';
 import type { Entry } from './lexis.ts';
-import { rowHeard } from './rhyme.ts';
-import { OWN, openings, placesOf, verseOf } from './song.ts';
-import type { Evidence, KnownId, MoundId, TypeId } from './types.ts';
+import type { Evidence, Hand, KnownId, MoundId, Notebook, TypeId } from './types.ts';
 
 /** What an item of a list is: words that were told, or the name of a mound. */
 export interface Source {
@@ -24,7 +22,7 @@ export interface Source {
 
 export interface Laid {
   board: KeyBoard;
-  /** Sign types by number, and the entries by number. */
+  /** Sign types by number, the entries by number, and the entries of each clan. */
   types: TypeId[];
   entries: readonly Entry[];
   /** Per list whose it is, and what its items are. */
@@ -32,18 +30,21 @@ export interface Laid {
   /** Meanings by number: keys of the dictionary, or `mound:3`. */
   meanings: string[];
   clans: readonly Entry[][];
+  /** Per clan what speaks for a meaning before anything is read, in plain words. */
+  why: readonly (readonly string[])[];
 }
 
-/** How far the number of uses of a word may be from what one expects of its meaning, in e-folds. */
-const SPREAD = 1.4;
 /** How much of what clues say is believed. */
 const CLUE = 0.9;
+/** How surely a sign says what somebody has written under it; and how surely a word is what somebody has pencilled in. */
+const SAID: Readonly<Record<Hand, number>> = { ink: 0.92, pencil: 0.8 };
+const PENCILLED = 0.6;
 
 /** The chance that a language still has the word for this after two or three thousand years. */
 const keeps = (means: string): number => (means.startsWith('mound:') ? 0.85 : hasConcept(means) ? 0.22 + 0.5 * concept(means).keep : 0.4);
 
-export function boardOf(e: Evidence, whole: Whole, pool: Pool, o: { sources?: readonly number[] } = {}): Laid {
-  const { entries, running, rows } = whole;
+export function boardOf(e: Evidence, whole: Whole, pool: Pool, o: { sources?: readonly number[]; notebook?: Notebook } = {}): Laid {
+  const { entries, running } = whole;
   const { clues, clans, classes } = gather(pool);
   const typeAt = new Map<TypeId, number>();
   const sign = (t: TypeId): number => typeAt.get(t) ?? (typeAt.set(t, typeAt.size), typeAt.size - 1);
@@ -55,7 +56,6 @@ export function boardOf(e: Evidence, whole: Whole, pool: Pool, o: { sources?: re
   // The lists: one item for each form, with all its meanings.
   const meaningAt = new Map<string, number>();
   const meaning = (m: string): number => meaningAt.get(m) ?? (meaningAt.set(m, meaningAt.size), meaningAt.size - 1);
-  const heard = rowHeard(e);
   const speaker = e.sources.find((s) => s.kind === 'speaker')?.id;
   const lists: { source: number; items: Source[]; list: KeyList }[] = [];
   for (const s of e.sources) {
@@ -74,30 +74,17 @@ export function boardOf(e: Evidence, whole: Whole, pool: Pool, o: { sources?: re
   const meanings = [...meaningAt.keys()], M = meanings.length;
 
   // How likely each word means each of these things.
-  const prior = new Float64Array(words.length * M);
-  const N = clans.reduce((n, c) => n + c.count, 0);
-  const long = clans.map((c) => c.types.length - (classes.get(c.types[0]!) ?? 0) >= 2.5);
-  const share = new Float64Array(clans.length * M);
-  meanings.forEach((m, k) => {
-    if (m.startsWith('mound:')) {
-      const n = long.reduce((a, x) => a + Number(x), 0);
-      long.forEach((x, g) => { if (x) share[g * M + k] = 0.5 / Math.max(1, n); });
-      return;
-    }
-    const expected = N * commonness(m);
-    const weight = clans.map((c) => dexp(-dpow(dlog(c.count + 0.5) - dlog(expected + 0.5), 2) / (2 * SPREAD * SPREAD)));
-    const all = weight.reduce((a, b) => a + b, 0);
-    const met = 1 - dexp(-0.8 * expected);
-    weight.forEach((x, g) => { share[g * M + k] = (met * x) / all; });
-  });
-  const clueOf = new Map(clues.map((c) => [clans.indexOf(c.clan), c]));
-  clans.forEach((_, g) => {
-    const own = share.subarray(g * M, g * M + M);
-    let sum = own.reduce((a, b) => a + b, 0);
-    // Persons, titles, and all that nobody told: at least so much is left.
-    if (sum > 0.75) { for (let k = 0; k < M; k++) own[k]! *= 0.75 / sum; sum = 0.75; }
-    const clue = clueOf.get(g);
+  const prior = new Float64Array(clans.length * M);
+  const long = clans.map((c) => c.types.length - (classes.get(c.types[0]!) ?? 0) >= 2.5), names = long.filter(Boolean).length;
+  const chances = chancesOf(meanings, clans.reduce((n, c) => n + c.count, 0));
+  const clueOf = new Map(clues.map((c) => [c.clan, c]));
+  clans.forEach((c, g) => {
+    const own = prior.subarray(g * M, g * M + M);
+    own.set(chances(c.count));
+    meanings.forEach((m, k) => { if (m.startsWith('mound:')) own[k] = long[g] ? 0.5 / names : 0; });
+    const clue = clueOf.get(c);
     if (!clue) return;
+    // What stands beside it says more than how often it is written.
     const said = new Map<number, number>();
     let known = 0;
     for (const [m, p] of [...clue.means, ...[...clue.names].map(([x, p]) => [`mound:${x}`, p] as const)]) {
@@ -108,17 +95,24 @@ export function boardOf(e: Evidence, whole: Whole, pool: Pool, o: { sources?: re
     const left = Math.max(0.05, 1 - known);
     for (let k = 0; k < M; k++) own[k] = own[k]! * left + (said.get(k) ?? 0);
   });
-  words.forEach((w, i) => prior.set(share.subarray(w.clan * M, w.clan * M + M), i * M));
 
-  const spoken = heard && lists.some((l) => l.source === heard.source) ? heard : undefined;
-  const good = rows.filter((r) => r.signs.length >= 4);
-  let song: KeyBoard['song'];
-  if (spoken && good.length > 0) {
-    const verse = verseOf(spoken.lines, e.words.filter((w) => w.source === spoken.source).map((w) => w.form));
-    const places = placesOf(good);
-    const signs = Int32Array.from(places.row, (r, p) => (r < 0 ? -1 : good[r]!.signs[places.at[p]!]! < 0 ? -1 : sign(good[r]!.signs[places.at[p]!]!)));
-    song = { beats: spoken.lines.flat().map(bare), verse, places, signs, opens: openings(good), ways: OWN };
+  // What somebody has written down: of signs what they say, of words what they are. A sign may be written in several hands.
+  const given: Given[] = [], had = new Set<number>();
+  for (const [t, { value, hand }] of [...(o.notebook?.values ?? [])].sort((a, b) => Number(a[1].hand === 'pencil') - Number(b[1].hand === 'pencil'))) {
+    const at = typeAt.get(whole.as.get(t) ?? t);
+    if (value.t !== 'sound' || at === undefined || had.has(at) || bare(value.form) === '') continue;
+    had.add(at);
+    given.push({ sign: at, form: bare(value.form), sure: SAID[hand] });
   }
-  const board: KeyBoard = { signs: typeAt.size, words, texts: Math.max(1, running.length), lists: lists.map((l) => l.list), means: M, prior, keeps: Float64Array.from(meanings, keeps), ...(song ? { song } : {}) };
-  return { board, types: [...typeAt.keys()], entries, lists: lists.map(({ source, items }) => ({ source, items })), meanings, clans: clans.map((c) => c.members) };
+  const pins = new Map<number, number>(), wordAt = new Map([...whole.keys].flatMap(([key, own]) => own.map((x) => [x, key] as const)));
+  for (const q of o.notebook?.equations ?? []) {
+    const g = clanOf.get(wordAt.get(q.word) ?? q.word), k = meaningAt.get(q.known !== undefined ? e.words[q.known]!.means : `mound:${q.mound}`);
+    if (g === undefined || k === undefined) continue;
+    const own = prior.subarray(g * M, g * M + M), sure = q.hand === 'ink' ? 0.95 : PENCILLED;
+    for (let i = 0; i < M; i++) own[i]! *= 1 - sure;
+    own[k]! += sure;
+    if (q.hand === 'ink') pins.set(g, k);
+  }
+  const board: KeyBoard = { signs: typeAt.size, words, texts: Math.max(1, running.length), lists: lists.map((l) => l.list), means: M, prior, keeps: Float64Array.from(meanings, keeps), given, pins };
+  return { board, types: [...typeAt.keys()], entries, lists: lists.map(({ source, items }) => ({ source, items })), meanings, clans: clans.map((c) => c.members), why: clans.map((c) => clueOf.get(c)?.why ?? []) };
 }

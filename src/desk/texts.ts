@@ -90,6 +90,8 @@ export function linesIn(e: Evidence, b: Block): Lines {
       row.at += (x.across - row.at) / row.marks.length;
     } else rows.push({ at: x.across, marks: [x] });
   }
+  // Nothing but points, where a stylus has touched the clay and no more: one line.
+  if (rows.length === 0 && marks.length > 0) rows.push({ at: marks[0]!.across, marks: [] });
   for (const x of marks) {
     if (x.size >= SMALL * height) continue;
     let near = rows[0]!;

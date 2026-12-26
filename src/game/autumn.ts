@@ -1,5 +1,5 @@
 /** The desk: the notebook, and the student's work. Nothing here says whether anything is right. */
-import { emptyNotebook, Student, type Attempt, type SolveOptions } from '../desk/index.ts';
+import { emptyNotebook, fitInWords, Student, type Reading } from '../desk/index.ts';
 import type { Evidence, Notebook, SignList, Suggestion, Value } from '../desk/types.ts';
 import type { Drawer, Drawings } from './evidence.ts';
 import { FREE_WORK } from './rules.ts';
@@ -164,22 +164,21 @@ const groupOf = (d: Desk, piece: number): number[] | undefined => d.drawings.gro
 // ---------------------------------------------------------------------------------------------------------------
 
 /** What an attempt comes down to: small enough to be kept, large enough to be written into a notebook. */
-export function boiled(a: Suggestion<Attempt>): Found {
-  const { laid, solution, equations } = a.data;
+export function boiled(a: Suggestion<Reading>): Found {
+  const { values, equations } = a.data;
   const two = (x: number): number => Math.round(100 * x) / 100;
+  const because = fitInWords(a.data)?.[0];
   return {
-    values: laid.types.flatMap((type, i) => {
-      const v = solution.values[i]!;
-      return v.form === '' ? [] : [[type, v.form, two(v.sure)] as [number, string, number]];
-    }),
-    equations: equations.map(({ word, known, mound, sure }) => ({ word, ...(known === undefined ? {} : { known }), ...(mound === undefined ? {} : { mound }), sure: two(sure) })),
+    values: [...values].flatMap(([type, v]) => (v.form === '' ? [] : [[type, v.form, two(v.sure)] as [number, string, number]])),
+    equations: equations.map(({ word, known, mound, sure, why }) => ({ word, ...(known === undefined ? {} : { known }), ...(mound === undefined ? {} : { mound }), sure: two(sure), why })),
     sure: two(a.sure),
+    ...(because === undefined ? {} : { because }),
   };
 }
 
-/** The student's long search. Seconds: to be run beside the game, and handed in with the action. */
-export function search(d: Desk, script: number, notebook: Notebook, seed: string, solve: Partial<SolveOptions> = {}): Found {
-  return boiled(new Student(d.evidence, d.signs, script, { seed }).tryThis({ notebook, solve }));
+/** The student's night of reading. Up to a minute: to be run beside the game, and handed in with the action. */
+export function search(d: Desk, script: number, notebook: Notebook, seed: string): Found {
+  return boiled(new Student(d.evidence, d.signs, script, { seed }).tryThis({ notebook }));
 }
 
 /** One piece of work. Costs one of the free ones, or a team-week of the next summer. */
@@ -246,8 +245,9 @@ export function study(t: Table, s: State, d: Desk, drawer: Drawer, task: Student
     }
     case 'try': {
       report.found = found!;
-      report.what = `${found!.values.filter((v) => v[2] > 0.3).length} signs with a value, ${found!.equations.length} words that may be known`;
-      report.why = found!.equations.slice(0, 6).map((q) => `${spell(q.word)} = ${q.known !== undefined ? s.words[q.known]?.means ?? '?' : `mound ${q.mound! + 1}`}`);
+      const words = new Set(found!.equations.map((q) => q.known ?? `mound ${q.mound}`)).size;
+      report.what = words === 0 ? 'Nothing that would hold' : `${words} ${words === 1 ? 'word' : 'words'} that may be known, and sounds for ${found!.values.filter((v) => v[2] > 0.3).length} signs`;
+      report.why = found!.because === undefined ? [] : [found!.because];
       report.sure = found!.sure;
       break;
     }
@@ -283,7 +283,7 @@ export function jotDown(s: State, d: Desk, report: number): string | undefined {
   if (!r.found) return 'There is nothing in it to write down.';
   for (const [type, form, sure] of r.found.values) if (sure > 0.3) put(s, type, { t: 'sound', form });
   const ink = new Set(s.equations.filter((q) => q.hand === 'ink').map((q) => q.word));
-  s.equations = [...s.equations.filter((q) => q.hand === 'ink'), ...r.found.equations.filter((q) => !ink.has(q.word)).map(({ sure: _, ...q }) => ({ ...q, hand: 'pencil' as const }))];
+  s.equations = [...s.equations.filter((q) => q.hand === 'ink'), ...r.found.equations.filter((q) => !ink.has(q.word)).map(({ sure: _, why: __, ...q }) => ({ ...q, hand: 'pencil' as const }))];
   return undefined;
 }
 

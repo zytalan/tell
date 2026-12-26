@@ -8,16 +8,8 @@ import { inForce } from '../src/script/draft.ts';
 import type { History } from '../src/history/index.ts';
 import type { Cadmus, ScriptKind } from '../src/script/index.ts';
 import type { Babel } from '../src/tongue/index.ts';
-import type { Dig, Hoard, Telling } from '../src/desk/truth.ts';
-import { Assay } from '../src/ruin/assay.ts';
-import { makeConcession } from '../src/ruin/concession.ts';
-import { makeRuins, type Ruins } from '../src/ruin/index.ts';
-import { makeNotebooks } from '../src/ruin/notebooks.ts';
-import type { FieldNotebook } from '../src/ruin/types.ts';
-import { relicsOf } from '../src/speaker/index.ts';
-import { World } from '../src/world.ts';
+import type { Dig } from '../src/desk/truth.ts';
 import { loadScripts } from './scripts.ts';
-import { cached } from './world.ts';
 
 export interface DeskWorld {
   seed: string;
@@ -37,7 +29,8 @@ export function loadDesk(seed: string): DeskWorld {
   const { planet, history, tongues, scripts } = loadScripts(seed);
   const writers = makeWriters(planet, history);
   const speaker = tongues.lects.find((l) => l.died < 0)!;
-  const homes = history.settlements.filter((s) => s.people.some((p) => p.comm === history.last)).sort((a, b) => b.founded - a.founded || a.id - b.id);
+  // Where nobody has a roof of his own any more, the town founded last stands for it.
+  const lived = history.settlements.filter((s) => s.people.some((p) => p.comm === history.last)), homes = (lived.length > 0 ? lived : history.settlements.slice()).sort((a, b) => b.founded - a.founded || a.id - b.id);
   return { seed, planet, history, tongues, scripts, writers, corpus: makeCorpus(writers, tongues, scripts), speaker: speaker.id, home: homes[0]!.id, present: history.options.presentYear };
 }
 
@@ -94,59 +87,4 @@ export function evenings(key: string, n: number): string[] {
 
 export function digOf(w: DeskWorld, key: string, docs: readonly DocId[], mounds: readonly number[], told: Dig['told'], loss: number): Dig {
   return { key: `${w.seed}/${key}`, docs, mounds, loss, speaker: { lect: w.speaker, year: w.present }, told };
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// The concession: what a player would really have
-// ---------------------------------------------------------------------------------------------------------------
-
-export interface Ground extends DeskWorld {
-  ruins: Ruins;
-  sites: number[];
-  notebooks: FieldNotebook[];
-}
-
-export function loadGround(seed: string): Ground {
-  const w = loadDesk(seed);
-  const ruins = makeRuins(w.planet, w.history, w.corpus, w.scripts);
-  const { sites, notebooks } = cached(`ground-${seed}`, ['kernel', 'planet', 'history', 'tongue', 'script', 'text', 'ruin', 'speaker'], () => {
-    const a = new Assay(w.planet, w.history, w.tongues, w.scripts, w.corpus, ruins);
-    const found = makeNotebooks(a);
-    return { sites: makeConcession(a, found, relicsOf(World.of(w))).sites, notebooks: found };
-  });
-  return { ...w, ruins, sites, notebooks };
-}
-
-/**
- * The inscribed pieces of the concession in the order in which somebody with some sense might come upon them: square after
- * square, each from the top down. Where much is written one is led by what lies on the surface, by walls and by luck.
- */
-export function digging(g: Ground, key: string): { find: number; layer: number }[] {
-  const rng = Rng.of('digging', g.seed, key);
-  const squares = g.sites.flatMap((site) => {
-    const by = new Map<number, { find: number; layer: number }[]>();
-    for (const f of g.ruins.finds(site)) (by.get(f.square) ?? by.set(f.square, []).get(f.square)!).push({ find: f.id, layer: f.stratum });
-    return [...by].map(([square, finds]) => ({ finds: finds.sort((a, b) => a.layer - b.layer || a.find - b.find), mark: finds.length ** 1.3 * rng.fork(site, square).range(0.25, 1) }));
-  });
-  return squares.sort((a, b) => b.mark - a.mark).flatMap((s) => s.finds);
-}
-
-/** What the speaker and the visitors told, as the game would have it after so many evenings of words. */
-export function tellings(g: Ground, evening: number, books = true): Telling[] {
-  const speech = g.tongues.speech(g.speaker, g.present);
-  const seen = new Set<number>();
-  const mine = evenings(g.seed, evening).flatMap((means) => {
-    const lex = speech.word(means);
-    if (lex < 0 || seen.has(lex)) return [];
-    seen.add(lex);
-    return [{ means, form: speech.form(lex) }];
-  });
-  return [
-    { kind: 'speaker', title: 'The speaker', lect: g.speaker, year: g.present, words: mine },
-    ...(books ? g.notebooks.map((n): Telling => ({ kind: 'notebook', title: `Notebook ${n.lect}`, lect: n.lect, year: n.year, words: n.words.map((x) => ({ means: x.concept, form: x.heard })) })) : []),
-  ];
-}
-
-export function hoardOf(g: Ground, finds: Hoard['finds'], told: readonly Telling[], key = 'hoard'): Hoard {
-  return { finds, mounds: g.sites, speaker: { lect: g.speaker, year: g.present }, told, key: `${g.seed}/${key}` };
 }

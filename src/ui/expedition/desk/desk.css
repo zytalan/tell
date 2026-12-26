@@ -1849,8 +1849,9 @@
   margin: 9px 0 12px;
 }
 
-.lines-of li {
+.lines-of > li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px 18px;
@@ -1858,12 +1859,28 @@
   border-top: 1px solid var(--rule);
 }
 
-.lines-of li:last-child {
+.lines-of > li:last-child {
   border-bottom: 1px solid var(--rule);
 }
 
 .lines-of .is {
   flex: 1;
+}
+
+.because-of {
+  flex-basis: 100%;
+  font-size: 15.5px;
+  line-height: 23px;
+}
+
+.because-of summary {
+  width: fit-content;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.because-of .because {
+  margin: 0 0 6px;
 }
 
 .values-of {

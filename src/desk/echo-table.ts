@@ -3,10 +3,11 @@
  * of worlds d, e, f, g, i, k, l, m, n, o, p, q, r, s. Made by `npm run cli -- student --echoes --write`; do not edit. Each row: the sound in the beat (0: there is none), in how
  * many lines it was heard, then pairs of the sound in the word (0: none) and thousandths.
  */
-import type { DriftRow } from './drift-table.ts';
+/** A sound of a beat, in how many lines of descent it was heard, and what it became: pairs of the sound in the word (0: none) and thousandths. */
+export type EchoRow = readonly [beat: number, lines: number, became: readonly number[]];
 
 /** A sound that begins a word. */
-export const FIRST: readonly DriftRow[] = [
+export const FIRST: readonly EchoRow[] = [
   [0, 193, [0, 1000]],
   [1, 123, [1, 984, 2, 4, 0, 4]],
   [2, 91, [2, 980, 92, 11, 0, 8]],
@@ -74,7 +75,7 @@ export const FIRST: readonly DriftRow[] = [
 ];
 
 /** Beginnings of the other signs. */
-export const LATER: readonly DriftRow[] = [
+export const LATER: readonly EchoRow[] = [
   [0, 190, [0, 1000]],
   [1, 142, [1, 634, 2, 212, 0, 60, 92, 25, 114, 23, 62, 20, 6, 14, 63, 9]],
   [2, 133, [2, 767, 92, 116, 114, 41, 63, 30, 0, 27, 1, 13, 61, 5]],
@@ -150,7 +151,7 @@ export const LATER: readonly DriftRow[] = [
 ];
 
 /** Vowels within a word. */
-export const WITHIN: readonly DriftRow[] = [
+export const WITHIN: readonly EchoRow[] = [
   [128, 183, [128, 817, 164, 74, 0, 67, 148, 12, 188, 9, 192, 7, 184, 6, 136, 6]],
   [132, 22, [132, 918, 128, 47, 0, 34]],
   [136, 19, [136, 861, 0, 43, 164, 28, 128, 27, 148, 26, 188, 10]],
@@ -170,7 +171,7 @@ export const WITHIN: readonly DriftRow[] = [
 ];
 
 /** The vowel of the last sign. */
-export const LAST: readonly DriftRow[] = [
+export const LAST: readonly EchoRow[] = [
   [128, 172, [128, 845, 0, 104, 164, 31, 148, 6, 136, 6, 184, 4]],
   [132, 13, [132, 916, 128, 75, 148, 6]],
   [136, 13, [136, 817, 164, 60, 184, 52, 0, 44, 148, 22]],

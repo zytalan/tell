@@ -14,9 +14,9 @@ export const TEAMS = 3;
 export const FOURTH_TEAM = 42;
 
 /** Team-weeks for the first summer: not quite enough for three teams through all twelve weeks. */
-export const FIRST_MONEY = 32;
+export const FIRST_MONEY = 34;
 /** What the Institute sends each spring before it has looked at anything. */
-export const EVERY_YEAR = 22;
+export const EVERY_YEAR = 25;
 /** For so many inscribed pieces it adds a team-week, up to a limit. */
 export const PIECES_FOR_A_WEEK = 5;
 export const MOST_FOR_PIECES = 7;
@@ -34,21 +34,21 @@ export const FREE_WORK = 3;
 
 /** Metres a week that a team takes a whole square down, by what it is digging in. */
 export const SPEED: Record<Soil, number> = {
-  topsoil: 3.6,
-  'brick earth': 2.6,
-  'house earth': 2.6,
-  'trodden earth': 2.6,
-  rubbish: 2.6,
-  'burnt debris': 2,
-  'fallen walls': 2.4,
-  rubble: 2,
-  'clean fill': 4,
-  'river silt': 5,
-  'sea sand': 5,
-  'blown sand': 6,
-  'slope wash': 5,
-  'volcanic ash': 4.5,
-  'virgin soil': 4,
+  topsoil: 4.9,
+  'brick earth': 3.5,
+  'house earth': 3.5,
+  'trodden earth': 3.5,
+  rubbish: 3.5,
+  'burnt debris': 2.7,
+  'fallen walls': 3.2,
+  rubble: 2.7,
+  'clean fill': 5.4,
+  'river silt': 6.8,
+  'sea sand': 6.8,
+  'blown sand': 8.1,
+  'slope wash': 6.8,
+  'volcanic ash': 6.1,
+  'virgin soil': 5.4,
 };
 /** A sounding goes down so many times faster. */
 export const SOUNDING_SPEED = 2.6;

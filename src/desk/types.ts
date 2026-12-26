@@ -222,6 +222,9 @@ export interface ReadLine {
   words: ReadWord[];
 }
 
+/** What kind of script it may be, by the number of its signs and the length of its words. */
+export type ScriptGuess = 'syllabary' | 'consonants' | 'letters' | 'marked' | 'words-and-syllables';
+
 /** One piece of the student's work: what it says, why, and how sure it is (0..1, meant as a chance of being right). */
 export interface Suggestion<T = unknown> {
   what: string;

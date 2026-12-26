@@ -2,8 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { emptyNotebook, inWords, jot, literal, read, sortSigns, Student, textsOf, weighAll, weighOrder, weighSums, weighWords, withValue, type Notebook } from '../src/desk/index.ts';
-import { parse, scholar } from '../src/tongue/phon/index.ts';
-import { SYLLABLES, toyDig } from './fixtures/desk.ts';
+import { apply, parse, scholar } from '../src/tongue/phon/index.ts';
+import { LAWS, SYLLABLES, toyDig } from './fixtures/desk.ts';
 
 const toy = toyDig('one', 36);
 const list = sortSigns(toy.evidence);
@@ -130,18 +130,29 @@ describe('the student', () => {
     }
     expect(hits).toBe(3);
   });
-  it('reads the toy script by itself and says so in pencil', { timeout: 30000 }, () => {
-    const t = student.tryThis({ solve: { starts: 1, sprouts: 25, seeds: 400 } });
-    const { laid, solution } = t.data;
-    let good = 0;
-    laid.types.forEach((type, i) => {
-      const s = truly[type]![0];
-      if (s >= 0 && scholar(solution.values[i]!.form).replace(/^[bdgh]/, (c) => ({ b: 'p', d: 't', g: 'k', h: 's' })[c]!).at(-1) === SYLLABLES[s]!.at(-1)) good++;
+  it('says that nothing would hold where no sign has a sound yet', () => {
+    const t = student.tryThis({ chains: 2 });
+    expect(t.data.equations.length).toBe(0);
+    expect(t.sure).toBe(0);
+  });
+  it('reads words once two signs in three have a sound, and sees that the sounds are where they belong', () => {
+    // Every syllable as the rhyme has it, that is as it is spoken today.
+    const today = (s: number): string => LAWS.reduce((f, l) => apply(l, f), parse(SYLLABLES[s]!));
+    const values: Notebook['values'] = new Map(truly.flatMap(([s], t) => (s < 0 || s % 3 === 0 ? [] : [[t, { value: { t: 'sound', form: today(s) }, hand: 'ink' }] as const])));
+    const { data, why } = student.tryThis({ notebook: { ...emptyNotebook(), values }, chains: 2 });
+    const really = new Map(toy.words.flat().map((w) => [w.key, w.known] as const));
+    const right = data.equations.filter((q) => {
+      const known = really.get(q.word.split('-').map((t) => truly[Number(t)]![0]).join('-'));
+      return q.known === undefined ? known === 160 - 1 - q.mound! : known === q.known;
     });
-    expect(good / laid.types.length).toBeGreaterThan(0.6);
-    const n = jot(emptyNotebook(), t.data);
-    expect([...n.values.values()].every((v) => v.hand === 'pencil')).toBe(true);
-    expect(n.equations.length).toBeGreaterThan(20);
+    expect(data.equations.length).toBeGreaterThan(20);
+    expect(right.length).toBeGreaterThan(0.8 * data.equations.length);
+    expect(data.fit).toBeGreaterThan(Math.max(...data.dealt) + 30);
+    expect(why[0]).toMatch(/goes together much better/);
+    // What the student writes is in pencil, and what stands in ink stays.
+    const n = jot({ ...emptyNotebook(), values }, data);
+    for (const [t, v] of n.values) expect(v.hand).toBe(values.has(t) ? 'ink' : 'pencil');
+    expect(n.equations.every((q) => q.hand === 'pencil')).toBe(true);
   });
   it('can say where to dig', () => {
     expect(student.whereNext().data.length).toBe(3);
