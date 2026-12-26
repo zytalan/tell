@@ -524,6 +524,36 @@ export const AGAIN: Shelf = [
   sly('You want to see whether I say the same. I shall say the same. Nearly.'),
 ];
 
+// -- The rest of the list ------------------------------------------------------------------------------------------------------------------------------------------------
+
+/** After the words about which there was something to say come the others. `n`: how many. */
+export const LISTS: Shelf<(x: X, n: number) => Say> = [
+  (_, n) => `~ Then the list. You read out, it is answered, you write. ${Cap(number(n))} words, and the tea is cold.`,
+  (_, n) => `~ The rest goes without stories. ${Cap(number(n))} words, one after the other, as one shells beans.`,
+  (_, n) => `~ ${Cap(number(n))} more, quickly. The pencil is slower than the mouth.`,
+  (_, n) => `~ The list takes a page and a half, ${number(n)} words. Twice the answer comes before the question.`,
+  (_, n) => `~ You ask, and it comes back at once, like a ball from a wall. ${Cap(number(n))} times.`,
+  (_, n) => `~ Then only words, ${number(n)} of them. After the tenth you stop looking up.`,
+  (x, n) => `~ ${Cap(number(n))} words. ${x.She} says each of them twice, the second time for the pencil.`,
+  (_, n) => `~ You go down the list. At some there is a short nod first, as at people one has not met for a while. ${Cap(number(n))} words.`,
+  (_, n) => `~ ${Cap(number(n))} words more. Between two of them the stove is fed.`,
+  (x, n) => `~ The list to the end, ${number(n)} words. What you write wrong ${x.she} hears from the pencil, and says it again.`,
+  (_, n) => `~ ${Cap(number(n))} words. Some of them have not been said in this kitchen for years.`,
+  (_, n) => `~ The rest is work. ${Cap(number(n))} words, and nobody talks of anything else.`,
+  (x, n) => `~ You read out, ${x.she} answers. It goes well tonight. ${Cap(number(n))} words, and the lamp has not been lit yet.`,
+  (_, n) => `~ ${Cap(number(n))} words, down one side of the page and up the margin of the other.`,
+  (_, n) => `~ Then ${number(n)} words from the list. For most of them the hands are quicker than the mouth.`,
+  (x, n) => `~ ${Cap(number(n))} more. At the end ${x.she} takes the pencil out of your hand, because one can see that it hurts.`,
+  (_, n) => `~ The list again, ${number(n)} words. One gets better at asking. One asks less.`,
+  (x, n) => `~ ${Cap(number(n))} words, without a remark. That too is something ${x.she} can do.`,
+  dry((_, n) => [`> Now only the list.`, `Only the list. As if the others had been on top of it.`, `~ ${Cap(number(n))} words.`]),
+  gentle((_, n) => [`> May I read you the rest?`, `Read. I like to hear what you will ask.`, `~ ${Cap(number(n))} words.`]),
+  sly((_, n) => [`> The rest of the list.`, `If I say one wrong, you will not know it.`, `~ ${Cap(number(n))} words. None was wrong, as far as you know.`]),
+  brusque((_, n) => [`> And the list?`, `Go on, then. Fast.`, `~ ${Cap(number(n))} words, fast.`]),
+  cheerful((_, n) => [`> And now the list.`, `All of it. Let us see who gets tired.`, `~ ${Cap(number(n))} words. You got tired.`]),
+  formal((_, n) => [`> May we go through the list?`, `We may. One after the other, and you do not skip any.`, `~ ${Cap(number(n))} words. You do not skip any.`]),
+];
+
 // -- Which one is said ----------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 const placeOf = (x: X, c: ConceptId): { called: string; form: Form; what: string; km: number } | undefined => {

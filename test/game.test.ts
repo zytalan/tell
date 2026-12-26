@@ -198,7 +198,7 @@ describe('what nobody can know', () => {
   /** Words that are only used inside the simulation. A key of a view that is called so holds what it should not. */
   const FORBIDDEN = /^(doc|docs|stratum|strata|lect|comm|polity|event|events|person|token|tokens|truth|truly|answer|answers|deity|settlement|site|sites|born|died|find|finds|origin|origins|reading\w*|concept|seed32|habits|heard|commId|lectId|witness\w*|ways|k)$/;
   /** Where a word of that list means something the player has. */
-  const MEANT = /\.asked\.|\.may\.|errands|letters\[\]\.reading|\.told\.(words|heard|book|saw)|\.leavings\./;
+  const MEANT = /\.asked\.|\.may\.|errands|letters\[\]\.reading|\.told\.(words|within|heard|book|saw)|\.leavings\./;
 
   it('is not in any view, nor in the news', () => {
     const bad = new Set<string>();

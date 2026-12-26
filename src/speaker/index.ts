@@ -3,13 +3,14 @@
  * docs/notes/speaker.md.
  */
 import { Rng } from '../kernel/index.ts';
-import type { SettlementId } from '../history/types.ts';
+import type { ConceptId, SettlementId } from '../history/types.ts';
+import type { Form } from '../tongue/types.ts';
 import type { World } from '../world.ts';
 import { passing, leavings } from './after.ts';
 import { makeLife, type Life } from './life.ts';
 import { look, type Land } from './land.ts';
 import { Numbers } from './numbers.ts';
-import { Own } from './own.ts';
+import { Own, type Said } from './own.ts';
 import { portrait } from './portrait.ts';
 import { perform } from './perform.ts';
 import { Story } from './story.ts';
@@ -92,7 +93,16 @@ export class Person implements Speaker {
     mem.evenings.push({ when, asked });
     const scene = t.scene();
     mem.phrases += scene.told.sentences.length + (scene.told.story?.lines.length ?? 0);
+    const within = this.within(scene);
+    if (within.length > 0) scene.told.within = within;
     return { after: mem, scene };
+  }
+
+  /** The words of the sentences that were taken down, each once. Whoever can take a sentence apart has its small words as well. */
+  private within({ told }: Scene): { concept: ConceptId; form: Form }[] {
+    const had = new Set(told.words.map((w) => w.concept));
+    const said: Said[] = [...told.sentences, ...(told.story?.lines ?? [])].map((s) => s.words);
+    return [...new Set(said.flat().flatMap((w) => w.is ?? []))].filter((c) => !had.has(c)).map((c) => ({ concept: c, form: this.own.form(c) }));
   }
 
   evening(past: readonly Evening[], asked: Asked, when: When): Scene {

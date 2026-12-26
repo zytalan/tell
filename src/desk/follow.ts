@@ -268,8 +268,9 @@ export function askFor(g: Ground, n: Notebook): { things: Question[]; topics: { 
   }
   const shows = new Map(first.map((q) => [q.means, q.worth]));
   const topics = TOPICS.map((t) => {
-    // An evening brings about eleven words, the commonest first.
-    const words = t.concepts.filter((c) => hasConcept(c) && !told.has(c)).sort((a, b) => concept(b).freq - concept(a).freq || (a < b ? -1 : 1)).slice(0, 11);
+    // An evening brings about eleven words with something to them and the better part of the list, the commonest first.
+    const next = (from: readonly string[], n: number): string[] => from.filter((c) => hasConcept(c) && !told.has(c)).sort((a, b) => concept(b).freq - concept(a).freq || (a < b ? -1 : 1)).slice(0, n);
+    const words = [...next(t.concepts, 11), ...next(t.more, 24)];
     const seen = words.filter((c) => shows.has(c));
     const worth = words.reduce((a, c) => a + 400 * commonness(c), 0) + seen.reduce((a, c) => a + shows.get(c)!, 0);
     return { topic: t.id, title: t.title, worth, why: seen.length > 0 ? `${seen.map(nameOf).join(', ')} ${seen.length === 1 ? 'stands' : 'stand'} in the pictures` : words.length === 0 ? 'nothing new' : `archives often speak of ${words.slice().sort((a, b) => commonness(b) - commonness(a)).slice(0, 3).map(nameOf).join(', ')}` };

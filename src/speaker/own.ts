@@ -39,7 +39,8 @@ export interface Folk {
 }
 
 /** A sentence said, word by word. */
-export type Said = { form: Form; gloss: string }[];
+/** `is`: what the word means, if a list of words could have it. */
+export type Said = { form: Form; gloss: string; is?: ConceptId }[];
 
 /** Words that make a slip of the tongue worth the trouble. */
 const RUDE = new Set<ConceptId>(['louse', 'dung', 'buttocks', 'urinate', 'corpse', 'worm', 'pig', 'vomit', 'testicle', 'fool', 'foolish', 'mother-in-law', 'widow', 'belly', 'fat', 'thief', 'grave', 'rotten', 'drunk', 'dog', 'hen', 'goat', 'goose', 'fly', 'mouse', 'beggar', 'grandmother', 'husband', 'wife', 'priest', 'ghost', 'sin', 'sieve', 'onion', 'frog']);
@@ -112,7 +113,11 @@ export class Own {
 
   say(us: readonly Utterance[], salt = ''): Said[] {
     const out: Said[] = us.map(() => []);
-    for (const w of this.tongues.realise([...us], this.lect, this.year, { salt })) out[w.utt]!.push({ form: w.form, gloss: w.morphs.map((m) => (m.kind === 'stem' && w.name ? 'N' : m.gloss)).join('-') });
+    for (const w of this.tongues.realise([...us], this.lect, this.year, { salt })) {
+      const is = w.name ? undefined : (w.concept ?? (w.func === undefined ? undefined : `f:${w.func}`));
+      const known = is !== undefined && this.words.get(is)?.lexeme === w.lexeme;
+      out[w.utt]!.push({ form: w.form, gloss: w.morphs.map((m) => (m.kind === 'stem' && w.name ? 'N' : m.gloss)).join('-'), ...(known ? { is } : {}) });
+    }
     return out;
   }
 

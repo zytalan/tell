@@ -1,7 +1,7 @@
 /** The evenings, one function for each thing that can be asked for. */
 import type { ConceptId } from '../history/types.ts';
 import { concept, TOPICS } from '../tongue/concepts/index.ts';
-import { AGAIN, BLANKS, BY_CONCEPT, byFacts, CLOSINGS, FIRST, FOUND, LEAVING, NONE, NOT, OPENINGS, RETURN } from './lines/index.ts';
+import { AGAIN, BLANKS, BY_CONCEPT, byFacts, CLOSINGS, FIRST, FOUND, LEAVING, LISTS, NONE, NOT, OPENINGS, RETURN } from './lines/index.ts';
 import { due, handBack } from './book.ts';
 import type { Facts } from './own.ts';
 import { atTheDoor, comesUp } from './rhyming.ts';
@@ -10,6 +10,10 @@ import { Cap, mark, nameOf, strip, type Say, type Telling } from './talk.ts';
 import type { Asked } from './types.ts';
 
 type Of<T extends Asked['t']> = Extract<Asked, { t: T }>;
+
+/** So many words are read out from the list when there is nothing to tell about them; for so few nobody takes up the list. */
+const LIST = 26;
+const FEW = 3;
 
 export function open(t: Telling): void {
   const { x, mem } = t;
@@ -72,7 +76,8 @@ export function words(t: Telling, asked: Of<'words'>): void {
   const has = all.filter((c) => x.own.has(c)).sort(by);
   const not = all.filter((c) => !x.own.has(c)).sort(by);
   t.put(rng.fork('ask').pick([`> ${Cap(topic.title)}.`, `> Tonight, ${topic.title}.`, `> I wanted to ask about ${topic.title}.`, `> Could we do ${topic.title}?`]));
-  if (has.length === 0) {
+  const more = topic.more.filter((c) => x.own.has(c) && !mem.words.has(c)).sort(by);
+  if (has.length === 0 && more.length <= FEW) {
     t.draw('again', AGAIN);
     const again = topic.concepts.filter((c) => x.own.has(c));
     for (let i = 0; i < again.length; i += 4) t.put(again.slice(i, i + 4).map((c) => `${Cap(nameOf(c))} ${x.w(c)}`).join(', ') + '.');
@@ -123,6 +128,12 @@ export function words(t: Telling, asked: Of<'words'>): void {
   });
   plain();
   if (list.length === 0) for (const c of not.slice(0, 2)) absent(t, c);
+  // The rest of the list are words and nothing else: one asks, it is said, one writes it down. Now and then one does not come.
+  const rest = [...has.slice(list.length), ...more].filter((c) => !mem.words.has(c) && !rng.fork('slip', c).chance(0.1)).slice(0, t.told.book ? 9 : LIST);
+  if (rest.length > FEW) {
+    t.choose('list', LISTS, (r) => r(x, rest.length), (say) => t.put(say));
+    for (const c of rest) t.listed(c);
+  }
   if (!comesUp(t, topic.id) && t.lines.length < 20) aside(t, TOUCH[topic.id] ?? []);
   close(t);
 }

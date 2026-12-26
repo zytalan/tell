@@ -104,6 +104,8 @@ export interface Told {
   words: { concept: ConceptId; form: Form; note?: string }[];
   names: { of: NameTopic; form: Form; is: string; site?: SettlementId }[];
   sentences: { en: string; words: { form: Form; gloss: string }[] }[];
+  /** Words taken out of these sentences and out of the story, as a list would have them: small words too, for which nobody can be asked. */
+  within?: { concept: ConceptId; form: Form }[];
   /** Part of the story that was told. */
   story?: { part: number; lines: { en: string; words: { form: Form; gloss: string }[] }[] };
   /** What they heard in a reading: which stretch, what they took it for. */

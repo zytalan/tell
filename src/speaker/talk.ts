@@ -394,6 +394,11 @@ export class Telling {
     this.mem.missing = this.mem.missing.filter((m) => m.concept !== concept);
   }
 
+  /** A word that was read out from a list and said, and no more. */
+  listed(concept: ConceptId): void {
+    this.note(concept, this.x.own.form(concept));
+  }
+
   /** A word that stands on paper instead of having been said for the first time. */
   jotted(concept: ConceptId, form: Form, note: string): void {
     const w = this.told.words.find((v) => v.concept === concept);

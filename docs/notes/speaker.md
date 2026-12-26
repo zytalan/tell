@@ -38,6 +38,11 @@ relations and figures are nothing to them (`NOT_THINGS`), and a drawing that sta
 the room knows whether it is right. Measured on 70 pictures of wares, late and worn, over a, b and c: seven in ten are seen as what was meant, and of those said without
 hesitating (`clear` 2) nine in ten. `lines/showing.ts` holds what is said, by the thing (`OF`), by its kind and by how much is left of the drawing.
 
+**Lists.** An evening of words goes through the topic with its remarks, some ten words, and then through the rest of it quickly (`LIST` in `scenes.ts`, 26 more; `LISTS` in
+`lines/facts.ts` is what is said meanwhile), as one does with a list. `Topic.more` in `src/tongue/concepts/lists.ts` holds what belongs to a topic besides its first words; 1113 concepts
+stand in the 36 topics. Of the words that fall inside a sentence or the story `Told.within` has those that can be told apart with their English beside them; the engine writes them down too.
+Without these two a tenth of the running words in the ruins were words that anybody had told; with them it is a third to a half.
+
 **The end.** `passing(past, when)` and `leavings(past, when)` take the evening on which one comes: a few days later there are boots before the door, a year later
 the notebook and the chair have been moved. The lines in `lines/after.ts` ask what was heard (`heard('jar with the salt')`), how far a thread was told
 (`steps('dog')`) and what has been said since the gate (`said`), so that they take up evenings there were; what one would see in any house comes last. The

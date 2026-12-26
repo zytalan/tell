@@ -189,6 +189,7 @@ export class Expedition {
         const scene = t.speaker.evening(s.evenings.map((e) => e.evening), asked, when);
         s.evenings.push({ evening: { when, asked }, asked: a.asked, scene });
         writeDown(t, s, scene.told.words, a.asked.t === 'words' ? a.asked.topic : undefined);
+        writeDown(t, s, (scene.told.within ?? []).map((w) => ({ ...w, note: scene.told.story ? 'out of the story' : 'out of a sentence' })));
         news.push({ t: 'scene', scene: sceneView(scene), when });
         s.evening++;
         this.look(s, news);

@@ -35,7 +35,7 @@ describe('concepts', () => {
     for (const g of GRAM_PATHS) check('grammar', g.from);
     for (const [k, v] of Object.entries(ALIASES)) check(k, v);
     for (const [k, v] of Object.entries(TRAVELLING)) for (const id of v) check(k, id);
-    for (const t of TOPICS) for (const id of t.concepts) check(t.id, id);
+    for (const t of TOPICS) for (const id of [...t.concepts, ...t.more]) check(t.id, id);
     for (const id of CORE) check('core', id);
     expect(lost).toEqual([]);
   });

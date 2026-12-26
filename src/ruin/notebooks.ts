@@ -107,6 +107,12 @@ function homeOf(a: Assay, comm: CommId): number {
 /** What a visitor asks for first: numbers, and what stands about and can be pointed at. */
 const FIRST: ReadonlySet<string> = new Set(['counting', 'body', 'kin', 'house', 'yard', 'store', 'flock', 'field', 'kitchen', 'river', 'fire', 'sky']);
 
+/** What turns up in every sentence. */
+const SMALL = [
+  'f:pro:1sg', 'f:pro:2sg', 'f:pro:3sg', 'f:pro:1pl', 'f:pro:2pl', 'f:pro:3pl', 'f:neg', 'f:cop', 'f:have', 'f:dem:this', 'f:dem:that', 'f:art:def', 'f:link:and', 'f:link:if', 'f:link:when', 'f:link:because',
+  'f:link:that', 'f:adp:to', 'f:adp:from', 'f:adp:at', 'f:adp:with', 'f:adp:for', 'f:adp:in-time', 'f:adp:under', 'f:adp:over', 'f:adp:before', 'f:ask:who', 'f:ask:what', 'f:ask:where', 'f:quant:all', 'f:quant:many', 'f:rel', 'f:gen',
+];
+
 /** Topics in the order in which this visitor came to ask for them. */
 function asked(r: Rng): (typeof TOPICS)[number][] {
   const pick = r.fork('topics');
@@ -118,7 +124,7 @@ function asked(r: Rng): (typeof TOPICS)[number][] {
 
 function write(a: Assay, comm: CommId, lect: LectId, year: number, lost: number, r: Rng): FieldNotebook {
   const speech = a.tongues.speech(lect, year);
-  const want = r.fork('size').between(130, 250);
+  const want = r.fork('size').between(340, 560);
   const words: FieldNotebook['words'] = [];
   const seen = new Set<string>();
   // One asks for what one can point at, a topic at a time, until the light goes or the speaker is tired.
@@ -126,6 +132,8 @@ function write(a: Assay, comm: CommId, lect: LectId, year: number, lost: number,
     if (words.length >= want) break;
     jot(speech, topic, r, seen, words);
   }
+  // Nobody can be asked for these. They are picked out of the sentences that somebody said meanwhile.
+  jot(speech, { id: 'small', title: 'small words', concepts: SMALL, more: [] }, r, seen, words);
   const useful = HABITS.map((h) => ({ h, at: words.filter((w) => h.hear(w.form) !== w.form).length / Math.max(1, words.length) })).filter((x) => x.at > 0.02 && x.at < 1.01);
   // Hardly anybody marks the stress, and that alone does not make a bad ear.
   const loud = useful.map((x) => x.h).filter((h) => h.id !== 'no-stress');
@@ -139,8 +147,9 @@ function write(a: Assay, comm: CommId, lect: LectId, year: number, lost: number,
 
 function jot(speech: ReturnType<Assay['tongues']['speech']>, topic: typeof TOPICS[number], r: Rng, seen: Set<string>, words: FieldNotebook['words']): void {
   const t = r.fork('topic', topic.id);
-  for (const id of topic.concepts) {
-    if (seen.has(id) || t.fork(id).chance(0.12)) continue;
+  for (const [i, id] of [...topic.concepts, ...topic.more].entries()) {
+    // One asks less thoroughly towards the end of a list.
+    if (seen.has(id) || t.fork(id).chance(i < topic.concepts.length ? 0.12 : 0.45)) continue;
     const lexeme = speech.word(conceptOf(id).id);
     if (lexeme < 0) continue;
     seen.add(id);
@@ -150,7 +159,7 @@ function jot(speech: ReturnType<Assay['tongues']['speech']>, topic: typeof TOPIC
 }
 
 /** The same visitor went on in another notebook, which lay in a drawer: the topics that had not found room in the first. */
-export function secondNotebook(a: Assay, first: FieldNotebook, most = 70): FieldNotebook {
+export function secondNotebook(a: Assay, first: FieldNotebook, most = 160): FieldNotebook {
   const r = Rng.of(a.planet.seed, 'ruin', 'notebooks').fork(first.comm);
   const speech = a.tongues.speech(first.lect, first.year);
   const seen = new Set(first.words.map((w) => w.concept));

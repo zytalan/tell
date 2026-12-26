@@ -18,7 +18,7 @@ Everything is made on demand from the seed; nothing is stored.
 | `fate.ts` | `Papers`: follows every document through use, sacks, fires, booty, reuse, rubbish and ground to the pieces that are left |
 | `object.ts` | `ObjectMaker`: layout of the text on the object, chiselled names, `objectSpec`, `signs` with their legibility |
 | `index.ts` | `makeRuins(planet, history, corpus, scripts)`; `Country` is the part that needs no documents |
-| `assay.ts`, `notebooks.ts`, `questions.ts` | what a town kept and in which languages; the visitors' word lists; the questions of the Institute with their evidence |
+| `assay.ts`, `notebooks.ts`, `questions.ts` | what a town kept and in which languages; the visitors' word lists (340 to 560 words, the small words among them, topic `small`); the questions of the Institute with their evidence |
 | `concession.ts` | where the Institute gets leave to dig: circles around the last speaker's house, weighed by `MARKS` |
 | `footholds.ts` | words that give themselves away and still live: names of mounds, numbers beside figures, wares beside pictures, measures, dates, titles; what pupils left: how much of a script stands in rows, numbers and wares in lists; `Song`: the rows from the ground beside the one that is still said |
 
