@@ -1,11 +1,11 @@
 /** What the student reads of the desk of a sensible player, beside the truth: the table of docs/notes/desk.md. */
-import { Student } from '../src/desk/index.ts';
+import { lexis, Student, textsOf } from '../src/desk/index.ts';
 import { near, soundsOfTypes } from '../src/desk/score.ts';
 import { has, SEG_MASK } from '../src/tongue/phon/index.ts';
 import type { Form } from '../src/tongue/types.ts';
 import { mainScripts, realOf } from './clues.ts';
-import { playerDesk } from './evidence.ts';
 import { sameName, withNames, type Asked } from './names.ts';
+import { NO_LESSONS, schoolDesk, type Lessons } from './school.ts';
 
 /** First consonant and vowel of a value. */
 const parts = (f: Form): [number, number] => {
@@ -41,8 +41,8 @@ export interface Row {
 /** A value is claimed from here on. */
 const CLAIM = 0.3;
 
-export function readingOf(seed: string, year: number, scripts: number, verbose = false, asked: Asked = {}): Row[] {
-  const k0 = playerDesk(seed, year);
+export function readingOf(seed: string, year: number, scripts: number, verbose = false, asked: Asked = {}, lessons: Lessons = NO_LESSONS): Row[] {
+  const k0 = schoolDesk(seed, year, lessons);
   const k = asked.months || asked.gods || asked.towns ? { ...k0, evidence: withNames(seed, k0, asked) } : k0;
   const sounds = soundsOfTypes(k.truth, k.signs);
   return mainScripts(k.evidence, k).slice(0, scripts).map((script): Row => {
@@ -51,10 +51,12 @@ export function readingOf(seed: string, year: number, scripts: number, verbose =
     const t = s.tryThis();
     const ms = Date.now() - t0;
     const { laid, solution, equations } = t.data;
-    const r: Row = { desk: `${seed}, ${year} y, ${k.signs.scripts[script]!.name}`, texts: s.texts.length, ms, signs: 0, uses: 0, said: 0, right: 0, saidUses: 0, rightUses: 0, words: 0, wordsRight: 0, allWords: 0,
+    // Read is what stands in all hands that the student takes for one with this script.
+    const texts = s.whole().scripts.flatMap((x) => textsOf(k.evidence, k.signs, x));
+    const r: Row = { desk: `${seed}, ${year} y, ${s.whole().scripts.map((x) => k.signs.scripts[x]!.name).join('+')}`, texts: texts.length, ms, signs: 0, uses: 0, said: 0, right: 0, saidUses: 0, rightUses: 0, words: 0, wordsRight: 0, allWords: 0,
       sure: { value: Array.from({ length: 10 }, () => [0, 0]), word: Array.from({ length: 10 }, () => [0, 0]) } };
     const uses = new Map<number, number>();
-    for (const x of s.texts) for (const w of x.words) if (!w.figure) { r.allWords++; for (const y of w.types) if (y >= 0) uses.set(y, (uses.get(y) ?? 0) + 1); }
+    for (const x of texts) for (const w of x.words) if (!w.figure && !w.picture) { r.allWords++; for (const y of w.types) if (y >= 0) uses.set(y, (uses.get(y) ?? 0) + 1); }
     const said = new Map(laid.types.map((x, i) => [x, solution.values[i]!]));
     for (const [type, n] of uses) {
       const x = sounds.get(type);
@@ -71,14 +73,14 @@ export function readingOf(seed: string, year: number, scripts: number, verbose =
       b[0]++;
       if (ok) b[1]++;
     }
-    const count = new Map(s.entries.map((e) => [e.key, e.count]));
+    const count = new Map(lexis(texts).map((e) => [e.key, e.count]));
     const known = k.truth.open().known;
     const done = new Set<string>();
     for (const q of equations) {
       if (done.has(q.word)) continue;
       done.add(q.word);
-      const real = realOf(k, s.texts, [q.word]);
-      const ok = real !== undefined && (q.name ? sameName(seed, k, s.texts, q.word, q.name.form) : q.mound !== undefined ? real.mound === q.mound : real.lexeme >= 0 && real.lexeme === known[q.known!]);
+      const real = realOf(k, texts, [q.word]);
+      const ok = real !== undefined && (q.name ? sameName(seed, k, texts, q.word, q.name.form) : q.mound !== undefined ? real.mound === q.mound : real.lexeme >= 0 && real.lexeme === known[q.known!]);
       const n = count.get(q.word) ?? 0;
       r.words += n;
       if (ok) r.wordsRight += n;
@@ -94,8 +96,8 @@ export function readingOf(seed: string, year: number, scripts: number, verbose =
 const share = (x: number, y: number): string => (y === 0 ? '-' : `${((100 * x) / y).toFixed(1)} %`);
 
 /** The experiment: for each desk what is said and what of it holds, and whether certainty means what it says. */
-export function readingTable(seeds: readonly string[], years: readonly number[], scripts: number, verbose: boolean, asked: Asked = {}): void {
-  const rows = seeds.flatMap((s) => years.flatMap((y) => readingOf(s, y, scripts, verbose, asked)));
+export function readingTable(seeds: readonly string[], years: readonly number[], scripts: number, verbose: boolean, asked: Asked = {}, lessons: Lessons = NO_LESSONS): void {
+  const rows = seeds.flatMap((s) => years.flatMap((y) => readingOf(s, y, scripts, verbose, asked, lessons)));
   console.log('| desk | texts | sound signs | values said | right | uses of signs read rightly | running words | said | right | seconds |');
   console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const r of rows) console.log(`| ${r.desk} | ${r.texts} | ${r.signs} | ${r.said} | ${r.right} | ${share(r.rightUses, r.uses)} | ${r.allWords} | ${r.words} | ${r.wordsRight} (${share(r.wordsRight, r.allWords)}) | ${(r.ms / 1000).toFixed(1)} |`);

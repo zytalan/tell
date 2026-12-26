@@ -232,7 +232,12 @@ const depthOf = (support: Support, sign: number): number => {
   return u.depth * clamp(0.45 + (0.55 * sign) / u.sign, 0.5, 1);
 };
 
-const FIT = (globalThis as unknown as { FIT: number[] }).FIT ?? [0.5, 0.3, 0.85, 0.45];
+// Fitted against `legibility` of rendered finds: how wide a groove is for its depth, from how much of a stroke one begins to
+// guess at it, from how much it is clear, and how soon thinned ink can be read again.
+const GROOVE = 0.5;
+const GUESSED = 0.3;
+const CLEAR = 0.85;
+const THIN = 0.45;
 
 /** How much of a stroke is left at a place, 0..1: what wear has taken off, and what a scar has taken with it. */
 function remains(spec: ObjectSpec, stuff: Stuff, mark: Mark, x: number, y: number, seed: number, short: number): number {
@@ -248,7 +253,7 @@ function remains(spec: ObjectSpec, stuff: Stuff, mark: Mark, x: number, y: numbe
     const deep = Math.max(0.05, Math.abs(mark.depth));
     const k = clamp01(wear / Math.max(0.01, spec.wear * 1.45));
     const spread = MATTER[stuff].melt * unit * dpow(Math.min(1.2, spec.wear * 1.25), 1.35) * Math.sqrt(k * k * Math.sqrt(k));
-    left = (1 - lossAt(stuff, unit, wear) / deep) / Math.sqrt(1 + (spread * spread) / (FIT[0]! * FIT[0]! * deep * deep));
+    left = (1 - lossAt(stuff, unit, wear) / deep) / Math.sqrt(1 + (spread * spread) / (GROOVE * GROOVE * deep * deep));
   }
   for (const s of spec.scars) {
     const dx = x - s.x * spec.width;
@@ -259,5 +264,5 @@ function remains(spec: ObjectSpec, stuff: Stuff, mark: Mark, x: number, y: numbe
     left -= bite * s.severity * clamp01((1 - d) * 4);
   }
   // Fine strokes and the thin ends of strong ones go long before the rest.
-  return ink ? dpow(clamp01(left), FIT[3]!) : clamp01((left - FIT[1]!) / (FIT[2]! - FIT[1]!));
+  return ink ? dpow(clamp01(left), THIN) : clamp01((left - GUESSED) / (CLEAR - GUESSED));
 }

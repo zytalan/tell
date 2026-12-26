@@ -2,6 +2,7 @@
 export { describe as lookAt, distance } from '../../src/script/compare.ts';
 export { goodsIn, isCounted, isGoods, isPictured } from '../../src/script/goods.ts';
 export { dehydrateScripts, hydrateScripts, makeScripts } from '../../src/script/index.ts';
+export { orderIn } from '../../src/script/row.ts';
 export { writeNumber } from '../../src/script/numerals.ts';
 export { pictogram } from '../../src/script/pictograms.ts';
 export { distance as unlike } from '../../src/tongue/phon/index.ts';

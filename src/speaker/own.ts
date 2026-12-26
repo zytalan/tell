@@ -249,21 +249,17 @@ export class Own {
   }
   private bones?: Entry[];
 
-  /** The numbers from one to ten of that time, as they would sound today, if enough of them have been replaced since. */
-  get oldNumbers(): Form[] | undefined {
+  /** Numbers from one to ten for which another word has come up since, as the old one would sound today, if there are several. */
+  get oldNumbers(): { concept: ConceptId; form: Form }[] | undefined {
     const { tongues } = this;
     const year = tongues.history.options.endYear - 200;
     const then = tongues.speech(tongues.lectOf(this.comm, year), year);
     const now = tongues.speech(this.lect, this.year);
-    let other = 0;
-    const out: Form[] = [];
-    for (const c of ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']) {
-      const lexeme = then.word(c);
-      if (lexeme < 0) return undefined;
-      if (this.words.get(c)?.lexeme !== lexeme) other++;
-      out.push(now.form(lexeme));
-    }
-    return other >= 2 ? out : undefined;
+    const out = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'].flatMap((concept) => {
+      const lexeme = then.word(concept);
+      return lexeme < 0 || this.words.get(concept)?.lexeme === lexeme ? [] : [{ concept, form: now.form(lexeme) }];
+    });
+    return out.length >= 2 ? out : undefined;
   }
 
   /** Peoples of the same stock who fell silent within a lifetime or two, with words of theirs one could still understand. */

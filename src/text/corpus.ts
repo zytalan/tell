@@ -6,7 +6,8 @@ import { Lru } from '../kernel/index.ts';
 import type { Tool, Script, Scripts, SignToken } from '../script/types.ts';
 import type { Tongues, WordToken } from '../tongue/types.ts';
 import { countedIn } from './counted.ts';
-import type { Corpus, Doc, DocId, DocPlan, DocVersion, Genre, Support, Writers } from './types.ts';
+import { withRows } from './rows.ts';
+import type { Composition, Corpus, Doc, DocId, DocPlan, DocVersion, Genre, Support, Writers } from './types.ts';
 
 /** How old-fashioned and ornate the language is. */
 const REGISTER: Partial<Record<Genre, number>> = {
@@ -65,6 +66,12 @@ export function toolFor(support: Support, script: Script, year: number): Tool {
       return 'chisel';
   }
 }
+
+/** So much one has to have learnt before one is trusted with ink. */
+const INK = 0.45;
+
+/** With what a document was written. Children scratch on their sherds with whatever is pointed. */
+export const toolOf = (plan: DocPlan, script: Script): Tool => (plan.place === 'school' && plan.support === 'potsherd' && plan.scribe.training < INK ? 'point-clay' : toolFor(plan.support, script, plan.year));
 
 /**
  * Breaks a text into lines, between words. Where every item begins a new line, one that is a little too long is squeezed
@@ -126,19 +133,25 @@ function lines(tokens: readonly SignToken[], words: readonly WordToken[], suppor
 export function makeCorpus(writers: Writers, tongues: Tongues, scripts: Scripts): Corpus {
   const known = new Lru<DocId, Doc>(400);
 
-  const version = (plan: DocPlan, v: DocPlan['versions'][number], utterances: Doc['utterances']): DocVersion | undefined => {
+  const version = (plan: DocPlan, v: DocPlan['versions'][number], { utterances, english, lesson }: Composition): DocVersion | undefined => {
     const script = scripts.current(v.tradition, plan.year);
     if (!script) return undefined;
     const year = v.asOf ?? plan.year;
     const lect = tongues.lectOf(v.comm, year);
-    const words = tongues.realise(utterances, lect, year, { salt: String(plan.id), register: REGISTER[plan.genre] ?? 0.1 });
-    const tokens = scripts.write(words, script.id, lect, year, plan.scribe, {
+    const said = tongues.realise(utterances, lect, year, { salt: String(plan.id), register: REGISTER[plan.genre] ?? 0.1 });
+    const signs = scripts.write(said, script.id, lect, year, plan.scribe, {
       terse: TERSE[plan.genre] ?? 0.5,
-      ...(LISTS.has(plan.genre) ? { counted: countedIn(utterances, words), office: { town: plan.at, place: plan.place }, deed: DEEDS.has(plan.genre) } : {}),
+      ...(LISTS.has(plan.genre) || lesson ? { counted: countedIn(utterances, said), office: { town: plan.at, place: plan.place }, deed: DEEDS.has(plan.genre) } : {}),
+      ...(lesson ? { lesson } : {}),
     });
+    // A child leaves room at the edge, and its signs are large.
+    const rows = utterances.some((u) => u.t === 'signs') ? withRows(utterances, { words: said, tokens: signs }, plan, scripts, script, lect, year, Math.round(0.8 * LAYOUT[plan.support].signs)) : undefined;
+    const { words, tokens } = rows ?? { words: said, tokens: signs };
+    // Only the script knows which signs stand in a row, so their line of the translation is written here.
+    for (const [utt, line] of rows?.english ?? []) if (v === plan.versions[0]) english[utt] = line;
     // Marks sit on their letters, and small strokes stand close together.
     const room = (t: SignToken): number => (scripts.sign(t.sign).mark !== undefined ? 0.15 : t.reading.t === 'num' ? 0.4 : t.reading.t === 'mark' ? 0.3 : 1);
-    return { lect, script: script.id, words, lines: lines(tokens, words, plan.support, room), tool: toolFor(plan.support, script, plan.year) };
+    return { lect, script: script.id, words, lines: lines(tokens, words, plan.support, room), tool: toolOf(plan, script) };
   };
 
   return {
@@ -148,7 +161,7 @@ export function makeCorpus(writers: Writers, tongues: Tongues, scripts: Scripts)
       if (!doc) {
         const plan = writers.plan(id);
         const text = writers.compose(plan);
-        doc = { ...text, plan, versions: plan.versions.flatMap((v) => version(plan, v, text.utterances) ?? []) };
+        doc = { ...text, plan, versions: plan.versions.flatMap((v) => version(plan, v, text) ?? []) };
         known.set(id, doc);
       }
       return doc;

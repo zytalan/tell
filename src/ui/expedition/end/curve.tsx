@@ -25,6 +25,8 @@ export function Curves({ house, sex }: { house: Reveal['house']; sex: 'm' | 'f' 
   const alone = points.find(([y, n]) => n === 1 && y > born)?.[0];
   const x = (year: number): string => `${((100 * (year - from)) / (to - from)).toFixed(2)}%`;
   const y = (n: number): string => `${(100 - (100 * n) / top).toFixed(2)}%`;
+  // Where the line begins near its height the two numbers stand on both sides of it.
+  const steep = most > start * 1.05 && (peak - first) / (last - first) < 0.14;
   const she = sex === 'f' ? 'she' : 'he';
   return (
     <div class="curves">
@@ -34,9 +36,9 @@ export function Curves({ house, sex }: { house: Reveal['house']; sex: 'm' | 'f' 
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             <path d={curve(points, first, last, most, false)} />
           </svg>
-          <span class="at-first" style={{ top: `${100 - (100 * start) / most}%` }}>{thousands(start)}</span>
+          <span class={`at-first${steep ? ' under' : ''}`} style={{ top: `${100 - (100 * start) / most}%` }}>{thousands(start)}</span>
           {most > start * 1.05 && (
-            <span class="at-most" style={{ left: `${(100 * (peak - first)) / (last - first)}%`, top: '0' }}>
+            <span class="at-most" style={{ left: `${(100 * (peak - first)) / (last - first)}%`, top: '0', ...(steep ? { transform: 'none' } : {}) }}>
               {thousands(most)}
             </span>
           )}

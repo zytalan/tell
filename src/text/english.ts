@@ -9,7 +9,7 @@
 import type { NameRef } from '../history/types.ts';
 import { concept } from '../tongue/concepts/index.ts';
 import type { AdjEnglish, AdvEnglish, CryEnglish, NounEnglish, Preps, Sort, VerbEnglish } from '../tongue/concepts/types.ts';
-import type { Clause, ConceptId, Link, NP, Oblique, Role, Utterance } from '../tongue/meaning.ts';
+import type { Clause, ConceptId, Link, NP, Oblique, Role, SignRow, Utterance } from '../tongue/meaning.ts';
 
 export type Names = (ref: NameRef) => string;
 
@@ -970,6 +970,8 @@ export function english(u: Utterance, names: Names, ctx: Context = newContext())
       return finish(text, last.mood === 'q' ? '?' : first && u.cs.length === 1 && opensSpeech(first) ? ':' : '.');
     }
     case 'item': {
+      // A number by itself is there to be learnt.
+      if (u.np?.head.t === 'n' && !u.obl) return finish(`${words(u.np.head.n)}: ${digits(u.np.head.n)}`, '.');
       const about = !u.np && u.obl?.length === 1 && u.obl[0]!.role === 'about';
       const text = itemText(u, about ? { ...env, digits: false } : env);
       for (const x of [...(u.obl ?? []).map((o) => o.np), u.np]) remember(x, env);
@@ -987,7 +989,17 @@ export function english(u: Utterance, names: Names, ctx: Context = newContext())
       const prep: Preps | undefined = en.prep;
       return finish(u.to ? `${en.s} ${prep?.to ?? 'to'} ${np(u.to, { ...env, digits: false })}` : en.s, '.');
     }
+    // Which signs they are, and whether they have names, only the script knows: the corpus puts them here.
+    case 'signs':
+      return `${rowName({ ...u.row, names: false })}.`;
   }
+}
+
+/** What a stretch of the row of signs is called, as long as nobody asks which signs stand in it. */
+export function rowName(x: SignRow): string {
+  if (x.beside !== undefined) return 'Row of signs, each with its fellow in the other script';
+  if (x.times) return 'Row of signs, the first line over and over';
+  return `Row of signs${x.names ? ', each with its name' : ''}${x.from > 0 ? ', from the middle' : ''}`;
 }
 
 /** A whole text, one English sentence per utterance. */

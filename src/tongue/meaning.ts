@@ -125,7 +125,23 @@ export type Utterance =
   /** Total line of an account: the realiser uses the language's word for a sum. */
   | { t: 'sum'; np: NP }
   /** Interjections and set formulas that are single concepts: 'hail', 'woe', 'amen', 'end'. `to`: "woe to the town". */
-  | { t: 'cry'; id: ConceptId; to?: NP };
+  | { t: 'cry'; id: ConceptId; to?: NP }
+  /** Signs written for their own sake. No language has words for this: the realiser passes over it, and the script knows the signs. */
+  | { t: 'signs'; row: SignRow };
+
+/** A stretch of the signs in the order of the school, as a pupil has to write it. */
+export interface SignRow {
+  /** Where in the row it begins, 0 to 1; 0 is the beginning. */
+  from: number;
+  /** So many signs at most. */
+  most: number;
+  /** Only the first line, so many times. */
+  times?: number;
+  /** Beside each sign its name. */
+  names?: boolean;
+  /** Beside each sign its fellow in another tradition of writing. */
+  beside?: number;
+}
 
 // Small constructors, so that text templates read like sentences. -------------------------------------------------
 

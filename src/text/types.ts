@@ -118,6 +118,11 @@ export interface Composition {
   /** As a catalogue would call it: "Receipt for eleven sheep". */
   title: string;
   claims: Claim[];
+  /**
+   * A list from which somebody learns. Beside a sign for a word stands how it is said, beside a ware its picture, beside a
+   * number in words its figure, whatever clerks leave out elsewhere.
+   */
+  lesson?: true;
 }
 
 export interface Writers {

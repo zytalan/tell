@@ -73,9 +73,11 @@ describe('what is said', () => {
       // A part of the story can be asked for again, and then it is the same.
       g.scenes.forEach((s, i) => {
         if (s.told.story && g.scenes.slice(0, i).some((q) => q.told.story?.part === s.told.story!.part)) return;
+        // So is a rhyme: what is said around it is not.
+        const rhyme = new Set((s.told.rhymes ?? []).flatMap((r) => r.lines.map((x) => `${x.join(' ')}.`)));
         for (const l of s.lines) {
           const text = spoken(l);
-          if (l.who === 'you' || text.length < 24) continue;
+          if (l.who === 'you' || text.length < 24 || rhyme.has(text)) continue;
           expect(seen.get(text), `${g.seed} ${g.key}, evenings ${seen.get(text)} and ${i}: ${text}`).toBeUndefined();
           seen.set(text, i);
         }

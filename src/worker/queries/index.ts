@@ -4,8 +4,9 @@ import { dictionary, grammar } from './grammar.ts';
 import { papers, standsIn, thing } from './papers.ts';
 import { sheet } from './sheets/index.ts';
 import { signs } from './signs.ts';
+import { said, tree } from './tree.ts';
 
-export const QUERIES = { ground, film, names, routes, sheet, grammar, dictionary, signs, papers, standsIn, thing };
+export const QUERIES = { ground, film, names, routes, sheet, grammar, dictionary, signs, papers, standsIn, thing, tree, said };
 
 export type Queries = typeof QUERIES;
 export type QueryName = keyof Queries;

@@ -23,13 +23,13 @@ export function direction(e: Evidence, blocks: readonly { piece: number; block: 
   let first = 0;
   for (const { piece, block } of blocks) {
     const b = e.pieces[piece]!.blocks[block]!;
-    const lines = b.lines.filter((l) => l.length > 0);
+    const { lines, height } = linesIn(e, b);
     if (lines.length < 2) continue;
     if (b.upright) {
       columns++;
       const size = (l: readonly SpecimenId[]): number => Math.max(...l.map((id) => e.specimens[id]!.box.y1));
       const a = size(lines[0]!), z = size(lines[lines.length - 1]!);
-      if (Math.abs(a - z) > 0.8) {
+      if (Math.abs(a - z) > 0.8 * height) {
         if (a < z) first++;
         else last++;
       }
@@ -38,7 +38,7 @@ export function direction(e: Evidence, blocks: readonly { piece: number; block: 
     rows++;
     const x0 = lines.map((l) => Math.min(...l.map((id) => e.specimens[id]!.box.x0)));
     const x1 = lines.map((l) => Math.max(...l.map((id) => e.specimens[id]!.box.x1)));
-    const spread = (v: number[]): number => quantile(v, 0.85) - quantile(v, 0.15);
+    const spread = (v: number[]): number => (quantile(v, 0.85) - quantile(v, 0.15)) / height;
     const l = spread(x0), r = spread(x1);
     if (Math.abs(l - r) > 0.4) {
       if (l > r) left++;
@@ -52,17 +52,68 @@ export function direction(e: Evidence, blocks: readonly { piece: number; block: 
   return { dir: left > right ? 'rtl' : 'ltr', sure: even(left, right) };
 }
 
+/** A mark smaller than this, in heights of a line, does not say where a line is: a stroke of a figure, a dot. */
+const SMALL = 0.45;
+
+interface Lines {
+  /** Rows of a text from top to bottom, or columns from left to right, each from its near end to its far end. */
+  lines: SpecimenId[][];
+  /** Height of a line, in the measure of the boxes. */
+  height: number;
+}
+
+const measured = new WeakMap<Block, Lines>();
+
+/**
+ * Lines of a text, from where its ink lies. The large signs show where a line is; the strokes of a figure, heaped in rows of
+ * their own, belong to the line in whose height they stand. The height of a line is what most of the ink is as high as:
+ * where a text is full of strokes, the middle one of its marks is a stroke.
+ */
+export function linesIn(e: Evidence, b: Block): Lines {
+  const known = measured.get(b);
+  if (known) return known;
+  const marks = b.lines.flat().map((id) => {
+    const { x0, y0, x1, y1 } = e.specimens[id]!.box;
+    const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+    return { id, across: b.upright ? (x0 + x1) / 2 : (y0 + y1) / 2, along: b.upright ? y0 + y1 : x0 + x1, size: Math.max(w, h) };
+  });
+  const by = marks.slice().sort((x, y) => x.size - y.size);
+  const ink = by.reduce((n, x) => n + x.size * x.size, 0);
+  let sum = 0;
+  const height = by.find((x) => (sum += x.size * x.size) >= 0.5 * ink)?.size || 1;
+  const large = marks.filter((x) => x.size >= SMALL * height).sort((x, y) => x.across - y.across);
+  const rows: { at: number; marks: typeof marks }[] = [];
+  for (const x of large) {
+    const row = rows.at(-1);
+    if (row && x.across - row.marks.at(-1)!.across < 0.4 * height && x.across - row.at < 0.6 * height) {
+      row.marks.push(x);
+      row.at += (x.across - row.at) / row.marks.length;
+    } else rows.push({ at: x.across, marks: [x] });
+  }
+  for (const x of marks) {
+    if (x.size >= SMALL * height) continue;
+    let near = rows[0]!;
+    for (const r of rows) if (Math.abs(r.at - x.across) < Math.abs(near.at - x.across)) near = r;
+    near.marks.push(x);
+  }
+  const lines = rows.map((r) => r.marks.sort((x, y) => x.along - y.along || x.across - y.across || x.id - y.id).map((x) => x.id));
+  const found = { lines, height };
+  measured.set(b, found);
+  return found;
+}
+
 /** The signs of a block in reading order. */
-export function readingOrder(b: Block, dir: Direction): SpecimenId[][] {
-  if (b.upright) return dir === 'columns-ltr' ? b.lines : b.lines.slice().reverse();
-  return dir === 'rtl' ? b.lines.map((l) => l.slice().reverse()) : b.lines;
+export function readingOrder(e: Evidence, b: Block, dir: Direction): SpecimenId[][] {
+  const { lines } = linesIn(e, b);
+  if (b.upright) return dir === 'columns-ltr' ? lines : lines.slice().reverse();
+  return dir === 'rtl' ? lines.map((l) => l.slice().reverse()) : lines;
 }
 
 /** Space between two neighbours in a line, in heights of a line. */
-function gap(a: Specimen, b: Specimen, upright: boolean): number {
+function gap(a: Specimen, b: Specimen, upright: boolean, height: number): number {
   const [a0, a1] = ends(a, upright);
   const [b0, b1] = ends(b, upright);
-  return Math.max(b0 - a1, a0 - b1);
+  return Math.max(b0 - a1, a0 - b1) / height;
 }
 
 /**
@@ -124,18 +175,19 @@ export function layoutOf(e: Evidence, list: SignList, script: number): Layout {
   const add = (m: Map<TypeId, number>, t: TypeId, n = 1): void => void m.set(t, (m.get(t) ?? 0) + n);
   for (const { piece, block } of blocks) {
     const b = e.pieces[piece]!.blocks[block]!;
-    for (const line of readingOrder(b, dir)) {
+    const { height } = linesIn(e, b);
+    for (const line of readingOrder(e, b, dir)) {
       for (let i = 0; i < line.length; i++) {
         const s = e.specimens[line[i]!]!;
         const t = list.typeOf[line[i]!]!;
         if (i > 0) {
           const before = e.specimens[line[i - 1]!]!;
-          if (list.typeOf[line[i - 1]!] !== t) gaps.push({ size: gap(before, s, b.upright), a: list.typeOf[line[i - 1]!]!, b: t });
+          if (list.typeOf[line[i - 1]!] !== t) gaps.push({ size: gap(before, s, b.upright, height), a: list.typeOf[line[i - 1]!]!, b: t });
         }
         if (t < 0) continue;
         all++;
         add(count, t);
-        add(size, t, Math.max(s.box.x1 - s.box.x0, s.box.y1 - s.box.y0));
+        add(size, t, Math.max(s.box.x1 - s.box.x0, s.box.y1 - s.box.y0) / height);
         if (i === 0 || i === line.length - 1) add(edge, t);
         if (i > 0 && list.typeOf[line[i - 1]!] === t) add(doubled, t);
       }
@@ -168,7 +220,8 @@ export function cutTexts(e: Evidence, list: SignList, script: number, layout: La
       const p = e.pieces[piece]!;
       const b = p.blocks[block]!;
       const words: TextWord[] = [];
-      readingOrder(b, dir).forEach((line, n) => {
+      const { height } = linesIn(e, b);
+      readingOrder(e, b, dir).forEach((line, n) => {
         let word: TextWord | undefined;
         const close = (): void => {
           if (word && word.signs.length > 0) words.push(word);
@@ -182,7 +235,7 @@ export function cutTexts(e: Evidence, list: SignList, script: number, layout: La
           }
           const figure = figures.has(t);
           // Strokes that follow each other make one figure, however loosely they are heaped.
-          if (i > 0 && word && (word.figure !== figure || gap(e.specimens[line[i - 1]!]!, e.specimens[line[i]!]!, b.upright) > (figure ? LOOSE : space))) close();
+          if (i > 0 && word && (word.figure !== figure || gap(e.specimens[line[i - 1]!]!, e.specimens[line[i]!]!, b.upright, height) > (figure ? LOOSE : space))) close();
           word ??= { signs: [], types: [], line: n, figure };
           word.signs.push(line[i]!);
           word.types.push(t);

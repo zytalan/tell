@@ -20,6 +20,7 @@ story, and `script --trace` tells it.
 | `borrow.ts`, `letters.ts` | what a borrower makes of his neighbours' signs: words, syllables, or only their names |
 | `draft.ts`, `sounds.ts` | the script while it is being made; what a language needs to be written |
 | `values.ts` | what a sign says to people who are not those who keep the script, or who live later |
+| `row.ts` | the row of signs that children learn: its order, how it is handed on, how it is written down with slips |
 | `spell.ts`, `write.ts` | the cheapest path from sounds to signs; the school that knows how words are spelled; slips; entries |
 | `shapes.ts`, `layout.ts` | how the signs look in a year; where they stand on the object |
 | `../text/corpus.ts` | hands words to the scribe: which script, which hand, which office, what is counted |
@@ -61,6 +62,30 @@ spelling is written with the signs as they were said when it came up. The less t
 today, and what differs from the school is marked `by-ear`: that is the pupil who gives the dead spelling away. Slips of the hand come after that
 and are marked as well (`SignToken.slip`). A sign that is not there cannot be marked, so its neighbour in the word says `left-out`.
 Figures, marks and pictures of wares are spared, so that an account can be checked.
+
+## The row of signs (`row.ts`)
+
+`Script.order` is the order in which the signs are learnt. At first that is the order in which they came into use, best known things first.
+
+- **The song.** 35 to 130 years after a script writes its first sounds its teachers may think of a better one (`Chronicle.schools` in `life.ts`,
+  `teach` in `row.ts`): lines of one consonant with the vowels always in the same order, ka ki ku ke. The order of the vowels and of the lines
+  is that in which the signs stood in the old list, so it looks arbitrary and is not. Second signs for one syllable come last. Seven traditions in ten do
+  that (`SINGS`), the others go on in the old order; letters without vowels have nothing to sing.
+- `Script.schools` keeps `from`, the lines (`rows`) and the list as it was `before`. From `from` on `order` is: the lines, then word signs by subject, then
+  the rest. Whoever needs the order of a year asks `orderIn(script, year)`.
+- **Inherited.** A daughter script takes over its mother's order sign for sign, a syllabary the lines as well; what is new stands at the end. So the order of
+  the consonants in an alphabet is a fossil of the first list or of the song, and two scripts whose rows run alike are relatives. Where letters count as figures they
+  count in this order.
+- **It grows old.** The lines are fixed in the year `from`. When t before i becomes č the row says ta či tu te and nobody rearranges it: that is evidence for the sound
+  change, and the player can read it off the row.
+
+Three questions for everybody else, all in `Scripts`: `row(script, lect, year)` gives the signs of that year line by line, with what each is written for (`reads`) and what
+is said for it (`says`: its name, where signs have names, as time has worn it); a vowel mark is shown on the first letter (`on`). `words(script, lect, year)` gives word signs
+by subject. `recite(script, lect, year, scribe, what)` writes a stretch of the row as this hand would write it: `Recited` with the signs, what is said, and what
+went wrong (`missed`, `again`, slips `left-out`, `swapped`, `doubled`, `lookalike`). After a slip a child begins again one time in three.
+
+`WriteOptions.lesson` is for lists in school: a number is written in words and as a figure, a ware as word, picture, picture of the measure and figure, and a word sign always
+with its sounds behind it.
 
 ## Pictures of wares (`goods.ts`)
 
@@ -108,8 +133,8 @@ One sign from a picture to a letter, through four scripts of seed a: `script --s
 
 In the same way 1328 is water: te, then t, then dz. 1326 is a hand: ḳu, ḳ, g. 1313 is the moon: si, then š.
 
-A word spelled as it was said six hundred years before: `doc --seed a --id 3408846`, the contract by which Hand-of-Kesopo adopts Spotted
-(year 4459, town 52, spelling of 3850).
+A word spelled as it was said six hundred years before: the contract by which Hand-of-Kesopo adopts Spotted (year 4459, spelling of 3850),
+`doc --seed a --town 52 --genre contract --year 4459`. (The number of a document changes whenever a chapter writes more or fewer of them. Town, genre and year stay.)
 
 | | was said | is said | the school writes | the pupil writes |
 | --- | --- | --- | --- | --- |
@@ -123,9 +148,11 @@ Others:
 
 - `script --seed a --id 3`: the pictures of wares at three dates, and how far each is from its first drawing.
 - `doc --seed a --town 29 --genre receipt --year 5000 --key`: the receipt for cows, now with its cow.
-- `doc --seed a --id 3080213`: "In Mouth-Well, year 1414, day 4 of Ten-Month", rice by the measure, and the sign for the total.
-- `doc --seed a --id 851973`: a deed in a consonant script that says "seven" and writes 7.
-- `doc --seed c --id 787200`: seed lent to farmers, pen on skin, letters as figures by 18.
+- `doc --seed a --town 47 --genre receipt --year 4013`: "In Mouth-Well, year 1414, day 4 of Ten-Month", rice by the measure, and the sign for the total.
+- `doc --seed a --town 13 --genre contract --year 3953`: a deed in a consonant script that says "seven" and writes 7.
+- `doc --seed c --town 12 --genre receipt --year 5500`: seed lent to farmers, pen on skin, letters as figures by 18.
+- `doc --seed a --town 26 --genre school --year 3984`: among the exercises the letters of one script, each beside its fellow in the other, like the tablet of Ugarit.
+- `doc --seed a --town 107 --genre school --year 3561`: a school before anybody wrote sounds; its row is a row of pictures.
 
 ## What a decipherer has (`keys`)
 
@@ -178,11 +205,12 @@ Sizes of the sign lists over three seeds: proto 114 to 183, logosyllabic 187 to 
 
 ## Checks
 
-    npx vitest run test/script.test.ts           sizes, pedigrees, there and back, old spelling, slips, wares, sums, locality
+    npx vitest run test/script.test.ts           sizes, pedigrees, the row, there and back, old spelling, slips, wares, sums, locality
     npm run cli -- script --seed a               all scripts of a world, and who took what from whom
     npm run cli -- script --seed a --id 3        one script: signs, wares at three dates, figures
     npm run cli -- script --seed a --trace 1327  the pedigree of one sign
-    npm run cli -- doc --seed a --id 3408846     a document in signs, with transcription, school and pupil
+    npm run cli -- doc --seed a --town 52 --genre contract --year 4459
+                                                 a document in signs, with transcription, school and pupil
     npm run cli -- keys --seed a --town 29       what can be held on to in one town
 
 The first run after a change in `src/script` rebuilds the caches of three seeds and takes 40 s, later ones about 12.
@@ -192,12 +220,14 @@ The first run after a change in `src/script` rebuilds the caches of three seeds 
 - A new `Reading` must be handled in `src/game/end.ts` (`truthOf`), `src/worker/queries/writing.ts`, `tools/scripts.ts` and `keys.ts`.
 - `setLines` needs `pictures: picturesWith(tool)` from whoever shows clay, and each `Placed` sign says with which tool it was made. Without it
   wares are pressed as wedges and nobody can know them. The commands do it.
+- `Script.order` changes its meaning in the year in which the schools begin: before that take `orderIn`.
+- `lookalike` slips need the drawn signs of a script and century (`Shapes.alike`), which takes one or two seconds the first time.
 - Draw from `draft.rng.fork(...)` by name. A new draw in the middle of a stream would change all scripts after it.
 - `Draft.close` drops readings that began and ended in one year; they come up when a sign list is made and set right at once.
 - Scripts are drawn only when somebody asks (`Shapes`), up to the year he asks for.
 
 Numbers to turn: `WARES`, `MANY`, `entryOf`, `measuresBySign` in `goods.ts`; `WRONG`, `SIGN`, `TOO_WRONG` in `spell.ts`; the patience of schools in `life.ts` (`grow`);
-`PICTURED` in `wear.ts`.
+`PICTURED` in `wear.ts`; `SINGS`, `BREATH` and the rate of slips in `row.ts`.
 
 ## Weak points
 

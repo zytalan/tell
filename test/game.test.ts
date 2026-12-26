@@ -14,7 +14,7 @@ const shown: unknown[] = [];
 beforeAll(() => {
   t = kit.loadTable('a');
   const week = (news: unknown, v: View): void => void shown.push(news, v);
-  g = kit.play(t, { years: 3, teams: 1, quick: true, week });
+  g = kit.play(t, { years: 3, teams: 1, quick: true, end: true, week });
   shown.push(g.view, g.desk);
 }, 240_000);
 
@@ -34,6 +34,8 @@ function walk(x: unknown, visit: (value: unknown, key: string, path: string) => 
 
 describe('replay', () => {
   let again: Expedition;
+  /** What was done after the last word at the desk: the answers, and a text read aloud. */
+  let rest: Action[];
 
   it('gives the same game for the same actions', () => {
     const save = JSON.parse(JSON.stringify(g.save())) as ReturnType<Expedition['save']>;
@@ -41,6 +43,7 @@ describe('replay', () => {
     // All but the last word: once the digging is over nothing is written into the notebook any more.
     const last = save.actions.findIndex((a) => a.t === 'finish');
     again = new kit.Expedition(t, save.actions.slice(0, last));
+    rest = save.actions.slice(last);
     expect(again.lost).toBe(0);
     expect(again.desk).toEqual(g.desk);
   }, 60_000);
@@ -53,10 +56,66 @@ describe('replay', () => {
     ok(again.undo());
     expect(again.desk).toEqual(desk);
     expect(again.view).toEqual(view);
-    ok(again.do({ t: 'finish' }));
+  }, 60_000);
+
+  it('lets a value hold for a sign and for the one that lies beside it', () => {
+    const desk = again.desk;
+    const { types } = desk.signs;
+    const valueOf = (type: number): unknown => again.desk.values.find((v) => v.type === type)?.value;
+    const [a, a2] = types.filter((x) => x.members.length > 2 && x.script === types.find((y) => y.members.length > 2)!.script).map((x) => x.id) as [number, number];
+    const b = types.find((x) => x.members.length > 0 && x.script !== types[a]!.script)!.id;
+    const [ta, ku] = [{ t: 'sound', form: 'ta' }, { t: 'sound', form: 'ku' }] as const;
+    const refused = again.do({ t: 'pair', pairs: [[a, a2]] });
+    expect(refused.ok).toBe(false);
+    ok(again.do({ t: 'value', type: a, value: ta }));
+    ok(again.do({ t: 'pair', pairs: [[a, b]] }));
+    expect(again.desk.pairs).toContainEqual([a, b]);
+    expect([valueOf(a), valueOf(b)]).toEqual([ta, ta]);
+    // What is written beside one stands beside the other, whichever of them it was.
+    ok(again.do({ t: 'value', type: b, value: ku }));
+    expect([valueOf(a), valueOf(b)]).toEqual([ku, ku]);
+    ok(again.do({ t: 'unpair', type: b }));
+    expect([valueOf(a), valueOf(b)]).toEqual([ku, ku]);
+    ok(again.do({ t: 'value', type: b, value: ta }));
+    expect([valueOf(a), valueOf(b)]).toEqual([ku, ta]);
+    for (let i = 0; i < 5; i++) ok(again.undo());
+    expect(again.desk).toEqual(desk);
+  }, 60_000);
+
+  it('ends as it ended', () => {
+    for (const a of rest) ok(again.do(a));
     expect(again.view).toEqual(g.view);
     expect(again.undo().ok).toBe(false);
   }, 60_000);
+});
+
+describe('what comes up by itself', () => {
+  const beats = (r: { lines: readonly (readonly unknown[])[] }): number => r.lines.reduce((n, l) => n + l.length, 0);
+
+  it('stays on the table as fully as it was heard, and the student has it too', () => {
+    const { speaker } = g.view;
+    const heard = speaker.evenings.flatMap((e) => (e.scene.told.rhymes ?? []).map((r) => ({ ...r, asked: e.asked.t })));
+    expect(heard.length).toBeGreaterThan(0);
+    for (const r of speaker.rhymes!) {
+      const mine = heard.filter((x) => x.which === r.which);
+      expect(beats(r)).toBe(Math.max(...mine.map(beats)));
+      // It came up once before anybody could ask for it.
+      expect(mine[0]!.asked).not.toBe('again');
+    }
+    expect(new Set(speaker.rhymes!.map((r) => r.which))).toEqual(new Set(heard.map((r) => r.which)));
+    expect(g.desk.evidence.rhymes).toEqual(speaker.rhymes);
+  });
+
+  it('is told at the end from the first mouth to the last, also what was never heard', () => {
+    const all = g.reveal().rhymes!;
+    expect(all.length).toBeGreaterThanOrEqual(g.view.speaker.rhymes!.length);
+    for (const r of all) {
+      expect(r.heard).toEqual(g.view.speaker.rhymes!.find((x) => x.which === r.which)?.lines);
+      expect(r.way.length).toBeGreaterThan(2);
+      for (const line of r.way) expect(line).toMatch(/^[A-Z].*[.]"?$/);
+      expect(beats({ lines: r.was })).toBeGreaterThanOrEqual(beats({ lines: r.now }));
+    }
+  });
 });
 
 describe('layers', () => {
@@ -82,6 +141,7 @@ describe('refusals', () => {
     const before = JSON.stringify(x.view);
     const tries: Action[] = [
       { t: 'evening', asked: { t: 'sit' } },
+      { t: 'pair', pairs: [[0, 1]] },
       { t: 'publish', what: { t: 'answer', question: 0, option: 0, sure: 1 } },
       { t: 'finish' },
       { t: 'close' },

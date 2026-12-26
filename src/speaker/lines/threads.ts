@@ -711,11 +711,15 @@ export const THREADS: readonly Thread[] = [
     odds: 85,
     steps: [
       (x) => {
-        const old = x.own.oldNumbers;
+        // Where the numbers of another language have stayed with the herds they are what one counts with there, and none besides.
+        const old = x.relics.some((r) => r.which === 'count') ? undefined : x.own.oldNumbers;
         const b = beast(x);
-        if (old && b) return `My grandfather counted the ${many(b)} differently. ${old.map((f) => x.say(f)).join(', ')}. That is not how we count. That is only for ${many(b)}. If you take the other numbers, he said, one of them dies.`;
+        if (old && b) {
+          const other = old.slice(0, 3).map((q, i) => `${i === 0 ? '' : i === Math.min(3, old.length) - 1 ? ' and ' : ', '}${nameOf(q.concept)} was ${x.say(q.form)}`).join('');
+          return `My grandfather counted the ${many(b)} as one counts, only that ${other}. Nobody says that. That is only for ${many(b)}. If you take the other numbers, he said, one of them dies.`;
+        }
         const f = x.own.fossils.slice(6, 11);
-        return f.length >= 4 && `When we wanted to see who had to begin we stood in a ring, and one of us said: ${f.map((e) => x.say(e.form)).join(', ')}, and whoever it stopped at was out. It does not mean anything. It is only for that.`;
+        return !x.relics.some((r) => r.use === 'choosing') && f.length >= 4 && `When we wanted to see who had to begin we stood in a ring, and one of us said: ${f.map((e) => x.say(e.form)).join(', ')}, and whoever it stopped at was out. It does not mean anything. It is only for that.`;
       },
     ],
   },

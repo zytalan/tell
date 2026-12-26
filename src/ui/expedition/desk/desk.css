@@ -263,7 +263,7 @@
 .register nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 17px;
+  gap: 2px clamp(11px, 1.15vw, 17px);
 }
 
 .register [aria-current] {
@@ -464,11 +464,11 @@
   color: var(--hair);
 }
 
-.hear {
-  display: inline-block;
+.desk .hear {
+  width: auto;
+  margin-left: 0;
   padding: 3px 5px;
   vertical-align: -1px;
-  color: var(--ink-3);
 }
 
 .desk .hear svg {
@@ -1649,6 +1649,35 @@
   border-bottom: 1px solid var(--rule);
 }
 
+/* More lists than there is room for: the whole sheet goes sideways under its head, and what the words mean stays in sight. */
+.leaf:has(.told-table.many) {
+  container-type: inline-size;
+  overflow-x: auto;
+}
+
+.leaf:has(.told-table.many) .told-sheet > header {
+  position: sticky;
+  left: 0;
+  width: 100cqw;
+}
+
+.told-table.many {
+  width: max-content;
+  min-width: 100%;
+}
+
+.told-table.many [role='row'] {
+  grid-template-columns: 6.2rem repeat(var(--lists), minmax(6.4rem, 1fr));
+}
+
+.told-table.many [role='row'] > :first-child:not(h2),
+.told-table.many [role='row'] > h2 + * {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--paper);
+}
+
 .told-table .top {
   position: sticky;
   top: 0;
@@ -1997,24 +2026,30 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    gap: 14px;
-    padding: 9px 0 8px 16px;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    padding: 2px 16px 1px;
     background: var(--paper);
     border-bottom: 1px solid var(--rule);
+    font-size: clamp(14px, 4vw, 15.5px);
   }
 
+  /* All seven stand in one line, as far apart as there is room, and are high enough for a finger. */
   .register nav {
-    flex: 1;
+    flex: 1 1 100%;
     flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 5px;
-    margin-bottom: -5px;
+    justify-content: space-between;
+    gap: 6px;
+    max-width: 27rem;
     white-space: nowrap;
-    scrollbar-width: none;
+  }
+
+  .register nav button {
+    padding: 8px 0;
   }
 
   .register p {
-    padding-right: 16px;
+    padding-bottom: 6px;
   }
 
   .register p:empty {

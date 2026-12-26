@@ -3,7 +3,7 @@
  * languages, but it is patient and it has dug before, and it shows what the rules of the game reward. Its summers are in
  * `digger.ts`.
  */
-import { askFor, emptyNotebook, lexis, wordsShown, type Ground, type PictureSign } from '../desk/index.ts';
+import { askFor, emptyNotebook, lexis, wholeOf, wordsShown, type Ground, type PictureSign } from '../desk/index.ts';
 import { MOST_SHOWN } from '../speaker/types.ts';
 import { orders, thrift } from './digger.ts';
 import { Expedition } from './expedition.ts';
@@ -87,6 +87,7 @@ function autumn(g: Expedition, act: Act, quick: boolean, say: (line: string) => 
   if (!main) return;
   say(`   desk: ${scripts.map(({ s, words }) => `script ${s.name} ${s.texts.length} texts, ${words} words`).slice(0, 5).join('; ')}`);
   if (act({ t: 'student', task: 'edges', script: main.s.script })) for (const j of g.view.student.done.at(-1)!.joins ?? []) act({ t: 'join', a: j.a, b: j.b });
+  hands(g, act, main.s.script, say);
   // Numbers once for every script worth it; in the other years, where to dig.
   const counted = new Set(g.view.student.done.flatMap((r) => (r.task === 'numbers' ? [r.script] : [])));
   const next = scripts.find(({ s, words }) => words >= 40 && !counted.has(s.name));
@@ -100,25 +101,45 @@ function autumn(g: Expedition, act: Act, quick: boolean, say: (line: string) => 
   if (report.sure >= 0.15) act({ t: 'jot', report: report.id });
 }
 
+/** So sure must it be that two scripts are one in two hands, and of a sign that it is that other one. */
+const ONE_SCRIPT = 0.8;
+const ONE_SIGN = 0.6;
+
+/** Wedges in clay and ink on sherds: where the student finds that they are one script, the signs are laid beside each other. */
+function hands(g: Expedition, act: Act, script: number, say: (line: string) => void): void {
+  const d = g.desk;
+  const said = d.pairs ?? [];
+  const have = new Set(said.flatMap(([a, b]) => [`${a} ${b}`, `${b} ${a}`]));
+  for (const p of wholeOf(d.evidence, d.signs, script, { said }).pairings) {
+    if (p.one < ONE_SCRIPT) continue;
+    const pairs = p.pairs.filter((x) => x.sure >= ONE_SIGN && !have.has(`${x.a} ${x.b}`)).map((x): [number, number] => [x.a, x.b]);
+    if (pairs.length > 0 && act({ t: 'pair', pairs })) say(`   pairs: ${pairs.length} signs of script ${d.signs.scripts[p.b]!.name} are signs of script ${d.signs.scripts[p.a]!.name}`);
+  }
+}
+
 function winter(g: Expedition, act: Act, say: (line: string) => void): void {
   const heard: string[] = [];
   while (g.view.season === 'winter' && g.view.may.evening === true) {
     const asked = evening(g);
     if (!act({ t: 'evening', asked }) && !act({ t: 'evening', asked: { t: 'sit' } })) break;
-    heard.push(asked.t === 'words' ? asked.topic : asked.t === 'show' ? `${asked.types.length} drawings` : asked.t);
+    const told = g.view.speaker.evenings.at(-1)!.scene.told.rhymes ?? [];
+    heard.push((asked.t === 'words' ? asked.topic : asked.t === 'show' ? `${asked.types.length} drawings` : asked.t) + told.map((r) => ` (${r.which})`).join(''));
   }
   const words = g.view.sources.filter((s) => s.kind === 'speaker').reduce((n, s) => n + s.words.length, 0);
   say(`   winter: ${heard.join(', ') || 'nobody to visit'}; ${words} words from the speaker`);
 }
 
+/** The evening of each winter on which nothing is asked for. */
+const QUIET = 2;
 /** So many new pictures are worth an evening. */
 const ENOUGH_PICTURES = 4;
 
 /**
  * What there is to ask on this evening. First the numbers, because they stand beside figures in every deed. Then the pictures, as soon
  * as there are some that they have not seen: the word is written beside them already. Then the subjects of which the archives speak
- * most. One evening of a winter belongs to names or to the desk, one to the story, and on the last of the first winter the school
- * notebook stays there, so that it comes back full.
+ * most. One evening of a winter belongs to names or to the desk, one to the story, and one to nothing: then things come up that nobody
+ * can ask for, and what has come up once is asked for again. On the last evening of the first winter the school notebook stays
+ * there, so that it comes back full.
  */
 function evening(g: Expedition): AskedFor {
   const v = g.view;
@@ -126,7 +147,11 @@ function evening(g: Expedition): AskedFor {
   const had = (t: AskedFor['t']): number => evenings.filter((e) => e.asked.t === t).length;
   const topics = new Set(evenings.flatMap((e) => (e.asked.t === 'words' ? [e.asked.topic] : [])));
   if (v.evening === v.evenings - 1 && had('book') === 0) return { t: 'book' };
+  // What was said in passing must be written down in peace.
+  const again = v.speaker.rhymes?.find((r) => !evenings.some((e) => e.asked.t === 'again' && e.asked.which === r.which));
+  if (again) return { t: 'again', which: again.which };
   if (!topics.has('counting')) return { t: 'words', topic: 'counting' };
+  if (v.evening === QUIET && !evenings.some((e) => e.asked.t === 'sit' && e.when.year === v.year)) return { t: 'sit' };
   const { ground, pictures } = overview(g);
   const shown = new Set(evenings.flatMap((e) => (e.asked.t === 'show' ? e.asked.types : [])));
   const fresh = pictures.filter((p) => !shown.has(p.type));
@@ -142,10 +167,10 @@ function evening(g: Expedition): AskedFor {
       return { t: 'story' };
     case 5: {
       const script = readable(g);
-      if (script === undefined) return { t: 'sit' };
+      if (script === undefined) return ask;
       if (had('write') === 0) return { t: 'write', script };
       const text = g.desk.scripts.find((s) => s.script === script)!.texts.slice().sort((a, b) => b.words.length - a.words.length)[had('reading') % 5];
-      return text ? { t: 'reading', piece: text.piece, block: text.block } : { t: 'sit' };
+      return text ? { t: 'reading', piece: text.piece, block: text.block } : ask;
     }
     default:
       return ask;

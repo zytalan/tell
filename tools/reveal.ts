@@ -1,6 +1,7 @@
 /** The end of a game in a terminal: all letters, and the truth beside what was made of it. */
 import type { LetterView, Reveal, View } from '../src/game/index.ts';
 import { scholar } from '../src/tongue/phon/index.ts';
+import type { Form } from '../src/tongue/types.ts';
 import { plain } from './game.ts';
 
 const pc = (x: number): string => `${Math.round(100 * x)} %`;
@@ -39,6 +40,10 @@ export function ending(r: Reveal, v: View): string[] {
   }
   out.push('', 'THE STORY', '');
   for (const x of r.story) out.push(`  ${x.told}\n      ${x.was}`);
+  for (const x of r.rhymes ?? []) {
+    const lines = (of: Form[][]): string => of.map((l) => l.map((f) => scholar(f)).join(' ')).join(' / ');
+    out.push('', `WHAT WAS LEFT: ${x.says}`, '', `  heard  ${x.heard ? lines(x.heard) : 'never'}`, `  now    ${lines(x.now)}`, `  was    ${lines(x.was)}`, ...x.way.map((w) => `  ${w}`));
+  }
   out.push('', 'THE RECORDERS', '');
   for (const x of r.recorders) for (const n of x.notes) out.push(`  ${v.sources[x.source]!.title}: ${n}`);
   return out;

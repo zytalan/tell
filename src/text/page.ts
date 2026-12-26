@@ -16,6 +16,8 @@ export class Page {
   title = '';
   /** Told from hearsay throughout: the listener is not reminded in every sentence. */
   hearsay = false;
+  /** Somebody learns from it, so that nothing is left to the reader that others leave to him. */
+  lesson = false;
 
   /** Each clause becomes a sentence of its own; ready-made utterances go in as they are. */
   say(...xs: (Clause | Utterance | undefined)[]): this {

@@ -98,6 +98,15 @@ const LAG: Record<'accounts' | 'display' | 'ritual' | 'letters', Partial<Record<
 /** For what is not in the table: literature comes when there is a school. */
 const LATE = 210;
 
+/** Whether people who write in a tradition would put such a thing in writing by then. */
+export function ripe(lore: Lore, tradition: number, genre: Genre, year: number): boolean {
+  const t = lore.tradition(tradition);
+  const lag = LAG[t.purpose][genre] ?? LATE;
+  // Whoever borrows the letters has seen what they are good for.
+  const ready = t.parent >= 0 ? 0.35 : 1;
+  return year - t.year >= lag * ready;
+}
+
 const SHEETS = new Set<Genre>(['receipt', 'ration-list', 'inventory', 'contract', 'letter-royal', 'letter-private', 'letter-merchant', 'king-list', 'annals', 'hymn', 'lament', 'myth', 'omen', 'school', 'prayer', 'proverb', 'recipe', 'last-word', 'treaty', 'law']);
 const NOTES = new Set<Genre>(['receipt', 'ration-list', 'school', 'last-word', 'proverb']);
 const CARE: Partial<Record<Genre, number>> = {
@@ -141,12 +150,7 @@ export class Desk {
   /** Whether anybody here would put such a thing in writing by then. */
   allows(genre: Genre, year: number, town = this.town): boolean {
     const id = this.tradition(year, town);
-    if (id < 0) return false;
-    const t = this.lore.tradition(id);
-    const lag = LAG[t.purpose][genre] ?? LATE;
-    // Whoever borrows the letters has seen what they are good for.
-    const ready = t.parent >= 0 ? 0.35 : 1;
-    return year - t.year >= lag * ready;
+    return id >= 0 && ripe(this.lore, id, genre, year);
   }
 
   /** Whose language the palace writes in: the rulers', where they sit or where the state is large; elsewhere the town's. */

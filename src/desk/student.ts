@@ -10,14 +10,16 @@ import { scholar } from '../tongue/phon/index.ts';
 import type { Form } from '../tongue/types.ts';
 import type { Pool } from './clues.ts';
 import { askFor, whatFollows, type Following, type Ground, type Trial } from './follow.ts';
+import { wholeOf, type Whole } from './hands.ts';
 import { layOut, lexis, type Entry, type Laid, type PuzzleOptions } from './lexis.ts';
 import { wordsShown, type Shown } from './pictures.ts';
 import type { Told } from './names.ts';
 import { readScript } from './read.ts';
+import { rowHeard } from './rhyme.ts';
 import { solve, type ScriptGuess, type Solution, type SolveOptions } from './solve.ts';
 import { layoutOf, textsOf, type Layout } from './texts.ts';
 import { addsUp } from './weigh.ts';
-import type { Evidence, KnownId, MoundId, Notebook, SignList, Suggestion, Text, TypeId } from './types.ts';
+import type { Evidence, KnownId, KnownWord, MoundId, Notebook, SignList, Suggestion, Text, TypeId } from './types.ts';
 
 export interface SignCount {
   type: TypeId;
@@ -48,6 +50,7 @@ export class Student {
   /** Words that stand beside pictures, and what the pictures seem to be. */
   readonly shown: Map<string, Shown>;
   private readonly temper: Temper;
+  private readonly wholes = new Map<string, Whole>();
 
   constructor(e: Evidence, list: SignList, script: number, temper: Temper = { seed: 'student' }) {
     this.e = e;
@@ -55,15 +58,25 @@ export class Student {
     this.script = script;
     this.temper = temper;
     this.layout = layoutOf(e, list, script);
-    const all = textsOf(e, list, script, this.layout);
-    const rng = Rng.of('student', temper.seed);
-    this.texts = temper.share === undefined ? all : all.filter((t) => rng.fork(t.piece, t.block).float() < temper.share!);
+    this.texts = textsOf(e, list, script, this.layout).filter((t) => this.looksAt(t));
     this.entries = lexis(this.texts);
     this.shown = wordsShown(this.texts, this.layout.pictures ?? new Map());
   }
 
+  private looksAt(t: Text): boolean {
+    const { seed, share } = this.temper;
+    return share === undefined || Rng.of('student', seed).fork(t.piece, t.block).float() < share;
+  }
+
   private name(t: TypeId): string {
     return this.list.types[t]?.name ?? '?';
+  }
+
+  /** This script with all others that are hands of it, in its own signs, and the row of signs if there is one. Takes a second the first time. */
+  whole(n?: Notebook): Whole {
+    const said = n?.pairs ?? [];
+    const key = said.join('/');
+    return this.wholes.get(key) ?? this.wholes.set(key, wholeOf(this.e, this.list, this.script, { read: (t) => this.looksAt(t), said })).get(key)!;
   }
 
   /** How often each sign stands where. */
@@ -109,10 +122,10 @@ export class Student {
    * The figures, from lists with a total. All values that a counting people might use are tried on the figure signs, and
    * the set wins under which most lists add up, held against the best that shuffled lists can do.
    */
-  numbers(): Suggestion<{ values: Map<TypeId, number>; sums: number; of: number }> {
+  numbers(texts: readonly Text[] = this.texts): Suggestion<{ values: Map<TypeId, number>; sums: number; of: number }> {
     const figures = new Map<TypeId, number>();
     const lists: TypeId[][][] = [];
-    for (const t of this.texts) {
+    for (const t of texts) {
       const f = t.words.filter((w) => w.figure && !w.types.includes(-1)).map((w) => w.types);
       if (f.length < 3) continue;
       lists.push(f);
@@ -244,10 +257,16 @@ export class Student {
     return { what: `Words that may be the names of ${new Set(data.map((d) => d.mound)).size} mounds`, why: ['found mostly on one mound, in several texts, about as long as its name today'], sure: data.length ? best : 0, data };
   }
 
-  /** What clues are looked for in (`clues.ts`). */
-  pool(n?: Notebook): Pool {
+  /** Lists of words that somebody has said or written down, that of the speaker first. */
+  private lists(): KnownWord[][] {
+    const { sources, words } = this.e;
+    return [...sources].sort((a, b) => Number(b.kind === 'speaker') - Number(a.kind === 'speaker') || a.id - b.id).map((s) => words.filter((w) => w.source === s.id)).filter((l) => l.length > 0);
+  }
+
+  /** What clues are looked for in (`clues.ts`): the texts of this script, or of all its hands. */
+  pool(n?: Notebook, all: Pick<Whole, 'entries' | 'texts' | 'shown'> = this): Pool {
     return {
-      entries: this.entries, texts: this.texts, shown: this.shown, figures: this.numbers().data.values,
+      entries: all.entries, texts: all.texts, shown: all.shown, figures: this.numbers(all.texts).data.values,
       named: new Set(this.e.mounds.flatMap((m) => (m.name === undefined ? [] : [m.id]))), ...(n ? { notebook: n } : {}),
     };
   }
@@ -279,7 +298,7 @@ export class Student {
   /** A set of values with what would follow from it, found by search. Takes seconds. */
   tryThis(o: Partial<PuzzleOptions> & { notebook?: Notebook; solve?: Partial<SolveOptions> } = {}): Suggestion<Attempt> {
     const laid = this.puzzle(o);
-    const names = this.readNames(laid);
+    const names = this.readNames(laid, o.notebook);
     if (names) return names;
     const solution = solve(laid.puzzle, { seed: this.temper.seed, ...(this.temper.hope === undefined ? {} : { hope: this.temper.hope }), ...o.solve });
     const courage = this.temper.courage ?? 0.5;
@@ -295,29 +314,37 @@ export class Student {
   }
 
   /** Scripts with class signs open by the names of the mounds. Without class signs nothing tells a name from other words, and whole lists have to speak. */
-  private readNames(laid: Laid): Suggestion<Attempt> | undefined {
+  private readNames(laid: Laid, n?: Notebook): Suggestion<Attempt> | undefined {
     // Signs for sounds and signs for classes together are never so few: what stands at the head of words there is a sound.
     if (this.kind().data.signs < 60) return undefined;
-    const pool = this.pool();
+    const whole = this.whole(n);
     const names: Told[] = [
       ...this.e.mounds.flatMap((m) => (m.name === undefined ? [] : [{ of: 'mounds' as const, form: m.name, mound: m.id }])),
-      ...(this.e.names ?? []).flatMap((n) => (n.of === 'months' || n.of === 'gods' || (n.of === 'mounds' && !this.e.mounds.some((m) => m.name === n.form)) ? [{ of: n.of, form: n.form, is: n.is }] : [])),
+      ...(this.e.names ?? []).flatMap((x) => (x.of === 'months' || x.of === 'gods' || (x.of === 'mounds' && !this.e.mounds.some((m) => m.name === x.form)) ? [{ of: x.of, form: x.form, is: x.is }] : [])),
     ];
-    const r = readScript(pool, names, 'words-and-syllables', { seed: this.temper.seed, name: (t) => this.name(t) });
+    const heard = rowHeard(this.e), row = whole.rows[0];
+    const voice = this.e.words.filter((w) => w.source === (heard?.source ?? this.e.sources[0]?.id)).map((w) => w.form);
+    const beside = { voice, ...(heard && row ? { row: { lines: heard.lines, row: row.signs, breaks: row.breaks, sure: heard.sure } } : {}) };
+    const r = readScript(this.pool(n, whole), names, 'words-and-syllables', { seed: this.temper.seed, name: (t) => this.name(t), beside, lists: this.lists().slice(0, 1) });
     if (!r) return undefined;
-    const courage = this.temper.courage ?? 0.3;
-    const equations = r.equations.filter((q) => q.sure >= courage);
-    const types = [...laid.types, ...[...r.values.keys()].filter((t) => !laid.types.includes(t))];
-    const values = types.map((t) => { const v = r.values.get(t); return v ?? { form: '', sure: 0, second: '' }; });
+    // What is found is told for each hand in its own signs.
+    const values = new Map([...r.values].flatMap(([t, v]) => (whole.types.get(t) ?? [t]).map((x) => [x, v] as const)));
+    const all = r.equations.flatMap((q) => (whole.keys.get(q.word) ?? [q.word]).map((word) => ({ ...q, word })));
+    // A word is one thing: the surest.
+    const met = new Set<string>();
+    const equations = all.filter((q) => q.sure >= (this.temper.courage ?? 0.3) && !met.has(q.word) && met.add(q.word));
+    const types = [...laid.types, ...[...values.keys()].filter((t) => !laid.types.includes(t))];
     const at = new Map(laid.entries.map((x, i) => [x.key, i]));
     const known = new Map(laid.known.flatMap((x, i) => ('mound' in x ? [[x.mound, i] as const] : [])));
-    const matches = r.equations.flatMap((q) => (q.mound !== undefined && at.has(q.word) && known.has(q.mound) ? [{ word: at.get(q.word)!, known: known.get(q.mound!)!, sure: q.sure }] : []));
-    const said = new Set(equations.map((q) => q.mound ?? q.name!.form)).size;
+    const matches = all.flatMap((q) => (q.mound !== undefined && at.has(q.word) && known.has(q.mound) ? [{ word: at.get(q.word)!, known: known.get(q.mound!)!, sure: q.sure }] : []));
+    const said = new Set(equations.flatMap((q) => (q.known === undefined ? [q.mound ?? q.name!.form] : []))).size, words = new Set(equations.flatMap((q) => (q.known === undefined ? [] : [q.known]))).size;
+    const calls = (q: (typeof equations)[number]): string =>
+      q.known !== undefined ? this.e.words[q.known]!.means.replace(/^f:/, '') : `the name of ${q.mound !== undefined ? `mound ${q.mound + 1}` : q.name!.of === 'gods' ? `the god ${q.name!.is}` : q.name!.is}`;
     return {
-      what: said === 0 ? 'Nothing that would hold' : `${r.values.size} signs with a value, ${said} ${said === 1 ? 'name' : 'names'} found in the texts`,
-      why: equations.slice(0, 6).map((q) => `${this.spell(q.word)} = the name of ${q.mound !== undefined ? `mound ${q.mound + 1}` : q.name!.of === 'gods' ? `the god ${q.name!.is}` : q.name!.is}: ${q.why.join('; ')}`),
-      sure: said === 0 ? 0 : clamp01(equations.reduce((a, q) => a + q.sure, 0) / equations.length),
-      data: { laid: { ...laid, types }, solution: { values, matches, laws: [], gain: r.evidence }, equations },
+      what: said + words === 0 ? 'Nothing that would hold' : `${r.values.size} signs with a value, ${said} ${said === 1 ? 'name' : 'names'} and ${words} ${words === 1 ? 'word' : 'words'} found in the texts`,
+      why: equations.slice(0, 6).map((q) => `${this.spell(q.word)} = ${calls(q)}: ${q.why.join('; ')}`),
+      sure: equations.length === 0 ? 0 : clamp01(equations.reduce((a, q) => a + q.sure, 0) / equations.length),
+      data: { laid: { ...laid, types }, solution: { values: types.map((t) => values.get(t) ?? { form: '', sure: 0, second: '' }), matches, laws: [], gain: r.evidence }, equations },
     };
   }
 

@@ -293,7 +293,7 @@ export class Expedition {
   }
 }
 
-const AT_THE_DESK: ReadonlySet<Action['t']> = new Set(['value', 'meaning', 'ending', 'equate', 'unequate', 'laws', 'join', 'part', 'merge', 'split', 'fact', 'unfact', 'jot', 'relink', 'call', 'answer', 'aloud']);
+const AT_THE_DESK: ReadonlySet<Action['t']> = new Set(['value', 'meaning', 'ending', 'equate', 'unequate', 'laws', 'join', 'part', 'merge', 'split', 'pair', 'unpair', 'fact', 'unfact', 'jot', 'relink', 'call', 'answer', 'aloud']);
 
 /** The first morning: the map, the notebooks, the names. */
 function begin(t: Table): State {

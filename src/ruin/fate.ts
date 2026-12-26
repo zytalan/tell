@@ -8,9 +8,11 @@
 import { clamp, clamp01, dexp, type Rng } from '../kernel/index.ts';
 import type { Chronicle } from '../history/query.ts';
 import type { EventId, HEvent, PersonId, SettlementId } from '../history/types.ts';
+import type { SchoolHouse } from '../text/schoolhouse.ts';
 import type { DocId, DocPlan, Support, Writers } from '../text/types.ts';
 import type { Mound } from './mound.ts';
 import { bodyOutline, breakUp, partsOf, written, type Outline } from './pieces.ts';
+import { atYear, levelOf, schoolSquare } from './schoolroom.ts';
 import type { Displacement, Fate, Find, QuarterKind, Square } from './types.ts';
 
 export interface End {
@@ -35,6 +37,16 @@ interface Here {
 /** Share of the small things just under the topsoil that something has brought up into it since. */
 const CHURN = 0.22;
 
+/** What the papers do not say themselves. */
+export interface Asked {
+  mound(id: SettlementId): Mound;
+  /** The day of the year on which something happened, as the texts have it. */
+  dayOf(e: HEvent): number;
+  schools(town: SettlementId): readonly SchoolHouse[];
+  /** Whether it was written with ink. */
+  inked(p: DocPlan): boolean;
+}
+
 export class Papers {
   private readonly towns = new Map<SettlementId, Map<DocId, End>>();
   private readonly taken = new Map<SettlementId, End[]>();
@@ -42,9 +54,7 @@ export class Papers {
   constructor(
     private readonly ch: Chronicle,
     private readonly writers: Writers,
-    private readonly mound: (id: SettlementId) => Mound,
-    /** The day of the year on which something happened, as the texts have it. */
-    private readonly dayOf: (e: HEvent) => number,
+    private readonly ask: Asked,
     private readonly rng: Rng,
   ) {}
 
@@ -83,7 +93,13 @@ export class Papers {
 
   private follow(p: DocPlan): End {
     const r = this.rng.fork('fate', p.id);
-    const m = this.mound(p.at);
+    const m = this.ask.mound(p.at);
+    const school = p.place === 'school' ? this.ask.schools(p.at).find((x) => x.key === household(p)) : undefined;
+    if (school) {
+      const s = levelOf(m, p.year);
+      const square = schoolSquare(m, school.key, s);
+      if (square !== undefined) return this.use({ m, square, year: p.year, day: p.day }, p, r, undefined, () => this.swept(m, s, square, p, r, p.year === school.to));
+    }
     const square = seat(m, p, r, atYear(m, p.year, this.doomed(m, p)));
     if (square < 0) return this.outside(m, p, r);
     const buried = p.support === 'lead' || (p.support === 'cylinder' && p.genre === 'royal-inscription');
@@ -97,17 +113,17 @@ export class Papers {
     return m.site.strata.some((x) => {
       if (x.from !== p.year || (x.kind !== 'destruction' && x.kind !== 'flood' && x.kind !== 'ashfall')) return false;
       const e = x.event === undefined ? undefined : this.ch.event(x.event);
-      return !e || this.dayOf(e) >= p.day;
+      return !e || this.ask.dayOf(e) >= p.day;
     });
   }
 
-  /** Years of use, and what puts an end to them. */
-  private use(at: Here, p: DocPlan, r: Rng, booty: EventId | undefined): End {
+  /** Years of use, and what puts an end to them. `useless` is what becomes of things for which nobody has any use. */
+  private use(at: Here, p: DocPlan, r: Rng, booty: EventId | undefined, useless?: () => End): End {
     const { m } = at;
     const { ch } = this;
     const { site } = m;
     const n = site.plan.w * site.plan.h;
-    const until = at.year + Math.max(0, Math.round(booty === undefined ? r.fork('use').exponential(usefulFor(p)) : r.fork('kept').exponential(260)));
+    const until = useless ? at.year : at.year + Math.max(0, Math.round(booty === undefined ? r.fork('use').exponential(usefulFor(p)) : r.fork('kept').exponential(260)));
     const monument = STONE.has(p.support) && !SMALL.has(p.support);
     let { square } = at;
     for (let s = site.strata.length - 1; s >= 0; s--) {
@@ -115,7 +131,7 @@ export class Papers {
       if (x.kind !== 'destruction' && x.kind !== 'flood' && x.kind !== 'ashfall') continue;
       if (x.from >= site.left && x.kind === 'flood') continue;
       const e = x.event === undefined ? undefined : ch.event(x.event);
-      if (x.from < at.year || (x.from === at.year && (booty !== undefined || (e && this.dayOf(e) < at.day)))) continue;
+      if (x.from < at.year || (x.from === at.year && (booty !== undefined || (e && this.ask.dayOf(e) < at.day)))) continue;
       if (x.from > until || x.from > site.left) break;
       const c = r.fork('blow', x.from, x.cause);
       const k = s * n + square;
@@ -141,8 +157,27 @@ export class Papers {
         if (site.thickness[k]! > 0.2 && !monument && c.chance(0.35)) return this.lay(m, p, r, { ...down, how: 'no', burnt: false });
       } else if (site.thickness[k]! > 0.25 && c.chance(0.4)) return this.lay(m, p, r, { ...down, how: 'no', burnt: false });
     }
+    if (useless) return useless();
     if (until >= site.left) return this.deserted(m, square, p, r, monument, booty);
     return this.discard(m, square, p, r, until, monument, booty);
+  }
+
+  /**
+   * What pupils have written lies in the box beside the door, in the benches and under foot, until the next floor is laid over
+   * it. What was wetted and used again has not been planned at all, so little of the rest is lost.
+   */
+  private swept(m: Mound, s: number, square: Square, p: DocPlan, r: Rng, last: boolean): End {
+    const c = r.fork('floor');
+    const { year } = p;
+    const lay = (how: Displacement, q: Square, open = 0): End => this.lay(m, p, r, { stratum: s, square: q, how, burnt: false, year, open, hard: c.chance(0.45) });
+    const rough = p.support === 'potsherd' || p.support === 'bone';
+    if (ROTS.has(p.support) && c.chance(0.5)) return gone(p, 'burnt', year, m);
+    const x = c.float();
+    // Sherds go out with the ashes, and a few drop on the way.
+    if (x < (rough ? 0.06 : 0.1)) return gone(p, p.support === 'tablet' ? 'remade' : 'thrown away', year, m);
+    if (x < (rough ? 0.32 : 0.18)) return lay('dump', pickOf(m.squaresOf(s, 'dump'), c) ?? square, 1);
+    if (x < (rough ? 0.4 : 0.2)) return lay('no', pickOf(m.squaresOf(s, 'street', 'open'), c) ?? square, 1);
+    return lay(c.chance(last ? 0.15 : 0.55) ? 'fill' : 'no', square);
   }
 
   /** People went away. They took what they cared for and could carry. */
@@ -220,7 +255,7 @@ export class Papers {
     const capital = this.ch.capitalOf(by, year);
     const metal = p.support === 'bronze' || p.support === 'ring';
     if (capital < 0 || capital === m.town.id || (metal && r.fork('pot').chance(0.75))) return gone(p, metal ? 'melted' : 'carried off', year, m, event);
-    const there = this.mound(capital);
+    const there = this.ask.mound(capital);
     const s = atYear(there, year);
     const square = pickOf(there.squaresOf(s, 'palace', 'temple'), r.fork('trophy')) ?? there.squaresOf(s, 'houses')[0];
     if (square === undefined) return gone(p, 'carried off', year, m, event);
@@ -288,8 +323,8 @@ export class Papers {
         break;
       }
     }
-    const keeps = this.keeps(p.support, at.burnt, m, depth);
-    if (!c.fork('keeps').chance(keeps)) return lost(p.support === 'tablet' || p.support === 'cylinder' ? 'dissolved' : STONE.has(p.support) ? 'lime' : METAL.has(p.support) ? 'melted' : 'rotted');
+    const keeps = this.keeps(p.support, at.burnt, m, depth) * (p.support === 'potsherd' && this.ask.inked(p) ? inkLasts(m, depth) : 1);
+    if (!c.fork('keeps').chance(keeps)) return lost(p.support === 'tablet' || p.support === 'cylinder' ? 'dissolved' : STONE.has(p.support) ? 'lime' : METAL.has(p.support) ? 'melted' : p.support === 'potsherd' ? 'washed away' : 'rotted');
 
     const b = r.fork('break');
     const parts = SMALL.has(p.support) ? 1 : partsOf(p.support, at.hard, b.fork('parts'));
@@ -300,6 +335,8 @@ export class Papers {
     const shallow = clamp01(1 - depth / 1.2);
     const weather = STONE.has(p.support) && !SMALL.has(p.support) ? clamp01(at.open / (900 + 900 * (1 - country.damp))) : at.open > 0 ? 0.12 : 0;
     const soft = p.support === 'tablet' && !at.burnt ? 0.12 : 0;
+    // A wet thumb, and room for the next line.
+    const wiped = p.place === 'school' && p.genre === 'school' && b.fork('thumb').chance(0.45) ? b.fork('wiped').range(0.08, 0.34) : 0;
     const finds: Find[] = [];
     const erased = STONE.has(p.support) || p.support === 'bronze' ? this.erasures(m, p, at.year) : [];
     shapes.forEach((outline, part) => {
@@ -310,7 +347,7 @@ export class Papers {
       // Whatever digs, grows or ploughs brings small things up, the more the less deep they lie: raw clay does not outlive it.
       const small = !STONE.has(p.support) || SMALL.has(p.support);
       const up = small && !washed && s > 0 && site.thickness[q]! >= 0.05 && (hardy || SMALL.has(p.support)) && f.fork('up').chance(CHURN * dexp(-depth / 0.9));
-      const wear = clamp(0.06 + 0.42 * weather + 0.3 * (up ? 1 : shallow) + soft + (how === 'fallen' || up ? 0.22 : how === 'dump' || how === 'pit' ? 0.09 : 0) + 0.12 * country.sour * (STONE.has(p.support) ? 1 : 0) + f.gauss(0, 0.05), 0.03, 0.92);
+      const wear = clamp(0.06 + 0.42 * weather + 0.3 * (up ? 1 : shallow) + soft + (how === 'fallen' || up ? 0.22 : how === 'dump' || how === 'pit' ? 0.09 : 0) + 0.12 * country.sour * (STONE.has(p.support) ? 1 : 0) + wiped + f.gauss(0, 0.05), 0.03, 0.92);
       const far = parts > 1 ? 1.4 : 0;
       finds.push({
         id: p.id * 32 + part,
@@ -444,14 +481,10 @@ const gone = (p: DocPlan, end: Fate['end'], year: number, m: Mound, event?: Even
 
 const pickOf = (list: readonly Square[], r: Rng): Square | undefined => (list.length ? list[r.int(list.length)] : undefined);
 
-/** The level people lived on in a year. `before` asks for the one that ended in that year. */
-function atYear(m: Mound, year: number, before = false): number {
-  const { strata } = m.site;
-  let best = -1;
-  strata.forEach((s, k) => {
-    if (s.kind === 'occupation' && (before ? s.from < year : s.from <= year)) if (best < 0 || s.from > strata[best]!.from) best = k;
-  });
-  return best >= 0 ? best : strata.findLastIndex((s) => s.kind === 'occupation');
+/** Chance that ink is still on a sherd. It stays where the ground was always dry or always wet, and goes where the two take turns. */
+function inkLasts(m: Mound, depth: number): number {
+  const { damp, mud } = m.country;
+  return Math.max(0.3, clamp01(1.15 - damp / 0.4), 0.85 * mud * clamp01(depth / 1.5));
 }
 
 /** Mean years for which somebody has a use for it. */
@@ -492,7 +525,7 @@ function seat(m: Mound, p: DocPlan, r: Rng, s: number): Square {
     case 'temple':
       return of('temple') ?? of('open') ?? m.squaresOf(s, 'houses')[0] ?? -1;
     case 'school':
-      return of('temple', 'archive') ?? of('houses') ?? -1;
+      return schoolSquare(m, key, s) ?? -1;
     case 'market':
       return of('market') ?? of('street') ?? of('houses') ?? -1;
     case 'gate':

@@ -9,13 +9,14 @@ import type { ObjectSpec } from '../view/tablet/types.ts';
 import { USUAL } from '../view/tablet/body.ts';
 import type { Find, Site, Ware } from '../ruin/types.ts';
 import type { Scene } from '../speaker/types.ts';
-import { dugOf, goesOn, looksLike, sketchOf, spending } from './dig.ts';
+import { dugOf, goesOn, looksLike, sketchOf, spending, thingsIn } from './dig.ts';
 import { countedIn, basket, labelOf, layerAt } from './layers.ts';
 import { relief } from './rain.ts';
 import { ashIn, EARLIEST_END, EVENINGS, FREE_WORK, WEEKS } from './rules.ts';
 import type { ContextState, LetterState, ReportState, State } from './state.ts';
 import type { Mound, Table } from './table.ts';
 import type { ContextView, LetterView, LayerView, MoundView, PieceView, PitView, QuestionView, ReportView, Said, SourceView, SpeakerView, TeamView, ThingView, View, WareView } from './types.ts';
+import { rhymesOf } from './winter.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Words
@@ -70,20 +71,6 @@ export function wareView(t: Table, s: State, id: number): WareView {
 }
 
 const numbered = (s: State, list: readonly { ware: number; count: number }[]): { ware: number; count: number }[] => list.map((x) => ({ ware: s.wares.indexOf(x.ware), count: x.count })).filter((x) => x.ware >= 0);
-
-/** Things of a layer that have come to light: a narrow hole meets few of them. */
-function thingsIn(t: Table, s: State, c: ContextState): ThingView[] {
-  const l = layerAt(t, c);
-  const pit = s.pits.find((p) => p.mound === c.mound && p.square === c.square)!;
-  const { whole, hole } = dugOf(pit, l);
-  const r = t.rng.fork('things', t.mound(c.mound).site, c.square, c.k);
-  return l.things.flatMap((x, i) => {
-    const at = r.fork(i).float();
-    if (whole < at && (hole < at || r.fork(i, 'in the hole').float() > 0.25)) return [];
-    const count = whole >= at ? x.count : Math.max(1, Math.round(x.count * 0.15));
-    return [{ thing: x.thing, count, state: x.state, ...(x.note ? { note: x.note } : {}) }];
-  });
-}
 
 export function contextView(t: Table, s: State, c: ContextState): ContextView {
   const l = layerAt(t, c);
@@ -217,12 +204,14 @@ export function sceneView(scene: Scene): Scene {
 function speakerView(t: Table, s: State): SpeakerView {
   const past = s.evenings.map((e) => e.evening);
   const signs = new Set(past.flatMap((e) => (e.asked.t === 'write' ? e.asked.signs.map((x) => x.name) : [])));
+  const rhymes = rhymesOf(s);
   const out: SpeakerView = {
     who: t.speaker.who,
     here: s.gone === undefined,
     evenings: s.evenings.map((e) => ({ when: e.evening.when, asked: e.asked, scene: sceneView(e.scene) })),
     story: past.filter((e) => e.asked.t === 'story').length,
     signs: [...signs],
+    ...(rhymes.length > 0 ? { rhymes } : {}),
   };
   if (s.gone) {
     out.passing = sceneView(t.speaker.passing(past, s.gone));
@@ -291,7 +280,7 @@ export function viewOf(t: Table, s: State): View {
     speaker: speakerView(t, s),
     student: { free: Math.max(0, FREE_WORK - s.worked), done: s.reports.map(reportView) },
     letters: s.letters.map(letterView),
-    published: s.published,
+    published: s.published.map(({ year, what, text }) => ({ year, what, text })),
     may: {
       finish: s.season !== 'spring' ? 'One can only end it in spring, when the letters are written.' : s.year < EARLIEST_END ? `The Institute has paid for ${EARLIEST_END} years.` : true,
       next: s.season === 'answers' || s.season === 'over' ? 'There is no other season.' : true,

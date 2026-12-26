@@ -177,6 +177,9 @@ const ALIKE = 0.58;
 const told = signal<'kind' | 'az' | 'alike'>('kind');
 const seek = signal('');
 
+/** Over a narrow column stands what tells one list from another. */
+const head = (title: string): string => title.replace(/^Second notebook of the same hand as notebook (\d+)$/, 'Notebook $1, second');
+
 export function ToldSheet() {
   const d = desk.value;
   const n = belief.value?.n;
@@ -222,12 +225,12 @@ export function ToldSheet() {
         <Choice label="Order" now={told.value} onpick={(x) => (told.value = x)} of={[['kind', 'by kind'], ['az', 'from a to z'], ['alike', 'only those alike']]} />
         <input class="search" type="search" placeholder="A meaning or a sound" aria-label="Search the told words" value={seek.value} onInput={(ev) => (seek.value = ev.currentTarget.value)} />
       </header>
-      <div class="told-table" role="table" style={{ '--lists': lists.length + (used ? 1 : 0) }}>
+      <div class={`told-table${lists.length > 3 ? ' many' : ''}`} role="table" style={{ '--lists': lists.length + (used ? 1 : 0) }}>
         <div role="row" class="top">
           <span role="columnheader" />
           {lists.map((s) => (
-            <span key={s.id} role="columnheader">
-              {s.title}
+            <span key={s.id} role="columnheader" title={s.title}>
+              {head(s.title)}
             </span>
           ))}
           {used && <span role="columnheader">In the texts</span>}

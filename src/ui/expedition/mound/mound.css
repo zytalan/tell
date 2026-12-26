@@ -248,7 +248,7 @@
 
 .order .row {
   display: grid;
-  grid-template-columns: 62px minmax(0, 1fr);
+  grid-template-columns: 68px minmax(0, 1fr);
   align-items: baseline;
   margin-top: 5px;
 }

@@ -19,6 +19,9 @@ kernel, `tongue/phon`, `tongue/concepts` (the dictionary of meanings) and of the
 | `eye.ts` | `looksLike(drawings)`: what a sign is a picture of, with likelihoods; "nothing I know" is an answer |
 | `pictures.ts` | which signs beside figures are pictures of what is counted; takes them off the word they are glued to; what the word beside them then means |
 | `common.ts` | what is known of archives everywhere: how common a meaning is, what is counted, what it comes in |
+| `rows.ts` | `rowsOf(e, texts, script)`: rows of signs out of school texts; `odd(text, texts, figures)`: what is odd about a text, in plain words |
+| `pairs.ts` | `pairHands`: which signs of two scripts of the sorting are the same; `joinHands`: all hands of one script |
+| `hands.ts` | `wholeOf`: a script in all its hands, texts, words, pictures and rows in the signs of one of them |
 | `lexis.ts` | the table of words; what archives talk about; the puzzle for the solver |
 | `notebook.ts` | beliefs, `read`, `literal`, `carry` (sound laws) |
 | `weigh.ts` | each count beside what the same values dealt out at random give |
@@ -36,9 +39,8 @@ Drawings of one sign differ for three reasons, and each needs its own remedy:
   least squares) and `undo` takes it off. In nats per stroke (a point strays 0.055 of a line): one hand in one text 0.24 (99 % below 1.4),
   the nearest *other* sign in the same text 4 (99 % above 1.8). Between hands, after `undo`: 0.8 to 1.1, nearest other sign 2 to 4.
 - *Time*: up to 250 years 85 to 100 % of the signs keep their number of strokes; a chain of texts bridges the rest (variants of a kind).
-- *The stuff written on*: wedges in clay and ink on leaves are two ductus of one script and have nothing to do with each other to the
-  eye (0.6 on the scale of `compare.ts`, as far apart as unrelated signs). No shape can bridge that. The sorting makes two scripts
-  of them, as it should; that they are one only words can show.
+- *The stuff written on*: wedges in clay and ink on leaves are two ductus of one script. Stroke by stroke nothing fits, so the sorting makes
+  two scripts of them, as it should; `pairs.ts` joins them again, by a coarser look and by the words (below).
 
 A text is compared as a whole, no two of its signs with one sign of the standard: this one-to-one rule is worth more than any threshold.
 Old sorting on `a`, language 275, 46 pieces: 378 types, 47 % of the drawings in the main type of their sign. New: 99 % pure and, within one
@@ -119,7 +121,30 @@ after three and eight years; "living" are words whose child is alive in the lang
   concession: a 20 pieces, b 13 pieces, c only in a tongue that no list is kin to). The best clue of the spec is not there to be used.
 - **The best clues that are there are names of mounds**: long, regular, on the map, behind a class sign for towns. In the texts of the main script stand 2
   names of the map in a, 4 in b (8 y), 7 in c; examples b isiyeɾɾūnčī → hiyɛɾūŋčā, ecītuɾūnčī → ciɛ̄ṯoɾūŋčā; c ɾemibaɾuno → ɾimibaɾula.
-- Clay and ink hands of one script count as two scripts for the sorter (a A/I, b B/D, c A/B/C): the evidence is halved for no good reason.
+
+## Rows of signs (`rows.ts`)
+
+A school text is a text in which (nearly) no sign stands twice, and that others follow in the same order. Texts are cut into runs without a
+repeated sign (a slip costs 3 nats, beginning again 3), the runs are chained into one order, small sherds are let in when they follow it. What
+makes a run worth something: each sign in it that is common elsewhere (`-ln p`), and nothing for signs met nowhere else, for then no order can be
+checked. On the real desks a, b, c after 3 and 8 years, where no school text of this kind was yet, nothing is taken for a row. On made-up ones
+(`tools/school.ts`, 6 pieces with slips): a 118 signs of 116 with 107 neighbours right, b 87 of 89 with 84, c 76 of 74 with 68; 13 to 80 ms.
+`FullRow.same` names signs that the sorting has parted and the row shows to be one (17 of 17 right).
+
+## Hands of one script (`pairs.ts`, `hands.ts`)
+
+Clay and ink *can* be laid beside each other by shape: the median distance of `compare.ts` between the two forms of one sign is 0.23 to 0.43,
+to other signs 0.6, and the nearest is the right one for 87 of 99 (a), 92 of 101 (b), 32 of 81 (c). What the eye leaves open the words settle: a
+word of one hand asks for its like in the other. Rows, if there are any, are laid beside each other first. Real desks, main script, 8 years:
+
+| | joined | not joined, rightly | types laid together, right | running words |
+| --- | --- | --- | --- | --- |
+| a | A I | C K J R | 110, 104 | 1064 to 1742 |
+| b | B D | J F (one script with them, but a handful of texts) | 106, 100 | 1892 to 2645 |
+| c | A B | H; wrongly C G K L (stone, lead: few signs) | 70, 64 | 2683 to 3026 |
+
+Takes 0.5 to 1.8 s with all scripts of a desk. Nothing foreign was ever joined. The student works on the whole and tells what it finds for each hand
+in its own signs. By that alone (nothing else changed) c after 8 years went from 25 to 31 running words, all right, b 15 of 15.
 
 ## The joint solver (`joint.ts`): which way round
 

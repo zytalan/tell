@@ -19,7 +19,8 @@ const HOME: Record<Season, DigPlace> = { summer: 'country', autumn: 'desk', wint
 /** Where a season begins. */
 export const homeOf = (season: Season): DigPlace => HOME[season];
 
-const NAMES: Record<DigPlace, string> = { country: 'The country', mound: '', desk: 'The desk', house: 'The house', letters: 'Letters', questions: 'The questions', end: 'The end' };
+/** Names of the places. On a narrow page they go without their article, so that all of them stand in one line. */
+const NAMES: Record<DigPlace, readonly [article: string, name: string]> = { country: ['The ', 'country'], mound: ['', ''], desk: ['The ', 'desk'], house: ['The ', 'house'], letters: ['', 'Letters'], questions: ['The ', 'questions'], end: ['The ', 'end'] };
 
 /** What there is to go to now. A desk without pieces, a house nobody was asked into and an empty letter box are not there yet. */
 export function placesNow(v: View): DigPlace[] {
@@ -105,7 +106,8 @@ export function Frame({ v }: { v: View }) {
       <nav aria-label="Places">
         {placesNow(v).map((p) => (
           <a key={p} href={to(p)} aria-current={p === here ? 'page' : undefined} class={unseen.value.has(p) ? 'new' : undefined}>
-            {NAMES[p]}
+            <span class="the">{NAMES[p][0]}</span>
+            {NAMES[p][1]}
           </a>
         ))}
       </nav>

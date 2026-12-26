@@ -59,6 +59,17 @@ The game made out of the world: a table laid once per seed (`makeTable`), and an
   walked last, and that the rains of the winters since then may have opened something.
 - `ChronicleReveal.plain`: the town in plain English ("Black-Harbour"). Letters have a third voice, `from: 'reader'`; `finish` now brings the last letters as well.
 
+### With the school and the rhymes
+
+- `pair` lays signs of two scripts beside each other. From then on a value written beside one stands beside the other, by whichever hand; of two values that are there already the one in ink
+  holds, else that of the first sign. All pairs of one action hold together (a sign may have two fellows where the sorting has parted it); a later action for the same sign and script takes
+  their place. `unpair` leaves what is written with both. Two signs of one script are refused: they are put together with `merge`. `DeskView.pairs` has them all.
+  Scripts that share five pairs or more are one thing for the Institute: the second hand in print is the same paper again (`sameSheet`).
+- `{ t: 'evening', asked: { t: 'again', which } }` is refused until the rhyme has come up. `SpeakerView.rhymes` and `DeskView.evidence.rhymes` have each as fully as it was ever heard, and are
+  missing until something was. `says` is what the speaker thinks it is; the numbers may belong to a herd, to stitches or to sacks, so do not call them "the sheep" everywhere.
+- `Reveal.rhymes`: every relic there was, heard or not (`heard` is missing then): `now` all that is left of it, `was` the same in the first mouth, `way` the sentences from there to here.
+- Benches and the box are ordinary things of a layer (`ContextView.things`, `seat` and `box`, with a note). The foreman says once of each room that there are benches, and nothing about what for.
+
 ## Worlds
 
 `npm run cli -- worlds --from a --to h` (half a minute to three minutes for a world that was never made). The score is that of the concession
@@ -113,6 +124,9 @@ letter of the Institute (`telegram` in `spring.ts`): the names in it are true an
 nothing told a player afterwards where to dig, and the last five summers brought two pieces a year.
 
 ## The automatic player
+
+One evening of each winter it asks for nothing, and what came up then it asks for again on the next. Where the desk finds that two scripts are one in two hands (`wholeOf`, from 0.8 on) it pairs
+their signs that are sure (0.6): 63 at a in the first autumn, 60 of them rightly. A square in which benches have been seen is worth `BY_THE_BENCHES` more until that floor is dug out.
 
 It walks (what lies on the grass shows where to dig: under a scratched stone there are three pieces on average, nine under great walls), makes one sounding on a mound the questions ask about,
 opens the squares that promise most for the weeks they take, puts the ones beside them on the same order, goes to another mound when that is worth the road, and walks a mound again when some

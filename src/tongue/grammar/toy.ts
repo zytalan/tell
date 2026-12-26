@@ -73,7 +73,7 @@ function needed(us: readonly Utterance[]): Set<ConceptId> {
     else if (u.t === 'item') {
       np(u.np);
       u.obl?.forEach((o) => np(o.np));
-    } else np(u.np);
+    } else if (u.t !== 'signs') np(u.np);
   }
   return out;
 }

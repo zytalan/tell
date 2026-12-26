@@ -23,7 +23,7 @@
 @property --ink-3 {
   syntax: '<color>';
   inherits: true;
-  initial-value: #66726b;
+  initial-value: #5c6761;
 }
 @property --rule {
   syntax: '<color>';

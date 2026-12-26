@@ -29,6 +29,8 @@ const USUALLY: Record<Shows, Odds> = {
 const NOTHING_SHOWS: Odds = [0.004, 0.3, 0.09, 0.003, 0.1, 0.35, 0.55];
 /** Fire bakes the clay and buries the shelves. */
 const BURNT = 1.35;
+/** Where low benches stand along the walls somebody has written the same things for thirty years, and nobody kept them. */
+const BY_THE_BENCHES = 8;
 /** What a narrow hole brings up is a tenth of what lies there, and mostly from its best corner. */
 const FROM_A_HOLE = 4;
 /** Pieces that a hectare shows to somebody who walks it, in ordinary ground, and great walls that show on it. */
@@ -228,10 +230,13 @@ export function promises(v: View, m: MoundView): Square[] {
       return x < 0 || y < 0 || x >= m.w || y >= m.h ? [] : [y * m.w + x];
     });
   let burnt = false;
+  /** Rooms with benches that have been seen and not been dug out: which part is left. */
+  const benches = new Map<SquareNo, number>();
   /** Pieces that came out of this building or heap in the square next door: it stands in the edge of the trench. */
   const goesOn = new Map<SquareNo, Map<Shows, number>>();
   for (const id of m.pits.flatMap((p) => p.contexts)) {
     const c: ContextView = v.contexts[id]!;
+    if (c.dug < 1 && c.things.some((x) => x.thing === 'seat')) benches.set(c.square, Math.max(benches.get(c.square) ?? 0, 1 - c.dug));
     if (!c.shows) continue;
     see(c.square, c.shows);
     if (c.ash === 'much' && c.shows === 'great walls') burnt = true;
@@ -292,7 +297,7 @@ export function promises(v: View, m: MoundView): Square[] {
     const share = (d: number): number => (height <= DEEP ? d / height : 1 - (1 - d / height) * (1 - d / height));
     // Where the upper half has been dug already, what came out of it says how the rest will be.
     const seen = from > 0 ? (below.get(q) ?? 0) / Math.max(0.2, share(from)) : all;
-    const worth = town * (0.5 * all + 0.5 * seen) * (share(to) - share(from));
+    const worth = town * (0.5 * all + 0.5 * seen) * (share(to) - share(from)) + BY_THE_BENCHES * (benches.get(q) ?? 0);
     out.push({ q, worth, metres: Math.round(to * 10) / 10, ground: to >= height, weeks: weeksFor(m, from, to, great) });
   }
   return out.sort((a, b) => b.worth / (b.weeks + 0.25) - a.worth / (a.weeks + 0.25)).slice(0, 60);

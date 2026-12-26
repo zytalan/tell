@@ -23,6 +23,7 @@ export function deskView(s: State, d: Desk): DeskView {
     endings: [...s.endings].map(([ending, does]) => ({ ending, does })),
     equations: s.equations,
     laws: s.laws,
+    pairs: s.pairs,
     joins: d.joins,
     facts: s.facts,
   };

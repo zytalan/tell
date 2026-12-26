@@ -17,7 +17,7 @@
 import { dexp, dlog, Rng } from '../kernel/index.ts';
 import type { Form } from '../tongue/types.ts';
 import type { Clan, Pool } from './clues.ts';
-import { type Board, type Item, Joint, type Old } from './joint.ts';
+import { type Board, type Item, Joint, type Old, type Song } from './joint.ts';
 import type { ScriptGuess } from './solve.ts';
 import type { MoundId, TypeId } from './types.ts';
 
@@ -206,6 +206,13 @@ export interface NameReading {
   board: Board;
   joint: Joint;
   signOf: Map<TypeId, number>;
+  table: Table;
+}
+
+/** What is known beside the names: the row of signs with the rhyme that may be the same row, and words of the language of today. */
+export interface Beside {
+  row?: Omit<Song, 'list' | 'row'> & { row: readonly TypeId[] };
+  voice?: readonly Form[];
 }
 
 /** Lays names beside the words of groups, one group for each kind of name. */
@@ -217,7 +224,7 @@ export class Table {
   readonly items: { name: Told; group: Group }[] = [];
   readonly words: { clan: Clan; from: number }[] = [];
 
-  constructor(readonly groups: readonly Group[], names: readonly Told[], kind: ScriptGuess) {
+  constructor(readonly groups: readonly Group[], names: readonly Told[], kind: ScriptGuess, beside: Beside = {}) {
     const items: Item[] = [], words: Old[] = [];
     const sign = (t: TypeId): number => this.signOf.get(t) ?? (this.signOf.set(t, this.signOf.size), this.signOf.size - 1);
     for (const g of groups) {
@@ -234,7 +241,9 @@ export class Table {
         this.items.push({ name, group: g });
       }
     }
-    this.board = { signs: this.signOf.size, words, items, lists: 1, kind };
+    const { row, voice } = beside;
+    const songs: Song[] = row ? [{ ...row, list: 0, row: row.row.map((t) => (t < 0 ? -1 : sign(t))) }] : [];
+    this.board = { signs: this.signOf.size, words, items, lists: 1, kind, songs, ...(voice ? { voice: [voice] } : {}) };
     this.joint = new Joint(this.board);
   }
 
@@ -260,7 +269,7 @@ export class Table {
   }
 }
 
-export interface Names { names: readonly Told[]; groups: Partial<Record<Told['of'], readonly Group[]>> }
+export interface Names { names: readonly Told[]; groups: Partial<Record<Told['of'], readonly Group[]>>; beside?: Beside }
 
 /** Lays the names of today beside the words of each group that could be theirs. The best reading; its chances take the others into account. */
 export function readNames(q: Names, kind: ScriptGuess, o: { seed: string; starts?: number; sweeps?: number; stop?: () => boolean }): NameReading | undefined {
@@ -270,7 +279,7 @@ export function readNames(q: Names, kind: ScriptGuess, o: { seed: string; starts
     if (!q.names.some((n) => n.of === of)) continue;
     const rows = (q.groups[of] ?? []).filter((g) => g.sure >= (of === 'months' ? 0.008 : 0.02)).slice(0, of === 'months' ? 18 : 5).flatMap((group) => {
       if (o.stop?.()) return [];
-      const t = new Table([group], q.names, kind);
+      const t = new Table([group], q.names, kind, q.beside);
       const s = t.search(o.seed, 3, 18)[0];
       return s ? [{ group, worth: t.worth(s) }] : [];
     });
@@ -283,7 +292,7 @@ export function readNames(q: Names, kind: ScriptGuess, o: { seed: string; starts
   for (const { k, group } of next.slice(0, 2)) ways.push(ways[0]!.map((g, i) => (i === k ? group : g)));
   const all = ways.flatMap((groups) => {
     if (o.stop?.()) return [];
-    const table = new Table(groups, q.names, kind);
+    const table = new Table(groups, q.names, kind, q.beside);
     return [{ table, states: table.search(o.seed, o.starts ?? 8, o.sweeps ?? 30) }];
   });
   return reading(all.filter((x) => x.states.length > 0), o.seed);
@@ -356,7 +365,7 @@ function reading(all: readonly { table: Table; states: readonly { evidence: numb
     if (first) values.set(type, { form: first[0], sure: 0.75 * Math.min(1, first[1]), second: second?.[0] ?? '' });
   }
   otherForms(t, found, values);
-  return { evidence: worth[first]!, groups: [...t.groups], found: found.sort((a, b) => b.sure - a.sure), values, board, joint, signOf };
+  return { evidence: worth[first]!, groups: [...t.groups], found: found.sort((a, b) => b.sure - a.sure), values, board, joint, signOf, table: t };
 }
 
 /** What is known of a name in one form is laid beside its other forms, and their signs are read as well. */

@@ -1,155 +1,28 @@
 /**
- * The school: rows of words, one line written until it is right, sums, sayings, copies of what kings once said, and letters
- * home. Pupils write badly and always the same things, which is why nobody is of more use to a decipherer.
+ * The school: what a class left on the floor of the house where it was taught, letters between school and home, and the
+ * wisdom that is copied there. Pupils write on what costs nothing, clay that is kneaded again, sherds, bones; so nobody
+ * keeps it, and nobody carries it away either.
  */
+import { soundsFrom } from '../script/index.ts';
 import type { SettlementId } from '../history/types.ts';
-import type { Rng } from '../kernel/index.ts';
-import { byField, type Field } from '../tongue/concepts/index.ts';
+import { dpow, ramp, type Rng } from '../kernel/index.ts';
 import type { Desk, Note, Scene } from './desk.ts';
 import { alive, type House, type Small } from './folk.ts';
-import { titles } from './gods.ts';
+import { cut, copied, exercise, FIELDS, godList, numbers, riddles, roads, signRow, table, WARE_KINDS, wareList, wordList } from './lessons.ts';
 import type { Line } from './letters.ts';
 import type { Page } from './page.ts';
-import type { Clause, ConceptId, NP, Named } from './say.ts';
+import type { Clause, Named } from './say.ts';
 import {
-  I, a, about, along, always, as, ask, asked, asks, at, c, can, cannot, did, do_, does, dont, ever, for_, from, gap, has, he, is, it, mayNot, much, my, named, not, of, on, our, pl, r, rel, since, some, that1, the, thepl, they,
-  this1, this_, to, wants, was, we, when, who, will, you, your,
+  I, a, about, along, as, ask, asked, asks, at, c, can, cannot, did, do_, does, for_, from, gap, has, he, is, it, mayNot, my, named, not, of, on, our, pl, r, rel, since, some, that1, the, thepl, they, this1, this_, to, wants, was, we, when, who, will, you,
+  your,
 } from './say.ts';
-import { LAST_COUNSEL, RIDDLES, counsels, sayings } from './sayings.ts';
+import { LAST_COUNSEL, counsels } from './sayings.ts';
+import { learning, schoolsOf, type SchoolHouse } from './schoolhouse.ts';
 import { crown, idOf, townName } from './tidings.ts';
+import type { Support } from './types.ts';
 
 const nobody = some('no', 'person');
 const say = (p: Page, xs: readonly Line[]): void => void p.say(...xs);
-
-// -- Rows of words ----------------------------------------------------------------------------------------------------
-
-/** What schools make lists of. */
-const FIELDS: readonly Field[] = ['beasts', 'herding', 'plants', 'trades', 'stone', 'body', 'food', 'vessels', 'cloth', 'kin', 'land', 'water', 'sky', 'war', 'farming', 'house', 'craft', 'time', 'writing', 'rule'];
-
-/** The list of a school in its order, which is the same wherever the letters came from the same teachers. */
-function wordsOf(s: Scene, field: Field): ConceptId[] {
-  const { lore, eco } = s;
-  return lore.rng
-    .fork('lists', lore.lineage(s.f.tradition).pop()!.id, field)
-    .shuffle(byField[field].filter((x) => x.pos === 'n').map((x) => x.id))
-    .filter((id) => eco.known(id, s.year));
-}
-
-function wordList(p: Page, s: Scene, field: Field, part: number, n: number, two: boolean): void {
-  const words = wordsOf(s, field);
-  const start = Math.floor(part * Math.max(1, words.length - n));
-  const mine = words.slice(start, start + n);
-  p.title = `Word list${two ? ' in two languages' : ''}: ${field}, words ${start + 1} to ${start + mine.length} of ${words.length}`;
-  for (const id of mine) p.line(c(id));
-}
-
-/** Gods in the order of their rank, with what they are called. A people's whole heaven on the palm of a hand. */
-function godList(p: Page, s: Scene): void {
-  p.title = 'List of the gods';
-  p.line(s.f.one<NP>('gods-title', [thepl('god'), of('name', thepl('god'), { num: 'pl' }), the('list', { of: thepl('god') })]));
-  for (const g of s.gods.slice(0, 9)) p.line(named(g, { appos: titles(g, s.lore.rng.fork('godlist', g.deity.id), 1) }));
-}
-
-/** From here to there so many days: what a merchant's son has to know by heart. */
-function roads(p: Page, s: Scene): void {
-  const { ch } = s.lore;
-  const here = s.lore.cell(s.town);
-  const far = ch
-    .partnersOf(s.town, s.year)
-    .map((id) => ({ id, km: ch.km(here, s.lore.cell(id)) }))
-    .sort((q, r_) => q.km - r_.km || q.id - r_.id)
-    .slice(0, 8);
-  p.title = `List of roads from ${s.call(townName(s.town))}, with days`;
-  p.line(s.f.one<NP>('roads-title', [thepl('road'), thepl('road', { of: thepl('merchant') }), the('list', { of: thepl('road') })]));
-  for (const x of far) p.line(some(Math.max(1, Math.round(x.km / 26)), 'day'), from(townName(s.town)), to(townName(x.id))).true('quantity', { settlement: x.id });
-}
-
-/** So much for one man, so much for two. Whoever finds this can read numbers from then on. */
-function table(p: Page, s: Scene, care: number): void {
-  const { rng, eco } = s;
-  const each = rng.pick([3, 4, 6, 7, 8, 9, 12, 15]);
-  const thing = rng.fork('thing').pick<ConceptId>([eco.staple, eco.staple, 'flour', 'oil', eco.known('beer', s.year) ? 'beer' : 'milk', 'wool']);
-  const unit = thing === 'wool' ? 'pound' : thing === 'oil' || thing === 'beer' || thing === 'milk' ? 'jar' : 'measure';
-  p.title = `Exercise in sums: ${each} for each man`;
-  const upto = rng.fork('upto').between(6, 11);
-  // The slip comes late, when the pupil is tired, and what follows is built on it.
-  const slip = rng.fork('slip').chance(0.55 - 0.4 * care) ? rng.fork('where').between(5, upto) : -1;
-  const by_ = rng.fork('by').pick([-1, 1, 1, 10]);
-  for (let k = 1; k <= upto; k++) {
-    const right = k * each;
-    const n = slip > 0 && k >= slip ? right + by_ : right;
-    p.line(much(n, unit, thing), for_(some(k, 'man')));
-    if (k === slip) p.claim('quantity', 'false', `The pupil has miscounted: ${k} times ${each} is ${right}. Every line after this one has the same mistake in it.`);
-    else if (slip < 0 || k < slip) p.true('quantity');
-  }
-}
-
-// -- One line, again and again ----------------------------------------------------------------------------------------
-
-export const MODELS: readonly (() => Line[])[] = [
-  () => [ever('eat', the('scribe'), the('bread', { of: the('palace') }))],
-  () => [always(the('king'), 'great'), always(the('god'), 'great')],
-  () => [always(the('ox'), 'strong'), always(the('donkey'), 'strong'), always(the('pen'), 'strong')],
-  () => [do_('write', 'daily'), dont('speak')],
-  () => [ever('bow-down', the('reed')), ever('stand', the('word'))],
-  () => [ever('learn', the('pupil'), 'daily'), ever('sleep', the('teacher'), not)],
-  () => [did('give', the('god'), thepl('sign'), to(thepl('man')))],
-  () => [does('come', the('morning')), does('open', the('school'))],
-];
-
-/** What stands under the exercise when nobody was looking. */
-const MARGINS: readonly ((friend: NP, teacher: NP, n: number) => Line[])[] = [
-  () => [is(I, 'hungry')],
-  (_, t) => [does('sleep', t)],
-  (f) => [is(f, a('donkey'))],
-  () => [is(the('room'), 'hot')],
-  () => [does('sit', a('fly'), at(the('tablet')))],
-  () => [will('come', the('feast'), 'tomorrow')],
-  () => [does('sing', a('bird'), 'outside')],
-  (f) => [did('write', f, this_, not), did('write', I, this_)],
-  () => [does('to-hurt', my('hand'), I)],
-  () => [will('become', I, as(a('scribe', { adj: ['great'] })))],
-  () => [does('to-rain', undefined)],
-  (_, _t, n) => [does('have', the('wall'), some(n, 'brick'))],
-  () => [did('strike', the('teacher'), I, 'today', not)],
-];
-
-function exercise(p: Page, s: Scene, friend: NP, teacher: NP): void {
-  const { rng } = s;
-  const known = sayings(s.lore, s.eco, s.comm, s.year);
-  const line_ = rng.chance(0.5) ? rng.fork('model').pick(MODELS)() : rng.fork('saying').pick(known.slice(0, 12)).say();
-  p.title = 'Exercise: one line, written again and again';
-  for (let k = rng.fork('times').between(3, 5); k > 0; k--) say(p, line_);
-  if (rng.fork('margin').chance(0.7)) say(p, rng.fork('which').pick(MARGINS)(friend, teacher, rng.fork('bricks').between(140, 560)));
-  else say(p, s.f.one<() => Line[]>('marked', [() => [is(this_, 'bad'), do_('write', it, 'again')], () => [is(this_, 'good')], () => [do_('erase', it), do_('write', it, 'again')]])());
-}
-
-/** So many sayings as the tablet holds, beginning where the last tablet ended. */
-function copied(p: Page, s: Scene, part: number, n: number): void {
-  const all = sayings(s.lore, s.eco, s.comm, s.year);
-  p.title = 'School tablet: sayings';
-  const start = Math.floor(part * all.length);
-  for (let k = 0; k < n; k++) say(p, all[(start + k) % all.length]!.say());
-}
-
-function riddles(p: Page, s: Scene, part: number): void {
-  const { lore } = s;
-  const clay = lore.medium(s.f.tradition, s.year, lore.rng.fork('riddle-medium')) === 'clay';
-  const all = lore.rng.fork('riddles', lore.root(s.comm)).shuffle(RIDDLES.filter((x) => !x.need || clay));
-  p.title = 'Riddles, with the answers';
-  for (let k = 0; k < 4; k++) {
-    const x = all[(Math.floor(part * all.length) + k) % all.length]!;
-    say(p, s.f.one<() => Line[]>('riddle', [() => [did('see', I, a('thing'))], () => [{ t: 'clause', v: 'be', s: this_, mood: 'q', ask: 'what', tense: 'pres' }], () => [does('know', I, a('thing'))]])());
-    say(p, x.say());
-    p.line(x.answer);
-  }
-}
-
-/** Only the first lines of a long text fit on a pupil's tablet. */
-function cut(p: Page, n: number): void {
-  p.utterances.length = Math.min(p.utterances.length, n);
-  for (let i = p.claims.length - 1; i >= 0; i--) if (p.claims[i]!.utt >= n) p.claims.splice(i, 1);
-}
 
 // -- Letters between school and home ----------------------------------------------------------------------------------
 
@@ -246,69 +119,194 @@ function wisdom(p: Page, s: Scene, who_: Named | undefined): void {
   say(p, s.f.one('counsel-end', LAST_COUNSEL)());
 }
 
-// -- When there is a school -------------------------------------------------------------------------------------------
+// -- What a class leaves behind -----------------------------------------------------------------------------------------
 
-/** How much of a place of learning a town is, 0..1. */
-export function learning(d: Desk, year: number, town = d.town): number {
-  const people = d.lore.ch.populationOf(town, year);
-  if (d.lore.seat(town, year)) return 1;
-  const t = d.tradition(year, town);
-  if (t >= 0 && d.lore.tradition(t).purpose === 'ritual') return 0.7;
-  return people > 6000 ? 0.75 : people > 2500 ? 0.3 : 0.06;
+type Lesson = 'row' | 'numbers' | 'wares' | 'words' | 'gods' | 'roads' | 'sums' | 'line' | 'sayings' | 'riddles' | 'old';
+
+/**
+ * What is learnt, by whom (0 = beginners, 3 = the last class), and how much of a hundred pieces is that. Pupils drop out all
+ * the way, so there is most of what comes first.
+ */
+const COURSE: readonly { what: Lesson; grade: number; share: number }[] = [
+  { what: 'row', grade: 0, share: 30 }, { what: 'numbers', grade: 0, share: 13 }, { what: 'wares', grade: 1, share: 15 }, { what: 'words', grade: 1, share: 18 }, { what: 'gods', grade: 2, share: 2 }, { what: 'roads', grade: 2, share: 2 },
+  { what: 'sums', grade: 2, share: 6 }, { what: 'line', grade: 2, share: 5 }, { what: 'sayings', grade: 2, share: 5 }, { what: 'riddles', grade: 3, share: 1 }, { what: 'old', grade: 3, share: 3 },
+];
+/** As long as there are only pictures nobody can write a sentence, and what has no picture not even by itself. */
+const PICTURES: readonly Lesson[] = ['row', 'numbers', 'wares', 'sums'];
+
+/** Share of the year in which a palm of clay does not dry on the sill: rain against what the sun can take away. */
+function wetness(d: Desk): number {
+  const { planet, h } = d.lore;
+  const c = h.settlements[d.town]!.cell;
+  return ramp(planet.rain[c]! / (300 + 55 * Math.max(0, planet.temp[c]!)), 0.25, 0.9);
 }
 
-/** What one class left on the floor in one summer. The same lines in three hands, one of which could write. */
-function room(d: Desk, key: string, year: number, rng: Rng): void {
+/**
+ * Clay is kneaded again and again, where it dries. In the rain, and wherever nobody writes on clay, there are sherds and bones on
+ * every dump. Only the last class gets a proper leaf.
+ */
+function stuff(d: Desk, year: number, grade: number, rng: Rng): Support {
+  const usual = d.lore.medium(d.tradition(year), year, rng.fork('medium'));
+  if (usual === 'clay') return rng.chance(0.1 + 0.6 * wetness(d)) ? 'potsherd' : 'tablet';
+  if (grade === 3 && rng.chance(0.3)) return usual;
+  return rng.chance(0.85) ? 'potsherd' : 'bone';
+}
+
+/** Signs a child gets onto it: a tablet as large as a palm, a sherd as it has broken. */
+const room = (on: Support, rng: Rng): number => (on === 'potsherd' ? rng.between(12, 38) : on === 'bone' ? rng.between(8, 18) : rng.between(22, 72));
+
+/** Another way of writing that somebody here has to know as well: that of the last generation, or that of the merchants from abroad. */
+function otherWriting(d: Desk, year: number): number | undefined {
+  const { lore, town } = d;
+  const own = d.tradition(year);
+  const spans = d.spans.filter((x) => x.tradition !== own && x.from <= year && year < x.to + 60).map((x) => x.tradition);
+  const abroad = lore.ch.town(town).quarters.filter((q) => q.from <= year && year < q.to).map((q) => d.tradition(year, q.home));
+  return [...spans, ...abroad].find((x) => {
+    if (x < 0 || x === own) return false;
+    const { ended } = lore.tradition(x);
+    return soundsFrom(lore.planet, lore.h, x) <= year && (ended < 0 || year <= ended);
+  });
+}
+
+/** What the class of one summer left on the floor: the same exercise in several hands, most of it by those who had just begun. */
+function classroom(d: Desk, house: SchoolHouse, key: string, year: number, n: number, teacher: Small, rng: Rng): void {
   const { lore, town, folk } = d;
   const comm = d.chancery(year);
-  const teacher = folk.officer(`${town}/school`, 'teacher', town, comm, year);
-  const pupils = [0, 1, 2].map((k) => folk.make({ id: `${key}/pupil${k}`, town, comm, sex: rng.fork('sex', k).chance(0.12) ? 'f' : 'm', born: year - rng.fork('age', k).between(9, 14), trade: 'pupil' }));
-  const t = d.tradition(year);
-  const old = lore.classical(t, year);
-  const day = rng.int(lore.yearDays);
-  const add = (k: string, who_: number, write: Note['write'], x: Partial<Note> = {}): void => d.add({ key: `${key}/${k}`, genre: 'school', year, day, place: 'school', voice: pupils[who_]!, scribe: d.hand(pupils[who_]!, year), care: 0.15, write, ...x });
-  const twice = (k: string, write: Note['write'], x: Partial<Note> = {}): void => {
-    add(k, 0, write, x);
-    if (rng.fork(k).chance(0.6)) add(`${k}/2`, 1 + rng.fork(k, 'who').int(2), write, { ...x, copy: { at: town, key: `${key}/${k}` } });
+  const tradition = d.tradition(year);
+  const old = lore.classical(tradition, year);
+  const other = otherWriting(d, year);
+  const signs = soundsFrom(lore.planet, lore.h, tradition) <= year;
+  const size = rng.fork('size').between(5, 10);
+  const pupils = Array.from({ length: size }, (_, k) => folk.make({ id: `${town}/${key}/pupil${k}`, town, comm, sex: rng.fork('sex', k).chance(0.12) ? 'f' : 'm', born: year - 8 - Math.round((6 * k) / size) - rng.fork('age', k).int(2), trade: 'pupil' }));
+  /** Whoever has got so far. The benches of the beginners are the full ones. */
+  const grade = (g: number): Small[] => pupils.slice(Math.floor(size * [0, 0.4, 0.66, 0.85][g]!), Math.max(Math.ceil(size * [0.45, 0.7, 0.9, 1][g]!), 1));
+  // The town burned after the last lesson, so that lesson was before the fire.
+  const fire = house.end !== undefined && year === house.to ? lore.dayOf(lore.h.events[house.end]!) : lore.yearDays;
+  const days = (r_: Rng): number => r_.int(Math.max(1, fire));
+
+  /** One exercise, set to so many. Each writes on what he has picked up himself. */
+  const set = (id: string, g: number, hands: number, write: (on: Support, r_: Rng) => Note['write'], x: Partial<Note> & { own?: boolean } = {}): void => {
+    const { own, ...more } = x;
+    const r = rng.fork(id);
+    const day = days(r.fork('day'));
+    const class_ = r.fork('who').shuffle(grade(g));
+    const master = !own && hands > 1 && r.fork('model').chance(0.3);
+    for (let k = 0; k < hands; k++) {
+      const model = master && k === 0;
+      const who_ = class_[k % class_.length]!;
+      const on = stuff(d, year, g, r.fork('stuff', k));
+      d.add({
+        key: `${key}/${id}.${k}`, genre: 'school', year, day, place: 'school', support: on, care: 0.1,
+        ...(model ? { voice: teacher, scribe: d.hand({ ...teacher, trade: 'scribe' }, year) } : { voice: who_, scribe: pen(d, who_, year, g) }),
+        write: write(on, r.fork('piece', k)), ...(k > 0 && !own ? { copy: { at: town, key: `${key}/${id}.0` } } : {}), ...more,
+      });
+    }
   };
 
-  const field = rng.fork('field').pick(FIELDS);
-  const [part, saying] = [rng.fork('part').float(), rng.fork('saying').float()];
-  const [n, m] = [rng.fork('n').between(8, 14), rng.fork('m').between(4, 7)];
-  const two = old !== undefined && rng.fork('two').chance(0.6);
-  twice('list', (p, s) => wordList(p, s, field, part, n, two), two ? { also: [old] } : {});
-  if (rng.fork('sayings').chance(0.75)) twice('sayings', (p, s) => copied(p, s, saying, m));
-  if (rng.fork('line').chance(0.7)) add('line', 2, (p, s) => exercise(p, s, named(pupils[1]!), named(teacher)));
-  if (rng.fork('sums').chance(0.55)) add('sums', 1, (p, s) => table(p, s, d.hand(pupils[1]!, year).training));
-  if (rng.fork('riddles').chance(0.3)) add('riddles', 0, (p, s) => riddles(p, s, part));
-  if (rng.fork('gods').chance(0.25)) add('gods', 0, godList);
-  if (lore.ch.partnersOf(town, year).length > 2 && rng.fork('roads').chance(0.3)) add('roads', 1, roads);
-
-  // The words of dead kings are good practice, and the king cannot see the mistakes.
-  const stone = rng.fork('stone').shuffle(d.notes.filter((x) => x.year < year - 25 && !x.copy && (x.genre === 'royal-inscription' || x.genre === 'letter-royal' || x.genre === 'king-list' || x.genre === 'law' || x.genre === 'hymn')))[0];
-  if (stone && rng.fork('old').chance(0.7)) {
-    const lines = rng.fork('lines').between(5, 11);
-    const write: Note['write'] = (p, s) => {
-      stone.write(p, s);
-      cut(p, lines);
-      p.title = `School copy. ${p.title}`;
-    };
-    add('old', 0, write, { copy: { at: town, key: stone.key }, model: { at: town, year: stone.year, day: stone.day }, comm: stone.comm ?? d.chancery(stone.year), asOf: stone.asOf ?? stone.year, events: stone.events ?? [] });
+  for (const { what, grade: g, share } of COURSE) {
+    if (!signs && !PICTURES.includes(what)) continue;
+    const r = rng.fork(what);
+    const want = (n * share) / (signs ? 100 : 64);
+    let left = Math.floor(want) + (r.chance(want % 1) ? 1 : 0);
+    for (let i = 0; left > 0; i++) {
+      const id = `${what}${i}`;
+      const q = r.fork(i);
+      const hands = Math.min(left, grade(g).length + 1, 1 + [0.7, 0.55, 0.4, 0.3].findIndex((x, k) => !q.fork('hands', k).chance(x)) || 5);
+      left -= hands;
+      const part = q.fork('part').float();
+      switch (what) {
+        case 'row': {
+          const way = other !== undefined && q.fork('two').chance(0.3) ? 3 : q.fork('way').weighted([0.28, 0.44, 0.2, 0, 0.08]);
+          set(id, way === 3 ? 2 : g, hands, (on, x) => {
+            const most = room(on, x);
+            const row = way === 0 ? { from: 0, most, times: x.between(3, 6) } : way === 1 ? { from: 0, most: on !== 'potsherd' && on !== 'bone' && x.chance(0.25) ? 130 : most } : way === 2 ? { from: 0.15 + 0.85 * part, most } : way === 3 ? { from: 0, most, beside: other! } : { from: 0, most, names: true };
+            return (p) => signRow(p, row);
+          }, { own: true });
+          break;
+        }
+        case 'numbers':
+          set(id, g, hands, (on) => (p, s) => numbers(p, s, part < 0.6 ? 0 : 1, on === 'bone' ? 5 : on === 'potsherd' ? (part < 0.3 ? 10 : 6) : part < 0.3 ? 20 : 10), { own: true });
+          break;
+        case 'wares': {
+          const kind = q.fork('kind').pickWeighted(WARE_KINDS, ([, w]) => w)![0];
+          set(id, g, hands, (on, x) => (p, s) => wareList(p, s, kind, part, on === 'bone' ? 3 : on === 'potsherd' ? x.between(3, 6) : x.between(6, 11)));
+          break;
+        }
+        case 'words': {
+          const field = q.fork('field').pick(FIELDS);
+          const two = signs && old !== undefined && q.fork('two').chance(0.25);
+          set(id, two ? 2 : g, hands, (on, x) => (p, s) => wordList(p, s, field, part, on === 'bone' ? 4 : on === 'potsherd' ? x.between(4, 8) : x.between(8, 14), two), two ? { also: [old!] } : {});
+          break;
+        }
+        case 'gods':
+          set(id, g, hands, () => godList);
+          break;
+        case 'roads':
+          if (lore.ch.partnersOf(town, year).length > 2) set(id, g, hands, () => roads);
+          break;
+        case 'sums':
+          set(id, g, hands, () => (p, s) => table(p, s, q.fork('care').range(0.1, 0.6)));
+          break;
+        case 'line':
+          for (let k = 0; k < hands; k++) set(`${id}/${k}`, g, 1, () => (p, s) => exercise(p, s, named(pupils[size - 1]!), named(teacher)));
+          break;
+        case 'sayings':
+          set(id, g, hands, (on, x) => (p, s) => copied(p, s, part, on === 'tablet' ? x.between(4, 7) : 3));
+          break;
+        case 'riddles':
+          set(id, g, hands, () => (p, s) => riddles(p, s, part));
+          break;
+        case 'old':
+          oldKings(d, year, q, (write, x) => set(id, g, hands, () => write, { own: true, ...x }));
+          break;
+      }
+    }
   }
+}
+
+/** The hand of a pupil who has come so far. */
+function pen(d: Desk, w: Small, year: number, grade: number): Note['scribe'] {
+  const x = d.hand(w, year);
+  return { ...x, training: Math.min(0.75, x.training + 0.13 * grade) };
+}
+
+/** The words of dead kings are good practice, and the king cannot see the mistakes. */
+function oldKings(d: Desk, year: number, rng: Rng, set: (write: Note['write'], x: Partial<Note>) => void): void {
+  const stone = rng.fork('stone').shuffle(d.notes.filter((x) => x.year < year - 25 && !x.copy && (x.genre === 'royal-inscription' || x.genre === 'letter-royal' || x.genre === 'king-list' || x.genre === 'law' || x.genre === 'hymn')))[0];
+  if (!stone) return;
+  const lines = rng.fork('lines').between(4, 9);
+  const write: Note['write'] = (p, s) => {
+    stone.write(p, s);
+    cut(p, lines);
+    p.title = `School copy. ${p.title}`;
+  };
+  set(write, { copy: { at: d.town, key: stone.key }, model: { at: d.town, year: stone.year, day: stone.day }, comm: stone.comm ?? d.chancery(stone.year), asOf: stone.asOf ?? stone.year, events: stone.events ?? [] });
+}
+
+/** A school and everything of it that was not kneaded again: most is of the last class, the rest from under older floors. */
+function schoolhouse(d: Desk, house: SchoolHouse): void {
+  const { town, folk } = d;
+  const rng = d.rng('school', house.key);
+  const all = 15 + Math.round(45 * dpow(rng.fork('n').float(), 1.7));
+  const teacher = folk.make({ id: `${town}/${house.key}/teacher`, town, comm: d.chancery(house.from), sex: 'm', born: house.from - rng.fork('born').between(24, 40), trade: 'teacher', lives: 75 });
+  const older = house.floors.length > 1 ? Math.round(all * rng.fork('older').range(0.25, 0.45)) : 0;
+  house.floors.forEach((year, i) => {
+    const last = i === house.floors.length - 1;
+    const n = last ? all - older : Math.floor(older / (house.floors.length - 1));
+    if (n > 0) classroom(d, house, `${house.key}/${i}`, year, n, teacher, rng.fork('class', i));
+  });
 }
 
 export function school(d: Desk): void {
   const { lore, town } = d;
   const { ch } = lore;
+  for (const house of schoolsOf(lore, town)) schoolhouse(d, house);
+
   for (const span of d.spans) {
     for (let block = Math.floor(span.from / 200); block * 200 < span.to; block++) {
-      const rng = d.rng('class', block);
-      const year = block * 200 + rng.int(200);
-      if (year >= span.from && year < span.to && d.allows('school', year) && rng.fork('kept').chance(0.6 * learning(d, year))) room(d, `class${block}`, year, rng);
-
       const wise = d.rng('wisdom', block);
       const then_ = block * 200 + wise.int(200);
-      if (then_ < span.from || then_ >= span.to || !d.allows('proverb', then_) || !wise.fork('kept').chance(0.7 * learning(d, then_))) continue;
+      if (then_ < span.from || then_ >= span.to || !d.allows('proverb', then_) || !wise.fork('kept').chance(0.7 * learning(lore, town, then_))) continue;
       const polity = ch.stateOf(town, then_);
       // The longest reign of old times has the most sayings.
       const sage = polity < 0 ? undefined : ch.state(polity).reigns.filter((x) => x.to < then_ - 60 && lore.great(x.person).sex === 'm').sort((q, r_) => r_.to - r_.from - (q.to - q.from) || q.from - r_.from)[0];

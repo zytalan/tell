@@ -10,7 +10,7 @@ import type { Clause, ConceptId, NP } from './say.ts';
 import {
   a, about, and, at, before, both, c, did, do_, does, dont, during, for_, from, has, he, if_, is, it, like, may, mayNot, much, not, of, on, over, pl, r, shall, some, the, thepl, they, under, ere, gap, named, this_, until, when, will, with_,
 } from './say.ts';
-import { learning } from './school.ts';
+import { learning } from './schoolhouse.ts';
 
 const him = he({ sex: 'm' });
 const his = (id: ConceptId, x: Partial<NP> = {}): NP => of(id, him, x);
@@ -191,7 +191,7 @@ export function recipes(d: Desk): void {
       const rng = d.rng('recipe', block);
       const year = block * 150 + rng.int(150);
       if (year < span.from || year >= span.to || !d.allows('recipe', year)) continue;
-      const wise = learning(d, year);
+      const wise = learning(d.lore, d.town, year);
       if (rng.fork('cure').chance(0.5 * wise)) {
         const part = rng.fork('part').float();
         const old = rng.fork('old').chance(0.35) ? lore.classical(d.tradition(year), year) : undefined;

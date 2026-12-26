@@ -173,6 +173,20 @@ export interface Script {
   habits: SpellingHabits;
   /** The signs as children learn them, in the order that came down from the mother script; new ones stand at the end. */
   order: SignId[];
+  /** Set once a script of syllables has schools: from then on nobody changes the order any more, here or in the daughter scripts. */
+  schools?: Schooling;
+}
+
+/** What teachers made of the order of the signs. */
+export interface Schooling {
+  from: number;
+  /**
+   * Where they put the signs for sounds in rows that can be sung, one consonant, the vowels always in the same order: line by
+   * line what `order` begins with. Some never thought of it.
+   */
+  rows?: SignId[][];
+  /** The order of the years before `from`, where it was another. */
+  before?: SignId[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -196,7 +210,61 @@ export interface SignToken {
   word: number;
   /** Segments [from, to) of the word's spoken form that it covers, if it is a sound sign. */
   span?: [number, number];
-  slip?: 'by-ear' | 'lookalike' | 'left-out' | 'doubled';
+  /** `swapped`: it stands in the row of signs where its neighbour should. */
+  slip?: 'by-ear' | 'lookalike' | 'left-out' | 'doubled' | 'swapped';
+}
+
+/** A sign of the row that children learn by heart. */
+export interface RowSign {
+  sign: SignId;
+  /** A mark that cannot stand alone is shown on this one. */
+  on?: SignId;
+  /** What it is written for, as the school teaches it. */
+  reads: Form;
+  /** What is said for it in the row: its name, where signs have names, or else its sound, as it was said by then. */
+  says: Form;
+}
+
+/** A sign for a word. Where a script has them they are learnt after the others, by kinds. */
+export interface WordSign {
+  sign: SignId;
+  concept: ConceptId;
+}
+
+/** Which part of the row somebody writes down, and on how much room. */
+export interface Recital {
+  /** Where in the row it begins, 0 to 1. It is always the head of a line. */
+  from: number;
+  /** So many signs at most. */
+  most: number;
+  /** Signs that fit beside each other. */
+  wide: number;
+  /** Only the first line, so many times. */
+  times?: number;
+  /** Beside each sign its name, written out. */
+  names?: boolean;
+  /** Beside each sign the one that says the same in another script. */
+  beside?: ScriptId;
+  /** What chance hangs on, besides the hand. */
+  salt: string;
+}
+
+/** A sign put down for its own sake, or what was written beside it, with what was said meanwhile. */
+export interface Recited {
+  says: Form;
+  signs: Omit<SignToken, 'word'>[];
+  /** The word, where the sign stands for one: then `signs` are that sign and beside it the word in sounds. */
+  word?: WordToken;
+  /** Written beside the one before it, to explain it. */
+  beside?: true;
+  /** The singer draws breath. */
+  pause?: true;
+  /** The line on the sherd ends here. */
+  end?: true;
+  /** What should have come next and was forgotten. */
+  missed?: Form;
+  /** Here somebody saw the slip and began again. */
+  again?: true;
 }
 
 /** Something with a number: "two cows", "three jars of wine". Everything is told by the index of its word. */
@@ -224,6 +292,11 @@ export interface WriteOptions {
   office?: Office;
   /** The text binds somebody, who may want to alter its figures one day. Where there are law courts the numbers are said in words too. */
   deed?: boolean;
+  /**
+   * Somebody learns from it. Beside the sign for a word stands how it is said, beside the word for a ware its picture and that
+   * of its measure, beside a number in words the figure, whatever is usual in accounts.
+   */
+  lesson?: boolean;
 }
 
 export interface Scripts {
@@ -232,6 +305,15 @@ export interface Scripts {
   /** Script and spelling standard used for writing `lect` at `year` within a tradition, or undefined. */
   current(tradition: number, year: number): Script | undefined;
   write(words: readonly WordToken[], script: ScriptId, lect: LectId, year: number, scribe: Scribe, how?: WriteOptions): SignToken[];
+  /**
+   * The row of signs as children who speak `lect` learn it in a year, line by line as it is said aloud: only signs for sounds,
+   * without figures, class signs and pictures. Empty as long as the script writes no sounds.
+   */
+  row(script: ScriptId, lect: LectId, year: number): RowSign[][];
+  /** The signs for words that people who speak `lect` learn after those, kind by kind, in the order of the school. */
+  words(script: ScriptId, lect: LectId, year: number): WordSign[][];
+  /** What somebody puts down who has been told to write the row, with the slips of his age. After the signs for sounds come those for words. */
+  recite(script: ScriptId, lect: LectId, year: number, scribe: Scribe, what: Recital): Recited[];
   /**
    * The drawing of a sign as made in `year` with `tool`, by a given hand. Without a hand: the ideal form of the period.
    */

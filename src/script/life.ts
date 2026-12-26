@@ -15,6 +15,7 @@ import { drawGoods, firstGoods, goodsIn, newGoods, wares, type Store } from './g
 import { classSigns, drawPictures, wishes, type Purpose, type Wish } from './pictures.ts';
 import { digits, lettersAsFigures, newBundles, takenOver, tallies, totalSign } from './numerals.ts';
 import { firstSounds, offers, Rebus, wants } from './rebus.ts';
+import { teach } from './row.ts';
 import { isVowel, needsOf } from './sounds.ts';
 import { styleFor, type Style } from './style.ts';
 import type { Script, ScriptKind, Sign, SpellingStandard, Tool } from './types.ts';
@@ -79,6 +80,7 @@ export class Life {
     if (kindIn(draft.script, t.year) !== 'proto') this.fix({ from: t.year, lect: m.lect, soundsOf: t.year }, true);
     this.grow();
     this.restock();
+    this.schools();
     draft.script.standards.sort((a, b) => a.from - b.from || a.lect - b.lect);
     return draft.close(s.end);
   }
@@ -147,6 +149,8 @@ export class Life {
         default:
           borrowLetters(loan, pick.chance(leaf));
       }
+    // Whoever counts with letters counts them in the order in which he learnt them.
+    loan.order();
     const theirs = this.figures(loan, parent);
     this.goods(loan, parent, theirs);
     loan.order();
@@ -320,6 +324,16 @@ export class Life {
         events.splice(at < 0 ? events.length : at, 0, { year: next, lect: e.lect, why: 'school' });
       }
     }
+  }
+
+  /** One generation of clerks learns from the other, until there are enough pupils for a teacher to think about how he teaches. */
+  private schools(): void {
+    const { draft, s, rng } = this;
+    const { script } = draft;
+    const start = kindIn(script, s.tradition.year) === 'proto' ? s.sounds : s.tradition.year;
+    const from = start + rng.fork('teachers').between(35, 130);
+    const kind = kindIn(script, from);
+    if (!script.schools && from < s.end && (kind === 'syllabary' || kind === 'logosyllabic')) teach(draft, from, rng.fork('song'));
   }
 
   /** Somebody uses a picture for the sound of its word, and a hundred years of clerks after him. */

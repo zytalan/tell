@@ -24,7 +24,7 @@ import './desk.css';
 
 export { Reading, said } from './plain.tsx';
 
-const TITLES: Record<SheetName, string> = { text: 'Texts', signs: 'Signs', words: 'Words', told: 'Told words', laws: 'Laws', order: 'Order', student: 'Student' };
+const TITLES: Record<SheetName, string> = { text: 'Texts', signs: 'Signs', words: 'Words', told: 'Told', laws: 'Laws', order: 'Order', student: 'Student' };
 
 /** The desk does not care for every movement of the game: only a new season or a new piece brings it up to date. */
 export function Desk({ v }: PlaceProps) {
@@ -52,10 +52,19 @@ function Inside() {
       const id = piece.value;
       if (spot.peek() && spot.peek()!.piece !== id) spot.value = undefined;
     });
+    // Another card pulls the drawer up again if it was left lying low.
+    let was = '';
+    const lift = effect(() => {
+      const c = card.value;
+      const key = c ? JSON.stringify(c) : '';
+      if (key !== was && drawer.peek() < STOPS[1]!) drawer.value = STOPS[2]!;
+      was = key;
+    });
     return () => {
       window.removeEventListener('resize', turn);
       quiet();
       stop();
+      lift();
       pointed.value = undefined;
     };
   }, []);
@@ -87,7 +96,16 @@ function Register() {
     <header class="register">
       <nav aria-label="Sheets of the desk">
         {SHEETS.map((s) => (
-          <button key={s} type="button" aria-current={s === now ? 'page' : undefined} onClick={() => open({ sheet: s })}>
+          <button
+            key={s}
+            type="button"
+            aria-current={s === now ? 'page' : undefined}
+            onClick={() => {
+              open({ sheet: s });
+              // On a phone the card would cover what was asked for: it stays in hand, but low.
+              if (s !== now) drawer.value = STOPS[0]!;
+            }}
+          >
             {TITLES[s]}
           </button>
         ))}
@@ -189,28 +207,38 @@ function Card() {
   );
 }
 
-/** Parts of the window the drawer may take. */
-const STOPS = [0.36, 0.6, 0.88];
-const drawer = signal(STOPS[1]!);
+/** Parts of the window the drawer may take. At the lowest one sees what one has in hand, and hardly more. */
+const STOPS = [0.17, 0.36, 0.6, 0.88];
+const drawer = signal(STOPS[2]!);
 
 /** On a phone the card is a drawer: it is pulled up to read it, and down to see the text. Pulled down all the way it is put away. */
 function Handle() {
   const [from, setFrom] = useState<number | undefined>();
-  const at = (y: number): number => Math.max(0.1, Math.min(0.92, 1 - (y - (from ?? 0)) / innerHeight));
+  const at = (y: number): number => Math.max(0.05, Math.min(0.92, 1 - (y - (from ?? 0)) / innerHeight));
   const rest = (): void => {
     if (from === undefined) return;
     setFrom(undefined);
-    if (drawer.peek() < 0.24) {
-      drawer.value = STOPS[1]!;
+    if (drawer.peek() < 0.11) {
+      drawer.value = STOPS[2]!;
       open({ card: undefined });
-    } else drawer.value = [...STOPS].sort((a, b) => Math.abs(a - drawer.peek()) - Math.abs(b - drawer.peek()))[0]!;
+    } else drawer.value = nearest();
   };
+  const nearest = (): number => [...STOPS].sort((a, b) => Math.abs(a - drawer.peek()) - Math.abs(b - drawer.peek()))[0]!;
   return (
     <div
       class="handle"
       role="separator"
       aria-orientation="horizontal"
       aria-label="Pull the card up or down"
+      aria-valuenow={Math.round(100 * drawer.value)}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        const by = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+        if (by === 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        drawer.value = STOPS[Math.max(0, Math.min(STOPS.length - 1, STOPS.indexOf(nearest()) + by))]!;
+      }}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         setFrom(e.clientY - e.currentTarget.parentElement!.getBoundingClientRect().top);

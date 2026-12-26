@@ -7,10 +7,10 @@ import type { Layer, QuarterKind, Site } from '../ruin/types.ts';
 import { CLEARING, COVER, GULLY_DEEP, HAUL, NOTICED, ON_THE_SURFACE, PER_FLOOR, PER_PIECE, PER_THING, SOUNDING, SOUNDING_SPEED, SPEED, WEEKS, WITHIN_MOUND } from './rules.ts';
 import { foremanSays } from './foreman.ts';
 import { open } from './rain.ts';
-import { linkUp } from './layers.ts';
-import type { PitState, State, TeamState } from './state.ts';
+import { layerAt, linkUp } from './layers.ts';
+import type { ContextState, PitState, State, TeamState } from './state.ts';
 import type { Table } from './table.ts';
-import { SHOWS, SIDES, type News, type Shows, type Side, type SquareNo, type Target, type TeamReport } from './types.ts';
+import { SHOWS, SIDES, type News, type Shows, type Side, type SquareNo, type Target, type TeamReport, type ThingView } from './types.ts';
 
 /** Share of a square that a sounding opens. */
 const TENTH = (SOUNDING * SOUNDING) / 400;
@@ -27,6 +27,20 @@ export function dugOf(pit: PitState, l: Layer): { whole: number; hole: number; s
   const whole = part(pit.whole);
   const hole = Math.max(whole, part(pit.sounding));
   return { whole, hole, share: whole + (hole - whole) * TENTH };
+}
+
+/** Things of a layer that have come to light: a narrow hole meets few of them. */
+export function thingsIn(t: Table, s: State, c: ContextState): ThingView[] {
+  const l = layerAt(t, c);
+  const pit = s.pits.find((p) => p.mound === c.mound && p.square === c.square)!;
+  const { whole, hole } = dugOf(pit, l);
+  const r = t.rng.fork('things', t.mound(c.mound).site, c.square, c.k);
+  return l.things.flatMap((x, i) => {
+    const at = r.fork(i).float();
+    if (whole < at && (hole < at || r.fork(i, 'in the hole').float() > 0.25)) return [];
+    const count = whole >= at ? x.count : Math.max(1, Math.round(x.count * 0.15));
+    return [{ thing: x.thing, count, state: x.state, ...(x.note ? { note: x.note } : {}) }];
+  });
 }
 
 const LOOKS: Partial<Record<QuarterKind, Shows>> = {

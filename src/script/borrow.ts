@@ -10,6 +10,7 @@ import { aliveIn, kindIn, readingsIn, type Draft, type Maker } from './draft.ts'
 import { isCounted } from './goods.ts';
 import { classSigns, type Purpose, type Wish } from './pictures.ts';
 import { codaHabit, heft, labour, offers, Rebus, smallHabits, wants } from './rebus.ts';
+import { inherit } from './row.ts';
 import { frequency, hear, misfit, needsOf, plainForm, wordFor, type Needs } from './sounds.ts';
 import type { Reading, Script, Sign, SignId } from './types.ts';
 import type { Value } from './values.ts';
@@ -68,10 +69,7 @@ export class Loan {
 
   /** The children go on learning the signs in the old order, with what is new at the end. */
   order(): void {
-    const { script } = this.draft;
-    const old = this.lender.script.order.flatMap((id) => (this.taken.has(id) ? [this.taken.get(id)!.id] : []));
-    const known = new Set(old);
-    script.order = [...old, ...script.order.filter((id) => !known.has(id))];
+    inherit(this.draft.script, this.lender.script, this.m.year, this.taken);
   }
 }
 

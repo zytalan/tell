@@ -19,7 +19,7 @@
  * others. "From no word of these texts" is an answer like the others. The search goes from item to item and chooses anew, by
  * chance in proportion to the evidence, hot at first and cooler later (Gibbs), from many beginnings.
  */
-import { dexp, dlog, Rng } from '../kernel/index.ts';
+import { dexp, dlog, dpow, Rng } from '../kernel/index.ts';
 import { has, SEG_MASK, segs } from '../tongue/phon/index.ts';
 import type { Form } from '../tongue/types.ts';
 import { consonants, vowels } from './drift.ts';
@@ -48,6 +48,19 @@ export interface Item {
   again?: boolean;
 }
 
+/** The row of signs beside a rhyme that may be the row as it was once said aloud, worn down in many mouths. */
+export interface Song {
+  /** In whose language it is said today. */
+  list: number;
+  /** Beat by beat, line by line. */
+  lines: readonly (readonly Form[])[];
+  /** The signs of the board in the order of the school, -1 where one is missing, and the places where a line begins. */
+  row: readonly number[];
+  breaks: readonly number[];
+  /** Chance that the rhyme is this row at all, before anything is read. */
+  sure: number;
+}
+
 export interface Board {
   signs: number;
   words: readonly Old[];
@@ -56,6 +69,9 @@ export interface Board {
   kind: ScriptGuess;
   /** Per sign the chance that it is not read at all: a class sign. */
   silent?: ArrayLike<number>;
+  songs?: readonly Song[];
+  /** Per list words of the language, from which one sees how common each sound is in it. */
+  voice?: readonly (readonly Form[])[];
 }
 
 /** What kinds of values signs have: whether there is a consonant before, a vowel, a consonant behind. */
@@ -81,6 +97,16 @@ const TAIL_NAME = [0.8, 0.13, 0.05, 0.015, 0.005];
 const INSIDE = 0.05;
 const BEFORE = [0.05, 0.3] as const;
 const BEHIND = [0.1, 0.45] as const;
+/**
+ * How a rhyme walks along the row. Within a line it goes from sign to sign; a beat may be lost, two may have changed places,
+ * two or three have become a word. At the end of a line it goes on with the next one, but in two or three thousand years a
+ * line is lost now and then, or two change places. The first line is hardly ever lost. Counted over rhymes of other worlds.
+ */
+const WALK = { next: 0.92, skip: [0.04, 0.014], back: 0.012, stray: 0.014, gap: 0.45 } as const;
+const TURN = { next: 0.62, skip: [0.05, 0.02], line: 0.24, stray: 0.07, less: 0.55 } as const;
+const START = { next: 0.8, line: 0.14, stray: 0.06 } as const;
+/** A beat that means something today has mostly become it: then it says nothing of its sign. */
+const NONSENSE = 0.05;
 
 interface Seen {
   list: number;
@@ -98,6 +124,13 @@ interface Laid {
   loose: Float64Array;
   /** ln of the chance of the word by itself. */
   alone: number;
+}
+
+/** A beat of a rhyme: how it may come from the value of one sign. Each way a stretch of it, and the chance of the rest over the chance of the whole beat alone. */
+interface Beat {
+  /** Begins a line. */
+  head: boolean;
+  ways: { raw: number; first: number; p: number; from: number; to: number }[];
 }
 
 export interface Match {
@@ -138,11 +171,19 @@ export class Joint {
   private readonly kinds: number;
   /** Per word, all its forms together, the items that are laid beside it. */
   private readonly claims: number[][];
+  private readonly beats: Beat[][];
+  /** Per rhyme the chance of each turn at the end of a line, from place to place. */
+  private readonly turns: Float64Array[];
+  /** Per rhyme the place in the row for each beat, or nothing if it is not this row. */
+  readonly walks: (Int32Array | undefined)[];
+  /** What each beat says of the sign it stands for. Nothing if it has become a word. */
+  private readonly heard: (Seen | undefined)[][];
 
   constructor(b: Board) {
     this.b = b;
     const c = new Set<number>(segs('p b t d k ɡ m n s l r w j')), v = new Set<number>(segs('a e i o u').map((x) => x & ~3));
-    for (const { form } of b.items)
+    const songs = b.songs ?? [];
+    for (const form of [...b.items.map((x) => x.form), ...songs.flatMap((x) => x.lines.flat()), ...(b.voice ?? []).flat()])
       for (let i = 0; i < form.length; i++) {
         const id = form.charCodeAt(i) & SEG_MASK;
         if (has(id, 'syllabic')) v.add(id & ~3);
@@ -160,8 +201,8 @@ export class Joint {
     for (let l = 0; l < b.lists; l++) {
       const cs = new Float64Array(this.C), vs = new Float64Array(this.V), st = new Float64Array(9).fill(0.5);
       let nc = 0, nv = 0;
-      for (const { list, form } of b.items) {
-        if (list !== l) continue;
+      const said = b.voice?.[l] ?? [];
+      for (const form of said.length > 0 ? said : b.items.flatMap((x) => (x.list === l ? [x.form] : []))) {
         let was = 0;
         for (let i = 0; i < form.length; i++) {
           const id = form.charCodeAt(i) & SEG_MASK;
@@ -189,34 +230,58 @@ export class Joint {
     this.usual = [...USUAL[b.kind]];
     this.slips = b.kind === 'consonants' ? { vowel: 0.7, coda: 0.03, onset: 0.02 } : { vowel: 0.07, coda: 0.12, onset: 0.03 };
     const rawOf = new Map<string, number>();
+    const rawFor = (x: readonly number[]): number => {
+      const parses = parse(x);
+      if (parses.length === 0) return -1;
+      const key = x.join();
+      let r = rawOf.get(key);
+      if (r === undefined) [rawOf.set(key, (r = this.parses.length)), this.parses.push(parses)];
+      return r;
+    };
+    const inCode = (form: Form): number[] => Array.from({ length: form.length }, (_, i) => { const id = form.charCodeAt(i) & SEG_MASK; return has(id, 'syllabic') ? -vowOf.get(id & ~3)! : conOf.get(id)!; });
+    /** ln of the chance of some sounds as the list has them, from the beginning to the end of a word. */
+    const by = (list: number) => (x: readonly number[]): number => {
+      const s = this.share[list]!, st = step[list]!;
+      let sum = 0, was = 0;
+      for (const y of x) {
+        const now = y > 0 ? 1 : 2;
+        sum += dlog(st[was * 3 + now]! * Math.max(1e-4, y > 0 ? s.c[y]! : s.v[-y]!));
+        was = now;
+      }
+      return sum + dlog(st[was * 3]!);
+    };
     const before = this.share.map(() => new Affixes());
     this.laid = b.items.map(({ list, form, again }) => {
       const m = form.length;
-      const code = Array.from({ length: m }, (_, i) => { const id = form.charCodeAt(i) & SEG_MASK; return has(id, 'syllabic') ? -vowOf.get(id & ~3)! : conOf.get(id)!; });
+      const code = inCode(form);
       const raws = new Int32Array((m + 1) * 4).fill(-1);
       for (let j = 0; j <= m; j++)
-        for (let k = 0; k <= 3 && j + k <= m; k++) {
-          const x = code.slice(j, j + k);
-          const parses = parse(x);
-          if (parses.length === 0) continue;
-          const key = x.join();
-          let r = rawOf.get(key);
-          if (r === undefined) [rawOf.set(key, (r = this.parses.length)), this.parses.push(parses)];
-          raws[j * 4 + k] = r;
-        }
-      const s = this.share[list]!, st = step[list]!;
+        for (let k = 0; k <= 3 && j + k <= m; k++) raws[j * 4 + k] = rawFor(code.slice(j, j + k));
+      const s = this.share[list]!, plain = by(list);
       const loose = Float64Array.from(code, (x) => (x > 0 ? 0.55 * s.c[x]! : 0.45 * s.v[-x]!));
-      const plain = (x: readonly number[]): number => {
-        let sum = 0, was = 0;
-        for (const y of x) {
-          const now = y > 0 ? 1 : 2;
-          sum += dlog(st[was * 3 + now]! * (y > 0 ? s.c[y]! : s.v[-y]!));
-          was = now;
-        }
-        return sum + dlog(st[was * 3]!);
-      };
       return { length: m, raws, loose, alone: again ? plain(code) : before[list]!.chance(code, plain) };
     });
+    const letters = b.kind === 'letters' || b.kind === 'consonants';
+    this.beats = songs.map(({ list, lines }) => lines.flatMap((line) => line.map((form, at): Beat => {
+      const code = inCode(form), plain = by(list), alone = plain(code), s = this.share[list]!;
+      const loose = code.map((x) => (x > 0 ? 0.55 * s.c[x]! : 0.45 * s.v[-x]!));
+      const ways: Beat['ways'] = [];
+      for (let from = 0; from < Math.min(3, code.length); from++) for (let to = from; to <= Math.min(code.length, from + 3); to++) {
+        const raw = rawFor(code.slice(from, to));
+        if (raw < 0 || (to === from && from > 0)) continue;
+        // A syllable is said as it is, with a vowel before it or behind it where a language wants one. A letter is said with its name, and the name begins with it.
+        let p = from === 0 ? 0.9 : from === 1 ? 0.08 * loose[0]! : 0.02 * loose[0]! * loose[1]!;
+        const rest = code.length - to;
+        if (letters) p *= (to - from === 1 ? 0.9 : 0.05) * (rest === 0 ? 1 : dexp(plain(code.slice(to))));
+        else for (let i = to; i < code.length; i++) p *= loose[i]! * (i === to ? 0.12 : 0.35);
+        if (!letters && rest === 0) p *= 0.85;
+        ways.push({ raw, first: from === 0 ? 0 : 1, p: p * dexp(-alone), from, to });
+      }
+      return { head: at === 0, ways };
+    })));
+    this.turns = songs.map(turning);
+    this.walks = songs.map(() => undefined);
+    this.heard = this.beats.map((x) => x.map(() => undefined));
     this.seen = Array.from({ length: b.signs }, () => []);
     this.emission = new Array<Float64Array | undefined>(b.signs * b.lists * 2).fill(undefined);
     this.free = new Array<Float64Array | undefined>(b.lists * 2).fill(undefined);
@@ -312,10 +377,13 @@ export class Joint {
     const at = (sign * this.b.lists + list) * 2 + first;
     let e = this.emission[at];
     if (e) return e;
-    const bare = this.seen[sign]!.length === 0 && (this.b.silent?.[sign] ?? 0.01) <= 0.011;
-    if (bare && this.free[list * 2 + first]) return (this.emission[at] = this.free[list * 2 + first]!);
-    const all = this.seen[sign]!;
-    const w = this.weigh(sign);
+    if (this.seen[sign]!.length === 0 && (this.b.silent?.[sign] ?? 0.01) <= 0.011) e = this.bare(list, first as 0 | 1);
+    else e = this.spread(this.weigh(sign), this.seen[sign]!, list, first);
+    return (this.emission[at] = e);
+  }
+
+  /** The chance of each stretch, given what a sign may say and what it has become already. */
+  private spread(w: { by: Float64Array; on: Float64Array; v: Float64Array; co: Float64Array }, all: readonly Seen[], list: number, first: number): Float64Array {
     let top = -Infinity;
     for (const x of w.by) top = Math.max(top, x);
     let sum = 0;
@@ -334,19 +402,49 @@ export class Joint {
       return out;
     }) as [Float64Array, Float64Array, Float64Array];
     const odd = post[SHAPES.length + 1]!, quiet = post[SHAPES.length]!;
-    e = new Float64Array(this.parses.length);
+    const [p0, p1, p2, p3, p4] = [post[0]!, post[1]!, post[2]!, post[3]!, post[4]!];
+    const [g0, g1, g2] = g, [n0, n1, n2] = this.lacks(list), alien = this.strange(list, first);
+    const { from, on, v, co } = this.flat();
+    const e = new Float64Array(this.parses.length);
     for (let r = 0; r < e.length; r++) {
-      let p = 0;
-      for (const [a, b, c] of this.parses[r]!) {
-        const na = this.none(0, a, list), nb = this.none(1, b, list), nc = this.none(2, c, list);
-        for (let i = 0; i < SHAPES.length; i++) if (post[i]! > 1e-9) p += post[i]! * (SHAPES[i]![0] ? g[0][a]! : na) * (SHAPES[i]![1] ? g[1][b]! : nb) * (SHAPES[i]![2] ? g[2][c]! : nc);
-        if (odd > 1e-9) p += odd * this.unknown({ list, first, on: a, v: b, co: c });
+      let p = odd * alien[r]!;
+      for (let q = from[r]!; q < from[r + 1]!; q++) {
+        const a = on[q]!, b = v[q]!, c = co[q]!;
+        const xa = n0[a]!, xb = n1[b]!, xc = n2[c]!, ga = g0[a]!, gb = g1[b]!, gc = g2[c]!;
+        // One summand for each of `SHAPES`.
+        p += gb * (xc * (p0 * ga + p1 * xa) + gc * (p2 * xa + p4 * ga)) + p3 * ga * xb * xc;
         if (a + b + c === 0) p += quiet;
       }
       e[r] = p;
     }
-    if (bare) this.free[list * 2 + first] = e;
-    return (this.emission[at] = e);
+    return e;
+  }
+
+  private table?: { from: Int32Array; on: Uint8Array; v: Uint8Array; co: Uint8Array };
+  /** All parses of all stretches one behind the other. */
+  private flat(): { from: Int32Array; on: Uint8Array; v: Uint8Array; co: Uint8Array } {
+    if (this.table) return this.table;
+    const from = new Int32Array(this.parses.length + 1);
+    this.parses.forEach((x, r) => (from[r + 1] = from[r]! + x.length));
+    const all = this.parses.flat();
+    return (this.table = { from, on: Uint8Array.from(all, (x) => x[0]), v: Uint8Array.from(all, (x) => x[1]), co: Uint8Array.from(all, (x) => x[2]) });
+  }
+
+  private readonly lacking: [Float64Array, Float64Array, Float64Array][] = [];
+  /** `none` for every sound of a list. */
+  private lacks(list: number): [Float64Array, Float64Array, Float64Array] {
+    return (this.lacking[list] ??= [this.C, this.V, this.C].map((n, slot) => Float64Array.from({ length: n }, (_, x) => this.none(slot as 0 | 1 | 2, x, list))) as [Float64Array, Float64Array, Float64Array]);
+  }
+
+  private readonly foreign = new Map<number, Float64Array>();
+  /** `unknown` for every stretch, all its parses together. */
+  private strange(list: number, first: number): Float64Array {
+    const key = list * 2 + first;
+    const old = this.foreign.get(key);
+    if (old) return old;
+    const x = Float64Array.from(this.parses, (all) => all.reduce((n, [on, v, co]) => n + this.unknown({ list, first, on, v, co }), 0));
+    this.foreign.set(key, x);
+    return x;
   }
 
   private stale(sign: number): void {
@@ -455,6 +553,125 @@ export class Joint {
     let p = 0;
     for (const x of after.by) p += dexp(x - top);
     return p;
+  }
+
+  // -------------------------------------------------------------------------------------------------------------
+  // A rhyme beside the row
+  // -------------------------------------------------------------------------------------------------------------
+
+  /** What each beat is worth at each place of the row, over what it is worth at a sign of which nothing is known. */
+  private fitting(k: number): { fit: Float64Array; base: Float64Array } {
+    const { row, list } = this.b.songs![k]!;
+    const beats = this.beats[k]!, P = row.length;
+    const free = [this.bare(list, 0), this.bare(list, 1)];
+    const base = Float64Array.from(beats, ({ ways }) => Math.max(1e-300, ways.reduce((n, w) => n + w.p * free[w.first]![w.raw]!, 0)));
+    const fit = new Float64Array(beats.length * P);
+    row.forEach((sign, j) => {
+      // A sign without anything beside it says nothing, nor does one that is missing.
+      if (sign < 0 || (this.seen[sign]!.length === 0 && (this.b.silent?.[sign] ?? 0.01) <= 0.011)) {
+        for (let i = 0; i < beats.length; i++) fit[i * P + j] = 1;
+        return;
+      }
+      const e = [this.emit(sign, list, 0), this.emit(sign, list, 1)];
+      beats.forEach(({ ways }, i) => {
+        let p = 0;
+        for (const w of ways) p += w.p * e[w.first]![w.raw]!;
+        fit[i * P + j] = NONSENSE + ((1 - NONSENSE) * p) / base[i]!;
+      });
+    });
+    return { fit, base };
+  }
+
+  private bare(list: number, first: 0 | 1): Float64Array {
+    const at = list * 2 + first;
+    return (this.free[at] ??= this.spread({ by: Float64Array.from([...this.usual.map((x) => dlog(x * (1 - 0.01 - ODD))), dlog(0.01), dlog(ODD)]), on: this.prior.c, v: this.prior.v, co: this.prior.c }, [], list, first));
+  }
+
+  /**
+   * All ways of walking along the row at once: per beat and place their sum, or the best of them. `total` is ln of the odds
+   * against a rhyme that has nothing to do with these signs.
+   */
+  private forward(k: number, heat: number, best: boolean): { ways: Float64Array; total: number } {
+    const { row } = this.b.songs![k]!;
+    const beats = this.beats[k]!, P = row.length, N = beats.length;
+    const { fit } = this.fitting(k);
+    if (heat !== 1) for (let i = 0; i < fit.length; i++) fit[i] = dpow(fit[i]!, 1 / heat);
+    const turn = this.turns[k]!;
+    const a = new Float64Array(N * P);
+    let total = 0;
+    for (let i = 0; i < N; i++) {
+      const now = i * P, was = now - P;
+      if (i === 0) for (let q = 0; q < P; q++) a[q] = turn[P * P + q]!;
+      else if (beats[i]!.head) {
+        for (let j = 0; j < P; j++) {
+          const x = a[was + j]!;
+          if (x < 1e-12) continue;
+          for (let q = 0; q < P; q++) { const y = x * turn[j * P + q]!; if (best) a[now + q] = Math.max(a[now + q]!, y); else a[now + q]! += y; }
+        }
+      } else {
+        let all = 0;
+        for (let j = 0; j < P; j++) all = best ? Math.max(all, a[was + j]!) : all + a[was + j]!;
+        for (let q = 0; q < P; q++) {
+          let y = (WALK.stray / P) * all;
+          for (let j = Math.max(0, q - 3); j <= Math.min(P - 1, q + 1); j++) { const x = a[was + j]! * walking(row, j, q); y = best ? Math.max(y, x) : y + x; }
+          a[now + q] = y;
+        }
+      }
+      let sum = 0;
+      for (let q = 0; q < P; q++) sum += a[now + q]! *= fit[now + q]!;
+      for (let q = 0; q < P; q++) a[now + q]! /= sum;
+      total += dlog(sum);
+    }
+    return { ways: a, total };
+  }
+
+  /** Takes a rhyme away from its row. */
+  private hush(k: number): void {
+    const walk = this.walks[k];
+    if (!walk) return;
+    const { row } = this.b.songs![k]!;
+    this.heard[k]!.forEach((s, i) => {
+      if (!s) return;
+      const sign = row[walk[i]!]!, list = this.seen[sign]!;
+      list.splice(list.lastIndexOf(s), 1);
+      this.stale(sign);
+    });
+    this.walks[k] = undefined;
+    this.heard[k]!.fill(undefined);
+  }
+
+  /** Lays a rhyme along its row anew, by chance in proportion to what speaks for each way, or in the best way. `sung`: it is taken for the row, whatever speaks against it. */
+  private chant(k: number, heat: number, rng: Rng | undefined, sung = false): void {
+    this.hush(k);
+    const { row, list, sure } = this.b.songs![k]!;
+    const beats = this.beats[k]!, P = row.length, N = beats.length, turn = this.turns[k]!;
+    const { ways, total } = this.forward(k, heat, !rng);
+    const odds = dlog(sure / (1 - sure)) + total / heat;
+    if (!sung && (rng ? !rng.chance(1 / (1 + dexp(-odds))) : odds < 0)) return;
+    const pick = (w: ArrayLike<number>): number => { if (rng) return rng.weighted(Array.from(w)); let b = 0; for (let i = 1; i < w.length; i++) if (w[i]! > w[b]!) b = i; return b; };
+    const walk = new Int32Array(N);
+    walk[N - 1] = pick(ways.subarray((N - 1) * P));
+    for (let i = N - 1; i > 0; i--) {
+      const q = walk[i]!, was = ways.subarray((i - 1) * P, i * P);
+      walk[i - 1] = pick(was.map((x, j) => x * (beats[i]!.head ? turn[j * P + q]! : WALK.stray / P + walking(row, j, q))));
+    }
+    this.walks[k] = walk;
+    walk.forEach((q, i) => {
+      const sign = row[q]!;
+      if (sign < 0) return;
+      const e = [this.emit(sign, list, 0), this.emit(sign, list, 1)], free = [this.bare(list, 0), this.bare(list, 1)];
+      const own = beats[i]!.ways;
+      const base = own.reduce((n, w) => n + w.p * free[w.first]![w.raw]!, 0);
+      const x = pick([NONSENSE * base, ...own.map((w) => (1 - NONSENSE) * w.p * e[w.first]![w.raw]!)]);
+      if (x === 0) return;
+      const { raw, first } = own[x - 1]!;
+      const parses = this.parses[raw]!;
+      const [on, v, co] = parses.length === 1 ? parses[0]! : parses[pick(parses.map(([a, b, c]) => this.triple(sign, { list, first, on: a, v: b, co: c })))]!;
+      const s = { list, first, on, v, co };
+      this.heard[k]![i] = s;
+      this.seen[sign]!.push(s);
+      this.stale(sign);
+    });
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -606,18 +823,37 @@ export class Joint {
 
   private forget(): void {
     this.known.clear();
+    this.foreign.clear();
     this.free.fill(undefined);
     this.emission.fill(undefined);
   }
 
   clear(): void {
     for (let r = 0; r < this.choice.length; r++) { this.take(r, -1); this.choice[r] = -1; }
+    for (let k = 0; k < this.walks.length; k++) this.hush(k);
     this.laws = this.general;
     this.price = 0;
     this.forget();
   }
 
-  sweep(heat: number, rng: Rng | undefined, only?: readonly number[]): void {
+  /** Lays the rhymes along their rows, before anything else is known. */
+  sing(rng: Rng): void {
+    for (let k = 0; k < this.walks.length; k++) this.chant(k, 1, rng, true);
+  }
+
+  /** The chances of all answers to an item that has none: "in no text" first, then the options. */
+  chances(t: number, heat = 1): { p: Float64Array; best: number } {
+    const w = this.answers(t);
+    let top = -Infinity, sum = 0, best = 0;
+    for (const x of w) top = Math.max(top, x);
+    const p = Float64Array.from(w, (x) => dexp((x - top) / heat));
+    for (const x of p) sum += x;
+    for (let i = 0; i < p.length; i++) { p[i]! /= sum; if (i > 0) best = Math.max(best, p[i]!); }
+    return { p, best };
+  }
+
+  /** Every item chooses anew, or `only` some of them, and every rhyme. `sung`: rhymes are not to be given up. */
+  sweep(heat: number, rng: Rng | undefined, only?: readonly number[], sung = false): void {
     const order = only ? [...only] : Array.from(this.choice.keys());
     if (rng) rng.shuffle(order);
     for (const r of order) {
@@ -634,20 +870,34 @@ export class Joint {
       }
       this.again(r, heat, rng);
     }
+    for (let k = 0; k < this.walks.length; k++) this.chant(k, heat, rng, sung);
   }
 
   /** Takes these equations for right and lets the rest go, to see what the evidence says of them. */
   put(options: ArrayLike<number>, rounds = 6): number {
+    this.lay(options, rounds, false);
+    const without = this.evidence();
+    if (this.walks.length === 0) return without;
+    // A rhyme that contradicts the first alignments may be right and they wrong. So it is tried once from the beginning.
+    this.lay(options, rounds, true);
+    const heard = this.evidence();
+    if (heard >= without) return heard;
+    this.lay(options, rounds, false);
+    return without;
+  }
+
+  private lay(options: ArrayLike<number>, rounds: number, sung: boolean): void {
     this.clear();
+    if (sung) for (let k = 0; k < this.walks.length; k++) this.chant(k, 1, undefined, true);
     for (let round = 0; round < rounds; round++) {
       for (let r = 0; r < this.choice.length; r++) {
         this.take(r, -1);
         this.choice[r] = -1;
         if (options[r]! >= 0) this.set(r, options[r]!, undefined);
       }
+      if (sung) for (let k = 0; k < this.walks.length; k++) this.chant(k, 1, undefined, true);
       this.learn();
     }
-    return this.evidence();
   }
 
   /** ln of the chance that nothing at all is found, if the options are what they claim to be. What `evidence` says is said over that. */
@@ -658,6 +908,14 @@ export class Joint {
   /** ln of the odds of the present state against "nothing here is anything we know". */
   evidence(): number {
     let sum = -this.price;
+    // A rhyme is weighed over all ways of walking along the row, not only over the one that it has taken.
+    const walks = this.walks.map((w) => w?.slice()), heard = this.heard.map((h) => h.slice());
+    this.walks.forEach((_, k) => this.hush(k));
+    this.walks.forEach((_, k) => {
+      const { sure } = this.b.songs![k]!;
+      const x = this.forward(k, 1, false).total;
+      sum += Math.max(x, 0) + dlog(sure * dexp(Math.min(0, x)) + (1 - sure) * dexp(Math.min(0, -x))) - dlog(1 - sure);
+    });
     for (let s = 0; s < this.b.signs; s++) {
       if (this.seen[s]!.length === 0) continue;
       const { by } = this.weigh(s);
@@ -670,6 +928,17 @@ export class Joint {
       const known = Math.min(0.97, this.b.items[t]!.options.reduce((a, x) => a + x.p, 0));
       if (this.choice[t]! >= 0) sum += this.prior_[t]! - dlog(1 - known) + this.shape[t]! - this.laid[t]!.alone;
     }
+    walks.forEach((walk, k) => {
+      if (!walk) return;
+      this.walks[k] = walk;
+      heard[k]!.forEach((s, i) => {
+        if (!s) return;
+        const sign = this.b.songs![k]!.row[walk[i]!]!;
+        this.heard[k]![i] = s;
+        this.seen[sign]!.push(s);
+        this.stale(sign);
+      });
+    });
     return sum;
   }
 
@@ -681,9 +950,12 @@ export class Joint {
     for (let start = 0; start < (o.starts ?? 20); start++) {
       const mine = rng.fork(start);
       this.clear();
+      // A rhyme comes first: it gives values to many signs at once, and the names find their places by them.
+      const sung = this.walks.length > 0 && start % 4 !== 3;
+      if (sung) for (let k = 0; k < this.walks.length; k++) this.chant(k, 1, mine, true);
       for (let k = 0; k < sweeps; k++) {
         const heat = Math.max(0.35, 2.2 * (1 - k / (0.7 * sweeps)));
-        this.sweep(heat, mine);
+        this.sweep(heat, mine, undefined, sung && k < 0.8 * sweeps);
         if (k % 3 === 2) this.learn();
       }
       for (let k = 0; k < 3; k++) { this.sweep(1, undefined); this.learn(); }
@@ -788,6 +1060,40 @@ class Affixes {
     this.n++;
     return top + dlog(sum);
   }
+}
+
+/** The chance of going from one place of the row to another within a line, apart from straying. */
+function walking(row: readonly number[], from: number, to: number): number {
+  const d = to - from;
+  // One gap may stand for several signs.
+  const stay = row[from]! < 0 ? WALK.gap : 0;
+  return d === 0 ? stay : (1 - stay) * (d === 1 ? WALK.next : d === 2 ? WALK.skip[0] : d === 3 ? WALK.skip[1] : d === -1 ? WALK.back : 0);
+}
+
+/** The chances of going from place to place at the end of a line, and in the last row of the table those of the first beat. */
+function turning({ row, breaks }: Song): Float64Array {
+  const P = row.length;
+  const out = new Float64Array((P + 1) * P);
+  const heads = breaks.includes(0) ? breaks : [0, ...breaks];
+  const line = Int32Array.from({ length: P }, (_, p) => heads.filter((b) => b <= p).length - 1);
+  const put = (from: number, next: number, t: { next: number; skip?: readonly number[]; line: number; stray: number }): void => {
+    const at = from * P;
+    const stay = from < P && row[from]! < 0 ? WALK.gap : 0;
+    if (stay > 0) out[at + from]! += stay;
+    if (next < P) out[at + next]! += (1 - stay) * t.next;
+    t.skip?.forEach((x, i) => next + 1 + i < P && (out[at + next + 1 + i]! += (1 - stay) * x));
+    // Another line: mostly one that the school texts begin as well, but they may have had other lines.
+    const own = next < P ? line[next]! : heads.length;
+    const lines = heads.map((b, l) => (b === next ? 0 : dpow(TURN.less, Math.abs(l - own))));
+    const places = Array.from({ length: P }, (_, q) => (q === next ? 0 : dpow(TURN.less, Math.abs(q - next) / 5)));
+    // Where the school texts show few beginnings, those that are known do not have to stand for all others.
+    const all = Math.max((2 * TURN.less) / (1 - TURN.less), lines.reduce((a, b) => a + b, 0)), any = places.reduce((a, b) => a + b, 0);
+    heads.forEach((b, l) => (out[at + b]! += ((1 - stay) * 0.65 * t.line * lines[l]!) / all));
+    places.forEach((x, q) => any > 0 && (out[at + q]! += ((1 - stay) * 0.35 * t.line * x) / any + ((1 - stay) * t.stray) / P));
+  };
+  for (let j = 0; j < P; j++) put(j, j + 1, TURN);
+  put(P, 0, START);
+  return out;
 }
 
 /** The ways of taking a stretch as consonant, vowel, consonant; vowels are given as negative numbers. */

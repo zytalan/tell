@@ -55,7 +55,37 @@ function beside(k: Mark, side: Side): { x: number; y: number; anchor: 'start' | 
   }
 }
 
-const meets = (a: readonly number[], b: readonly number[]): boolean => a[0]! < b[2]! && a[2]! > b[0]! && a[1]! < b[3]! && a[3]! > b[1]!;
+type Box = readonly [number, number, number, number];
+
+/** How much of one box lies on another, in square pixels. */
+const lies = (a: Box, b: Box): number => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+
+/**
+ * On which side of its hill every name stands. Each takes the side that costs least: not on another name, not on another hill, not
+ * out of the picture, and, with nothing else against it, where it stood before. A name that is in the way of another moves once
+ * more, so that a hill between others does not go without room only because it had its turn last.
+ */
+export function lettered(names: readonly { boxes: readonly Box[]; last: number }[], hills: readonly Box[], from: number, to: number): number[] {
+  const out = names.map((n) => (n.last >= 0 ? n.last : 0));
+  const placed = names.map(() => false);
+  for (let sweep = 0; sweep < 5; sweep++) {
+    let moved = false;
+    names.forEach((n, i) => {
+      let least = Infinity, best = out[i]!;
+      n.boxes.forEach((b, side) => {
+        let cost = side * 0.6 + (side === n.last ? -4 : 0) + 6 * (Math.max(0, from - b[0]) + Math.max(0, b[2] - to));
+        names.forEach((m, j) => j !== i && (sweep > 0 || placed[j]) && (cost += 1.2 * lies(b, m.boxes[out[j]!]!)));
+        hills.forEach((h, j) => j !== i && (cost += 0.5 * lies(b, h)));
+        if (cost < least) [least, best] = [cost, side];
+      });
+      if (best !== out[i]) moved = true;
+      out[i] = best;
+      placed[i] = true;
+    });
+    if (sweep > 0 && !moved) break;
+  }
+  return out;
+}
 
 export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundView | undefined; inset: { left: number; right: number; top: number; bottom: number }; pick: (m: MoundView | undefined) => void }) {
   const host = useRef<HTMLDivElement>(null);
@@ -71,7 +101,7 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
     ],
     [v.mounds.length, v.seed],
   );
-  const sides = useRef(new Map<number, Side>());
+  const sides = useRef(new Map<number, number>());
   const now = useRef({ v, chosen, inset });
   now.current = { v, chosen, inset };
 
@@ -106,26 +136,24 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
           if (a.k.id !== HOUSE) [a.x, a.y] = [a.x - dx * push, a.y - dy * push];
           [b.x, b.y] = [b.x + dx * push * (a.k.id === HOUSE ? 2 : 1), b.y + dy * push * (a.k.id === HOUSE ? 2 : 1)];
         }
-    const hills = spots.map((s) => [s.x - s.k.sign.left - 1, s.y - s.k.sign.up - 1, s.x + s.k.sign.right + 1, s.y + s.k.sign.down + 1]);
-    const taken: number[][] = [];
-    spots.forEach((s, i) => {
+    const inSight = (s: (typeof spots)[number]): boolean => s.z > 0.1 && s.x > -40 && s.y > -40 && s.x < w + 40 && s.y < h + 40;
+    const shown = spots.filter(inSight);
+    const side = lettered(
+      shown.map((s) => ({ last: sides.current.get(s.k.id) ?? -1, boxes: SIDES.map((x): Box => (([a, b, c, d]) => [a + s.x, b + s.y, c + s.x, d + s.y] as const)(beside(s.k, x).box)) })),
+      shown.map((s) => [s.x - s.k.sign.left - 1, s.y - s.k.sign.up - 1, s.x + s.k.sign.right + 1, s.y + s.k.sign.down + 1]),
+      Math.max(4, left - 20),
+      Math.min(w - 4, w - right + 20),
+    );
+    shown.forEach((s, i) => sides.current.set(s.k.id, side[i]!));
+    spots.forEach((s) => {
       const g = el.querySelector<SVGGElement>(`[data-mark="${s.k.id}"]`);
       if (!g) return;
-      const seen = s.z > 0.1 && s.x > -40 && s.y > -40 && s.x < w + 40 && s.y < h + 40;
+      const seen = inSight(s);
       g.style.display = seen ? '' : 'none';
       el.querySelector<SVGElement>(`[data-name="${s.k.id}"]`)!.style.display = g.style.display;
       if (!seen) return;
       g.setAttribute('transform', `translate(${s.x.toFixed(1)} ${s.y.toFixed(1)})`);
-      const free = (side: Side): boolean => {
-        const b = beside(s.k, side).box;
-        const box = [b[0] + s.x, b[1] + s.y, b[2] + s.x, b[3] + s.y];
-        return box[0]! > left - 20 && box[2]! < w - right + 20 && !taken.some((x) => meets(x, box)) && !hills.some((x, j) => j !== i && meets(x, box));
-      };
-      const last = sides.current.get(s.k.id);
-      const side = last && free(last) ? last : (SIDES.find(free) ?? 'right');
-      sides.current.set(s.k.id, side);
-      const b = beside(s.k, side);
-      taken.push([b.box[0] + s.x, b.box[1] + s.y, b.box[2] + s.x, b.box[3] + s.y]);
+      const b = beside(s.k, SIDES[sides.current.get(s.k.id)!]!);
       const text = el.querySelector(`[data-name="${s.k.id}"]`)!;
       text.setAttribute('x', (s.x + b.x).toFixed(1));
       text.setAttribute('y', (s.y + b.y).toFixed(1));

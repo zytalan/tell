@@ -169,6 +169,46 @@ describe('finds', () => {
   });
 });
 
+describe('schools', () => {
+  const { country } = ruins;
+  const places = [170, 153, 105, 29];
+  const rooms = places.flatMap((id) => country.schoolrooms(id).map((x) => ({ id, ...x })));
+
+  it('have benches that are too low and a box, where the pupils lost their sherds, and nowhere else', () => {
+    expect(rooms.length).toBeGreaterThan(6);
+    const low = (id: number, q: number, s: number): boolean => {
+      const things = country.trench(id, q).layers.find((l) => l.stratum === s)?.things ?? [];
+      const seat = things.find((x) => x.thing === 'seat');
+      return seat !== undefined && /too low for grown men/.test(seat.note ?? '') && things.some((x) => x.thing === 'box');
+    };
+    const shown = rooms.filter((x) => low(x.id, x.square, x.stratum));
+    // Where the rain has taken the floor it has taken the benches.
+    expect(shown.length).toBeGreaterThan(0.6 * rooms.length);
+    for (const x of rooms) if (!shown.includes(x)) expect(country.mound(x.id).gone[x.stratum * country.mound(x.id).site.plan.w * country.mound(x.id).site.plan.h + x.square]).toBeGreaterThan(0);
+    for (const id of places) {
+      const { w, h } = country.mound(id).site.plan;
+      for (let q = 5; q < w * h; q += 41) if (!rooms.some((x) => x.id === id && x.square === q)) expect(country.trench(id, q).layers.some((l) => l.things.some((x) => x.thing === 'seat'))).toBe(false);
+    }
+  });
+
+  it('keep what was written in them together, on whatever outlasts the climate', () => {
+    let here = 0;
+    let all = 0;
+    for (const id of places)
+      for (const f of ruins.finds(id)) {
+        const plan = corpus.writers.plan(f.doc);
+        if (plan.genre !== 'school' || plan.place !== 'school' || f.site !== plan.at) continue;
+        all++;
+        if (rooms.some((x) => x.id === id && x.square === f.square && plan.scribe.hand.startsWith(`${id}/${x.house.key}/`))) here++;
+        // Raw clay is mud again where it rains.
+        if (country.mound(id).country.damp > 0.95) expect(f.support === 'tablet' && !f.burnt).toBe(false);
+      }
+    expect(all).toBeGreaterThan(50);
+    expect(here / all).toBeGreaterThan(0.45);
+    expect(here / all).toBeLessThan(0.95);
+  }, 60_000);
+});
+
 describe('the piece in the hand', () => {
   it('can be drawn, and shows only what is on it', () => {
     const some = ruins.finds(29).filter((_, i) => i % 9 === 0);

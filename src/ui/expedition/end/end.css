@@ -134,7 +134,8 @@
   line-height: 24px;
   font-variant-numeric: lining-nums;
   color: var(--ink-2);
-  background: var(--paper);
+  /* It hides the hair behind it and nothing of the words above. */
+  background: linear-gradient(var(--paper), var(--paper)) 0 13px / 100% 9px no-repeat;
   padding: 0 5px 0 0;
 }
 
@@ -936,6 +937,10 @@
 .field .at-first {
   left: 0;
   margin-top: -25px;
+}
+
+.field .at-first.under {
+  margin-top: 5px;
 }
 
 .field .at-most {

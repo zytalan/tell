@@ -3,15 +3,19 @@ import { Lru, Rng } from '../kernel/index.ts';
 import { Chronicle } from '../history/query.ts';
 import type { History, SettlementId } from '../history/types.ts';
 import type { Planet } from '../planet/types.ts';
+import { toolOf } from '../text/corpus.ts';
 import { Lore } from '../text/lore.ts';
+import { schoolsOf, type SchoolHouse } from '../text/schoolhouse.ts';
 import type { Corpus, DocId } from '../text/types.ts';
 import { Papers } from './fate.ts';
 import { soilOf, thingsOn } from './floors.ts';
 import { ObjectMaker } from './object.ts';
 import { makeMound, VIRGIN, type Mound } from './mound.ts';
+import { withInk } from '../script/medium.ts';
 import type { Scripts } from '../script/types.ts';
 import type { ObjectSpec } from '../view/tablet/types.ts';
 import type { Fate, Find, FindId, Layer, Ruins, SeenSign, Site, SiteId, Square, Trench, Ware, WareId } from './types.ts';
+import { schoolrooms, type Schoolroom } from './schoolroom.ts';
 import { Potters } from './wares.ts';
 
 export * from './types.ts';
@@ -20,11 +24,16 @@ export * from './types.ts';
 export class Country {
   readonly ch: Chronicle;
   readonly potters: Potters;
+  /** The history as the texts ask it: which writing a town used, on which day of the year of a sack the town fell. */
+  readonly lore: Lore;
   private readonly rng: Rng;
   private readonly mounds = new Lru<SettlementId, Mound>(80);
+  private readonly houses = new Lru<SettlementId, readonly SchoolHouse[]>(200);
+  private readonly rooms = new Lru<SettlementId, readonly Schoolroom[]>(80);
 
   constructor(planet: Planet, history: History) {
     this.ch = new Chronicle(planet, history);
+    this.lore = new Lore(planet, history);
     this.rng = Rng.of(planet.seed, 'ruin');
     this.potters = new Potters(this.ch, this.rng.fork('wares'));
   }
@@ -33,11 +42,21 @@ export class Country {
     return this.mounds.getOrCompute(id, () => makeMound(this.ch, this.potters, id, this.rng.fork('site', id)));
   }
 
+  schools(id: SiteId): readonly SchoolHouse[] {
+    return this.houses.getOrCompute(id, () => schoolsOf(this.lore, id));
+  }
+
+  /** Where in the mound they were, level by level. */
+  schoolrooms(id: SiteId): readonly Schoolroom[] {
+    return this.rooms.getOrCompute(id, () => schoolrooms(this.mound(id), this.schools(id)));
+  }
+
   trench(id: SiteId, q: Square): Trench {
     const m = this.mound(id);
     const { site } = m;
     const n = site.plan.w * site.plan.h;
     const rng = this.rng.fork('site', id);
+    const taught = this.schoolrooms(id).filter((x) => x.square === q);
     const layers: Layer[] = [];
     let depth = 0;
     site.strata.forEach((x, s) => {
@@ -54,7 +73,7 @@ export class Country {
         ash: site.ash[s * n + q]!,
         quarter,
         floors: built ? Math.max(1, Math.round((x.to - x.from) / 28)) : 0,
-        things: thingsOn(this.ch, m, s, q, rng),
+        things: thingsOn(this.ch, m, s, q, rng, taught),
         sherds: this.sherds(m, s, q, rng),
         finds: [],
       });
@@ -103,9 +122,22 @@ export class Tells implements Ruins {
     this.country = new Country(planet, history);
     this.corpus = corpus;
     this.objects = new ObjectMaker(corpus, scripts);
-    // The chronicle knows the year of a sack; on which day of it the texts believe it came is for the texts to say.
-    const lore = new Lore(planet, history);
-    this.papers = new Papers(this.country.ch, corpus.writers, (id) => this.country.mound(id), (e) => lore.dayOf(e), Rng.of(planet.seed, 'ruin', 'papers'));
+    const { country } = this;
+    this.papers = new Papers(
+      country.ch,
+      corpus.writers,
+      {
+        mound: (id) => country.mound(id),
+        // The chronicle knows the year of a sack; on which day of it the texts believe it came is for the texts to say.
+        dayOf: (e) => country.lore.dayOf(e),
+        schools: (id) => country.schools(id),
+        inked: (p) => {
+          const script = scripts.current(p.versions[0]!.tradition, p.year);
+          return script !== undefined && withInk(toolOf(p, script));
+        },
+      },
+      Rng.of(planet.seed, 'ruin', 'papers'),
+    );
   }
 
   site(id: SiteId): Site {

@@ -17,6 +17,9 @@ import { index, Memory, Telling, X } from './talk.ts';
 import type { Asked, Evening, Leavings, Portrait, Scene, Speaker, When } from './types.ts';
 
 export * from './types.ts';
+export { relicsOf, type Legacy } from './rhymes.ts';
+export { SAYS } from './lines/rhymes.ts';
+export { wayOf } from './way.ts';
 
 /** What the table of the expedition knows and the world alone does not say. Without it the nearest mounds are taken. */
 export interface Surroundings {
@@ -62,7 +65,7 @@ export class Person implements Speaker {
   }
 
   x(when: When, past: Memory): X {
-    return new X(this.life, this.own, this.land, this.numbers, when, past, Rng.of('speaker', this.world.planet.seed, this.key, 'evening', index(when)), this.story);
+    return new X(this.life, this.own, this.land, this.numbers, when, past, Rng.of('speaker', this.world.planet.seed, this.key, 'evening', index(when)), this.story, this.world);
   }
 
   alive(when: When): boolean {

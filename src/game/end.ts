@@ -8,6 +8,7 @@ import type { HEvent, NameRef } from '../history/types.ts';
 import { aText } from '../ruin/questions.ts';
 import type { Find, Stratum, Witness } from '../ruin/types.ts';
 import type { Reading } from '../script/types.ts';
+import { relicsOf, SAYS, wayOf } from '../speaker/index.ts';
 import { lastStory } from '../text/index.ts';
 import { translate } from '../text/english.ts';
 import { plainNames } from '../text/names.ts';
@@ -21,7 +22,8 @@ import { english, questionsOf, said } from './seen.ts';
 import { inFigures } from './spring.ts';
 import type { State } from './state.ts';
 import type { Table } from './table.ts';
-import type { ChronicleReveal, LanguageReveal, QuestionReveal, Reveal, Said, SignReveal, WordReveal } from './types.ts';
+import type { ChronicleReveal, LanguageReveal, QuestionReveal, Reveal, RhymeReveal, Said, SignReveal, WordReveal } from './types.ts';
+import { rhymesOf } from './winter.ts';
 
 /** A language counts as read when at least this share of its running words was read, and there were so many of them. */
 export const READ_SHARE = 0.5;
@@ -48,6 +50,7 @@ export function reveal(t: Table, s: State, d: Desk): Reveal {
   const best = read_.slice().sort((a, b) => b.alike * Math.min(6, b.truly.length) - a.alike * Math.min(6, a.truly.length));
   const strange = read_.filter((w) => w.complete).sort((a, b) => a.alike - b.alike || b.truly.length - a.truly.length);
   const list = languages(t, words);
+  const left = rhymes(t, s);
   return {
     questions,
     calibration: calibration(questions),
@@ -57,6 +60,7 @@ export function reveal(t: Table, s: State, d: Desk): Reveal {
     fates: fates(t, s),
     story: story(t, s),
     recorders: s.sources.flatMap((x, source) => (x.notebook >= 0 ? [{ source, notes: t.chosen.notebooks[x.notebook]!.habits.map((h) => h.note) }] : [])),
+    ...(left.length > 0 ? { rhymes: left } : {}),
     languages: { spoken: s.gone ? 0 : 1, read: list.filter((x) => x.read).length, list },
     house: { born: t.speaker.years.born, ...(s.gone ? { died: t.speaker.years.now + s.gone.year - 1 } : {}), spoke: t.speaker.years.spoke },
   };
@@ -113,6 +117,26 @@ function nearest(t: Table, s: State, mound: number, f: Find): string {
   }
   const away = Math.min(...pits.map((p) => Math.max(Math.abs((p.square % w) - (f.square % w)), Math.abs(Math.floor(p.square / w) - Math.floor(f.square / w)))));
   return away === 1 ? 'one square further' : `${inFigures(away)} squares from your nearest trench, ${lies.toFixed(1)} m down`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// What was left without anybody knowing what it was
+// ---------------------------------------------------------------------------------------------------------------
+
+/** What the speaker carried from old schools and herds, and the way it came. Also what never came up on any evening. */
+function rhymes(t: Table, s: State): RhymeReveal[] {
+  const heard = rhymesOf(s);
+  return relicsOf(t.world).map((r) => {
+    const lines = heard.find((x) => x.which === r.which)?.lines;
+    return {
+      which: r.which,
+      says: SAYS[r.use],
+      ...(lines ? { heard: lines } : {}),
+      now: r.lines.map((l) => l.map((b) => b.now)),
+      was: r.breaks.map((from, i) => r.whole.slice(from, r.breaks[i + 1] ?? r.whole.length).map((b) => b.was)),
+      way: wayOf(t.world, r),
+    };
+  });
 }
 
 /** Below this chance nobody would say that they were nearly sure. */

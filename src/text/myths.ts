@@ -19,7 +19,7 @@ import {
   I, a, about, along, as, at, before, both, by, c, did, do_, does, during, ere, ever, for_, from, gap, he, if_, is, it, like, line, may, my, named, not, of, on, over, pl, r, rel, some, the, thepl, they, this1, this_, through, to, under, was, we, when, will,
   with_, you, your,
 } from './say.ts';
-import { learning } from './school.ts';
+import { learning } from './schoolhouse.ts';
 import { crown, stateName, tale, townName } from './tidings.ts';
 
 type Of<T extends HEvent['t']> = Extract<HEvent, { t: T }>;
@@ -338,7 +338,7 @@ function tellings(d: Desk, town: SettlementId): readonly Telling[] {
   for (let block = Math.floor(spans[0]!.from / SPAN); block * SPAN < lore.h.options.endYear; block++) {
     const rng = lore.rng.fork('myth', town, block);
     const year = block * SPAN + rng.int(SPAN);
-    if (!ch.inhabited(town, year) || !d.allows('myth', year, town) || !rng.fork('told').chance(0.6 * learning(d, year, town))) continue;
+    if (!ch.inhabited(town, year) || !d.allows('myth', year, town) || !rng.fork('told').chance(0.6 * learning(lore, town, year))) continue;
     const old = worth.filter((x) => !told.has(x.e.t as Plot) && x.e.year < year - 120 && x.e.year > year - 900);
     if (old.length === 0) continue;
     const plots = [...new Set(old.map((x) => x.e.t as Plot))].sort();
@@ -380,7 +380,7 @@ export function myths(d: Desk): void {
     const rng = d.rng('mythcopy', block);
     const year = block * SPAN + rng.int(SPAN);
     if (!ch.inhabited(town, year) || !d.allows('myth', year)) continue;
-    const eager = learning(d, year);
+    const eager = learning(lore, town, year);
     // Pupils copy what the temple has.
     const mine = own.filter((x) => x.year < year - 15);
     if (mine.length > 0 && rng.fork('pupil').chance(0.45 * eager)) copy(`mythcopy${block}`, year, rng.fork('which').pick(mine), 'school');

@@ -3,7 +3,7 @@
  * printed, and hears how sure somebody sounds; it never knows whether it is right, and nor does this file.
  */
 import { clamp01 } from '../kernel/index.ts';
-import type { Desk } from './autumn.ts';
+import { sameSheet, type Desk } from './autumn.ts';
 import { labelOf } from './layers.ts';
 import { AGAIN, EVERY_YEAR, FOR_CONVICTION, FOR_PRINT, MOST_FOR_PIECES, MOST_FOR_PRINT, PIECES_FOR_A_WEEK } from './rules.ts';
 import type { State } from './state.ts';
@@ -16,6 +16,7 @@ export const inFigures = (n: number): string => COUNT[n] ?? String(n);
 export function publish(t: Table, s: State, desk: () => Desk, what: Publication): string | undefined {
   if (!(what.sure >= 0 && what.sure <= 1)) return 'One is as sure as one is, between not at all and quite.';
   let text: Said;
+  let first: number | undefined;
   switch (what.t) {
     case 'signs': {
       const d = desk();
@@ -23,6 +24,7 @@ export function publish(t: Table, s: State, desk: () => Desk, what: Publication)
       if (!sheet?.blocks.some((b) => b.piece === what.piece && b.block === what.block)) return 'That text is not in that script.';
       const n = [...s.values].filter(([type, v]) => v.value.t === 'sound' && d.signs.types[type]?.script === what.script).length;
       if (n < 5) return 'There is nothing to print yet: fewer than five signs have a sound.';
+      first = sameSheet(s, d, what.script);
       text = { text: `${n} signs of script ${sheet.name} with their sounds, and piece ${what.piece + 1} read by them` };
       break;
     }
@@ -45,23 +47,23 @@ export function publish(t: Table, s: State, desk: () => Desk, what: Publication)
       break;
     }
   }
-  s.published = [...s.published, { year: s.year, what, text }];
+  s.published = [...s.published, { year: s.year, what, text, ...(first === undefined || !('script' in what) || first === what.script ? {} : { sheet: first }) }];
   if (what.t === 'signs') s.rival = { script: what.script };
   return undefined;
 }
 
-/** What a paper is about, as far as the Institute looks: the same thing twice is one thing. */
-const subject = (what: Publication): string => (what.t === 'answer' ? `answer ${what.question}` : what.t === 'signs' ? `signs ${what.script}` : what.t === 'kinship' ? `kinship ${what.script} ${what.source}` : 'order');
+/** What a paper is about, as far as the Institute looks: the same thing twice is one thing, and so is one script in two hands. */
+const subject = ({ what, sheet }: State['published'][number]): string => (what.t === 'answer' ? `answer ${what.question}` : what.t === 'signs' ? `signs ${sheet ?? what.script}` : what.t === 'kinship' ? `kinship ${what.script} ${what.source}` : 'order');
 
 /** What the Institute sends for the next summer. */
 export function grant(s: State): { weeks: number; pieces: number; print: number } {
   const pieces = s.pieces.filter((p) => p.year === s.year).length;
   const now = s.published.filter((p) => p.year === s.year);
   const kinds = new Map<string, number>();
-  for (const { what } of now) kinds.set(subject(what), Math.max(kinds.get(subject(what)) ?? 0, what.sure));
+  for (const p of now) kinds.set(subject(p), Math.max(kinds.get(subject(p)) ?? 0, p.what.sure));
   let print = 0;
   for (const [k, sure] of kinds) {
-    const before = s.published.some((p) => p.year < s.year && subject(p.what) === k);
+    const before = s.published.some((p) => p.year < s.year && subject(p) === k);
     print += (before ? AGAIN : 1) * (FOR_PRINT + FOR_CONVICTION * clamp01((sure - 0.5) * 2));
   }
   const forPieces = Math.min(MOST_FOR_PIECES, Math.floor(pieces / PIECES_FOR_A_WEEK));

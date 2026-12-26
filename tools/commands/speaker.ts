@@ -1,8 +1,11 @@
 /** The one who still speaks it: portrait, single evenings, whole games. */
 import { Rng } from '../../src/kernel/index.ts';
-import { makeSpeaker, type Aloud, type Asked, type Evening, type Jotting, type Leavings, type Line, type Person, type Scene, type TaughtSign, type When } from '../../src/speaker/index.ts';
+import { makeSpeaker, type Aloud, type Asked, type Evening, type Jotting, type Leavings, type Line, type Person, type Relic, type Scene, type TaughtSign, type When } from '../../src/speaker/index.ts';
 import { hand } from '../../src/script/hand.ts';
 import type { Glyph } from '../../src/script/types.ts';
+import { SAYS } from '../../src/speaker/lines/rhymes.ts';
+import { relicsOf, type Legacy } from '../../src/speaker/rhymes.ts';
+import { wayOf } from '../../src/speaker/way.ts';
 import { bare, scholar } from '../../src/tongue/phon/index.ts';
 import { World } from '../../src/world.ts';
 import { num, str, type Command } from '../args.ts';
@@ -37,11 +40,16 @@ export const scene = (s: Scene, truth: boolean): string => s.lines.map((l, i) =>
 
 export default {
   name: 'speaker',
-  summary: 'the last speaker: --seed a [--person 1]; --game 1: every evening [--brief]; --evening words:house | sit | story:0 | sentence:4:not | names:mounds | reading:5900 | write:0 | show:0 | book [--year 2]; --persons 10',
+  summary: 'the last speaker: --seed a [--person 1]; --game 1: every evening [--brief]; --evening words:house | sit | story:0 | sentence:4:not | names:mounds | reading:5900 | write:0 | show:0 | book [--year 2]; --persons 10; --rhymes [--truth]: what has come down to them',
   run(args) {
     const seed = str(args, 'seed', 'a');
     const world = World.of(loadScripts(seed));
     const key = str(args, 'person', '1');
+    if ('rhymes' in args) {
+      const list = relicsOf(world);
+      console.log(list.length === 0 ? 'Nothing has come down.' : list.map((r) => relic(world, r, 'truth' in args)).join('\n\n'));
+      return;
+    }
     if ('persons' in args) {
       for (let i = 1; i <= num(args, 'persons', 10); i++) console.log(wrap(makeSpeaker(world, String(i)).who.about, '', '') + '\n');
       return;
@@ -76,6 +84,16 @@ export default {
   },
 } satisfies Command;
 
+/** What has come down to the last people without their knowing what it is. With the truth: as it was, and by what way it came. */
+function relic(world: World, r: Legacy, truth: boolean): string {
+  const line = (l: readonly string[]): string => `    ${l.map((f) => scholar(f)).join(' ')}`;
+  const out = [`${{ row: 'The rhyme', count: 'The numbers', door: 'The phrase' }[r.which]}. ${SAYS[r.use]}`, '', ...r.lines.map((l) => line(l.map((b) => b.now)))];
+  if (!truth) return out.join('\n');
+  out.push('', wrap(`[${wayOf(world, r).join(' ')}]`, '  ', '  '), '', '  As it was:');
+  r.breaks.forEach((b, i) => out.push(line(r.whole.slice(b, r.breaks[i + 1] ?? r.whole.length).map((f) => f.was))));
+  return out.join('\n');
+}
+
 export function contents(box: Leavings): string {
   const out = ['In the box:', ...box.things.map((t) => wrap(t, '- ', '  '))];
   out.push('', wrap(`${box.words.length} words in their hand: ${box.words.map((w) => `${w.written ?? ''} (${scholar(w.form)} ${w.concept})`).join(', ')}`, '', '  '));
@@ -92,11 +110,11 @@ export function contents(box: Leavings): string {
 /** What a sensible visitor asks for. */
 export const PLAN = `words:house names:mounds words:kitchen sit story:0 book
   words:river story:1 write:0 words:flock sit reading:5700
-  story:2 words:beasts sit sentence:4 words:gods words:death
+  story:2 words:beasts again:row sentence:4 words:gods words:death
   story:3 reading:5900 names:gods show:0 story:0 sentence:32
-  story:4 words:counting write:1 words:market sit show:1
+  story:4 words:counting write:1 again:count sit show:1
   story:5 words:field show:0 sit names:people names:months
-  story:6 reading:6000 sit words:craft sentence:36:not words:heart`.trim().split(/\s+/);
+  story:6 reading:6000 again:door words:craft sentence:36:not words:heart`.trim().split(/\s+/);
 
 export function parse(world: World, p: Person, s: string): Asked {
   const [t, a, ...more] = s.split(':');
@@ -113,6 +131,8 @@ export function parse(world: World, p: Person, s: string): Asked {
       return { t, lines: aloud(world, p, Number(a ?? 5900)) };
     case 'write':
       return { t, signs: signs(world, Number(a ?? 0)) };
+    case 'again':
+      return { t, which: (a ?? 'row') as Relic };
     case 'book':
       return { t };
     case 'show':

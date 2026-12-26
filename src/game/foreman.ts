@@ -5,7 +5,7 @@
  */
 import type { Layer } from '../ruin/types.ts';
 import type { Support } from '../text/types.ts';
-import { goesOn } from './dig.ts';
+import { goesOn, thingsIn } from './dig.ts';
 import { layerAt } from './layers.ts';
 import { ON_THE_SURFACE } from './rules.ts';
 import type { State, TeamState } from './state.ts';
@@ -31,6 +31,8 @@ const GOAL = ['That is as deep as you wanted it.', 'We are down where you said. 
 const WALKED = ['We have walked all of it, in lines, like people who have lost a ring.', 'You see the walls best in the evening, when the sun is low. I have drawn what I saw.', 'Walked and drawn. The goats helped.', 'Some of these lines are walls. Some are only where the sheep go.'];
 const WASHED = ['The rain has had the earth off it. It was not lying there when we first came.', 'In a gully, and the gully is new. Rain works for nothing.', 'The winter has dug there before us.', 'Washed out. Another few winters and the river would have had it.'];
 const FOREST = ['Under these trees one sees one tree at a time. I have drawn what there was.', 'Roots, moss, and now and then a stone that is too straight.'];
+/** What he sees and no more: whose they were he would not know. */
+const BENCHES = ['Benches of clay along the walls, and too low for grown men. I sat down on one. It took two people to get me up.', 'A room with a bench all round it, no higher than my knee. Too low for grown men. My nephew fits.', 'There are benches here for people half as high as we are.', 'Low benches along the walls. The men have tried every one of them and none was made for them.', 'Somebody has built benches and forgotten that people have legs.'];
 const FIRE_AND_ARROWS = ['Arrowheads in the ash. I have stopped asking what happened here.', 'Points, bent ones. They were shot, not dropped.'];
 
 /** By what it is written on, and always the same prejudice: he has never been right about one of them. */
@@ -70,8 +72,13 @@ export function foremanSays(t: Table, s: State, team: TeamState, r: TeamReport):
   if (r.contexts.length === 0) return team.clearing > 0 || r.to === undefined ? say(team.road > 0 || team.clearing <= 0 ? ROAD : CLEARING_, 'road') : say(NOTHING, 'nothing');
   const written = r.pieces.map((p) => t.ruins.find(s.pieces[p]!.find)!.support);
   const layers = r.contexts.map((c) => layerAt(t, s.contexts[c]!));
+  // He says it once of a room, and before anything else.
+  const low = r.contexts.filter((c) => !s.benches.includes(c) && thingsIn(t, s, s.contexts[c]!).some((x) => x.thing === 'seat'));
+  s.benches = [...s.benches, ...low];
+  const benches = low.length > 0 ? `${say(BENCHES, 'benches')} ` : '';
   // What he talks about is what was most of the week, but writing, fire and the dead come first.
-  if (written.length > 0) return say(WRITTEN[written[0]!] ?? ['Something with writing. It is in your box.'], `written ${written[0]}`);
+  if (written.length > 0) return benches + say(WRITTEN[written[0]!] ?? ['Something with writing. It is in your box.'], `written ${written[0]}`);
+  if (benches !== '') return benches.trim();
   if (r.done && layers.at(-1)!.soil === 'virgin soil') return say(GROUND, 'ground');
   const arrows = layers.some((l) => l.ash > 0.25 && l.things.some((x) => x.thing === 'arrow'));
   if (arrows) return say(FIRE_AND_ARROWS, 'arrows');

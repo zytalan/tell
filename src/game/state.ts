@@ -127,6 +127,8 @@ export interface State {
   walkedIn: number[];
   pits: PitState[];
   contexts: ContextState[];
+  /** Rooms with low benches of which the foreman has spoken. */
+  benches: ContextId[];
   layers: LayerState[];
   /** Per mound its layers from the top down. */
   order: LayerId[][];
@@ -140,6 +142,8 @@ export interface State {
   endings: Map<string, string>;
   equations: { word: string; known?: KnownId; mound?: MoundId; hand: 'pencil' | 'ink' }[];
   laws: { from: number; to: number; rule: string }[];
+  /** Signs of two scripts that are one: `values` has the same for both. */
+  pairs: [TypeId, TypeId][];
   facts: Fact[];
   reports: ReportState[];
   /** Pieces of work the student has done this year. */
@@ -148,7 +152,8 @@ export interface State {
   /** The evening on which somebody else opened. */
   gone: When | undefined;
   letters: LetterState[];
-  published: { year: number; what: Publication; text: Said }[];
+  /** `sheet`: the first of the scripts that are the same as the one it is about. */
+  published: { year: number; what: Publication; text: Said; sheet?: number }[];
   /** The rival has not written yet about what was published this spring. */
   rival: { script: number } | undefined;
   chances: (number[] | undefined)[];
@@ -168,6 +173,7 @@ export function fresh(t: Table): State {
     walkedIn: t.mounds.map(() => 0),
     pits: [],
     contexts: [],
+    benches: [],
     layers: [],
     order: t.mounds.map(() => []),
     pieces: [],
@@ -180,6 +186,7 @@ export function fresh(t: Table): State {
     endings: new Map(),
     equations: [],
     laws: [],
+    pairs: [],
     facts: [],
     reports: [],
     worked: 0,

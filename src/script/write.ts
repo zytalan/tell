@@ -59,6 +59,9 @@ interface Item {
 /** Words younger than the spelling are written with the signs as they were said when the word came up, to so many years. */
 const ERA = 160;
 
+/** How terse a lesson is. It is not on the scale: an account has the sign instead of the word, a lesson has both, the sign and beside it the whole word in sounds. */
+const LESSON = 2;
+
 const sound = (form: Form): Reading => ({ t: 'sound', form });
 
 export class Writing {
@@ -224,7 +227,8 @@ export class Writing {
     const id = t.concept ?? '';
     const known = hasConcept(id) ? Math.sqrt(concept(id).freq) / 10 : 0;
     const out: SignToken[] = [];
-    if (word && terse > 0 && hash01(this.key, 'word sign', script.id, id) < 0.12 + terse * (0.72 + 0.5 * known)) {
+    if (word && terse === LESSON) out.push({ sign: word.sign, reading: { t: 'word', concept: id }, word: 0, span: [d.at[d.from]!, d.at[d.to]!] }, ...this.put(d.speller.spell(d.old, taste), d, s));
+    else if (word && terse > 0 && hash01(this.key, 'word sign', script.id, id) < 0.12 + terse * (0.72 + 0.5 * known)) {
       if (d.from > 0) out.push(...this.put(d.speller.spell(d.old.slice(0, d.from), taste), d, s));
       out.push({ sign: word.sign, reading: { t: 'word', concept: id }, word: 0, span: [d.at[d.from]!, d.at[d.to]!] });
       const helped = hash01(this.key, 'helped', script.id, id) < (word.main ? 0.12 : 0.8);
@@ -245,7 +249,7 @@ export class Writing {
     if (t.name) field = classOfName(t.name, t.name.t === 'person' && this.history.persons[t.name.id]!.sex === 'f', t.name.t === 'landmark' ? this.planet.landmarks[t.name.id]!.kind : undefined);
     else if (t.concept !== undefined) {
       const f = classOf(t.concept);
-      if (f && hash01(this.key, 'class', script.id, t.concept) < (word && out.some((x) => x.sign === word.sign) ? 0.08 : 0.5)) field = f;
+      if (f && (terse === LESSON || hash01(this.key, 'class', script.id, t.concept) < (word && out.some((x) => x.sign === word.sign) ? 0.08 : 0.5))) field = f;
     }
     const sign = field === undefined ? undefined : (s.classes.get(field) ?? (t.name && field === 'woman' ? s.classes.get('person') : undefined));
     if (sign === undefined) return out;
@@ -278,7 +282,7 @@ export class Writing {
   }
 
   /** What the clerk makes of the words beside figures, by their place in the text. */
-  private entries(words: readonly WordToken[], s: School, year: number, scribe: Scribe, { counted = [], office, deed = false, terse = 0.5 }: WriteOptions): Map<number, Item> {
+  private entries(words: readonly WordToken[], s: School, year: number, scribe: Scribe, { counted = [], office, deed = false, terse = 0.5, lesson = false }: WriteOptions): Map<number, Item> {
     const out = new Map<number, Item>();
     if (!office || s.script.numerals.units.length === 0) return out;
     const { script, kind } = s;
@@ -304,9 +308,9 @@ export class Writing {
     for (const { figure: [from, to], n } of counted) for (let i = from; i < to; i++) out.set(i, { spelled: sworn, figure: { n, here: i === (sworn ? to - 1 : from) } });
     const since = kind === 'logosyllabic' ? inForce(script.kind, year)!.from : script.born;
     const begun = state < 0 ? since : (ch.state(state).writing.find((x) => x.tradition === script.tradition && x.from <= year && year < Math.max(x.to, x.from + 1))?.from ?? since);
-    const way = entryOf({ key: this.key, script, kind, year, since, state, begun: Math.max(since, begun), office, size: ch.populationOf(office.town, year), scribe });
-    // Only a storehouse leaves out words: what is sworn to or sent abroad has to be read aloud.
-    const laconic = terse >= 0.9;
+    const way: Way = lesson ? 'both' : entryOf({ key: this.key, script, kind, year, since, state, begun: Math.max(since, begun), office, size: ch.populationOf(office.town, year), scribe });
+    // Only a storehouse leaves out words: what is sworn to or sent abroad has to be read aloud. Pupils learn the ware, not the jar.
+    const laconic = terse >= 0.9 || lesson;
     const put = (word: number, id: ConceptId, how: Way, beside: number): void => {
       const sign = known.get(id);
       if (sign === undefined || how === 'word') out.set(word, { spelled: true });
@@ -314,15 +318,15 @@ export class Writing {
     };
     for (const { concept: id, noun, unit, figure } of counted) {
       put(noun, id, way, figure[0]);
-      if (unit) put(unit.word, unit.concept, measuresBySign(this.key, script) && laconic ? 'picture' : way, figure[0]);
+      if (unit) put(unit.word, unit.concept, laconic && (lesson || measuresBySign(this.key, script)) ? 'picture' : way, figure[0]);
     }
-    const how = laconic && sum ? totalOf(this.key, script, office) : 'word';
+    const how = laconic && sum ? (lesson ? 'both' : totalOf(this.key, script, office)) : 'word';
     if (sum && how !== 'word') words.forEach((t, i) => t.func === 'total' && out.set(i, { spelled: how === 'both', sign: sum, side: 'before' }));
     return out;
   }
 
   write(words: readonly WordToken[], script: Script, lect: LectId, year: number, scribe: Scribe, how: WriteOptions): SignToken[] {
-    const { terse = 0.5 } = how;
+    const terse = how.lesson ? LESSON : (how.terse ?? 0.5);
     const s = this.school(script, lect, year);
     const entries = this.entries(words, s, year, scribe, how);
     const out: SignToken[] = [];
@@ -376,7 +380,10 @@ export class Writing {
 
   private token(t: WordToken, s: School, year: number, scribe: Scribe, terse: number, green: number): SignToken[] {
     const value = t.num ?? (t.concept !== undefined && terse > 0.3 && hasConcept(t.concept) && t.morphs.length === 1 ? concept(t.concept).value : undefined);
-    if (value !== undefined && s.script.numerals.units.length > 0) return writeNumber(value, s.script.numerals).map(({ n, sign }) => ({ sign, reading: { t: 'num', n }, word: 0 }));
+    if (value !== undefined && s.script.numerals.units.length > 0) {
+      const figure = writeNumber(value, s.script.numerals).map(({ n, sign }): SignToken => ({ sign, reading: { t: 'num', n }, word: 0 }));
+      return terse === LESSON && s.kind !== 'proto' ? [...this.saidNumber(t, s, year, scribe, green), ...figure] : figure;
+    }
     if (s.kind === 'proto') return this.picture(t, s, year);
     return this.spellOut(t, s, year, scribe, terse, green);
   }

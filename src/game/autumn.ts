@@ -23,9 +23,61 @@ export function notebookOf(s: State, joins: Notebook['joins'] = []): Notebook {
     endings: s.endings,
     equations: s.equations,
     laws: s.laws,
+    pairs: s.pairs,
     joins,
     facts: s.facts,
   };
+}
+
+// -- One sign in two scripts ---------------------------------------------------------------------------------------------
+
+/** The sign itself and all that it has been put beside, in however many scripts. */
+function fellows(s: State, type: number): number[] {
+  const out = [type];
+  for (const x of out) for (const [a, b] of s.pairs) for (const y of a === x ? [b] : b === x ? [a] : []) if (!out.includes(y)) out.push(y);
+  return out;
+}
+
+/** A value holds for a sign and its fellows. */
+function setValue(s: State, type: number, value: { value: Value; hand: 'pencil' | 'ink' } | undefined): void {
+  for (const x of fellows(s, type)) {
+    if (value === undefined) s.values.delete(x);
+    else s.values.set(x, value);
+  }
+}
+
+/** Puts signs beside each other. Of two values the one in ink holds, and of two in the same hand that of the first sign. */
+function pair(s: State, d: Desk, pairs: readonly (readonly [number, number])[]): string | undefined {
+  const script = (type: number): number | undefined => (isType(d, type) ? d.signs.types[type]!.script : undefined);
+  if (pairs.length === 0) return 'Nothing has been laid beside anything.';
+  for (const [a, b] of pairs) {
+    if (script(a) === undefined || script(b) === undefined) return 'There is no such sign in the list.';
+    if (script(a) === script(b)) return 'Two signs of one script are put together, not beside each other.';
+  }
+  // What is laid beside a sign now takes the place of what lay there from the same script.
+  const anew = new Set(pairs.flatMap(([a, b]) => [`${a} ${script(b)}`, `${b} ${script(a)}`]));
+  s.pairs = s.pairs.filter(([x, y]) => !anew.has(`${x} ${script(y)}`) && !anew.has(`${y} ${script(x)}`));
+  for (const [a, b] of pairs) {
+    const [p, q] = [s.values.get(a), s.values.get(b)];
+    s.pairs = [...s.pairs, [a, b]];
+    const value = p && (p.hand === 'ink' || q?.hand !== 'ink') ? p : q;
+    if (value) setValue(s, a, value);
+  }
+  return undefined;
+}
+
+/** Scripts of which most signs in use have a fellow in this one: they are one script in another hand. The first of them stands for all. */
+export function sameSheet(s: State, d: Desk, script: number): number {
+  const seen = [script];
+  for (const x of seen) {
+    const by = new Map<number, number>();
+    for (const [a, b] of s.pairs) {
+      const [p, q] = [d.signs.types[a]!.script, d.signs.types[b]!.script];
+      if (p === x || q === x) by.set(p === x ? q : p, (by.get(p === x ? q : p) ?? 0) + 1);
+    }
+    for (const [y, n] of by) if (n >= 5 && !seen.includes(y)) seen.push(y);
+  }
+  return Math.min(...seen);
 }
 
 const isType = (d: Desk, type: number): boolean => (d.signs.types[type]?.members.length ?? 0) > 0;
@@ -36,8 +88,14 @@ export function write(t: Table, s: State, desk: () => Desk, drawer: Drawer, a: A
   switch (a.t) {
     case 'value':
       if (!isType(desk(), a.type)) return 'There is no such sign in the list.';
-      if (a.value === undefined) s.values.delete(a.type);
-      else s.values.set(a.type, { value: a.value, hand: a.hand ?? 'ink' });
+      setValue(s, a.type, a.value && { value: a.value, hand: a.hand ?? 'ink' });
+      return undefined;
+    case 'pair':
+      return pair(s, desk(), a.pairs);
+    case 'unpair':
+      if (!s.pairs.some((p) => p.includes(a.type))) return 'It stands beside no other.';
+      // What was written down stays with both: only from now on each goes its own way.
+      s.pairs = s.pairs.filter((p) => !p.includes(a.type));
       return undefined;
     case 'meaning':
       if (!isWord(desk(), a.word)) return 'There is no such word.';
@@ -78,6 +136,7 @@ export function write(t: Table, s: State, desk: () => Desk, drawer: Drawer, a: A
     case 'merge':
       if (a.into === a.type || !isType(desk(), a.into) || !isType(desk(), a.type)) return 'There are no two such signs in the list.';
       s.desk.push({ t: 'merge', into: a.into, type: a.type });
+      s.pairs = s.pairs.map(([x, y]): [number, number] => [x === a.type ? a.into : x, y === a.type ? a.into : y]).filter((p, i, all) => all.findIndex((q) => q[0] === p[0] && q[1] === p[1]) === i);
       return undefined;
     case 'split': {
       const { typeOf, types } = desk().signs;
@@ -229,5 +288,5 @@ export function jotDown(s: State, d: Desk, report: number): string | undefined {
 }
 
 function put(s: State, type: number, value: Value): void {
-  if (s.values.get(type)?.hand !== 'ink') s.values.set(type, { value, hand: 'pencil' });
+  if (s.values.get(type)?.hand !== 'ink') setValue(s, type, { value, hand: 'pencil' });
 }

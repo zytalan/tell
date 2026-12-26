@@ -8,12 +8,12 @@
   --shade: #d3dbd2;
   --ink: #1c2220;
   --ink-2: #4c5852;
-  --ink-3: #66726b;
+  --ink-3: #5c6761;
   --hair: #97a39a;
   --plate: #0a0b0b;
   --ivory: #dad7cc;
   --ivory-2: #8e8c84;
-  --accent: #9a5b25;
+  --accent: #935622;
   --lift: 0 0 1px rgb(28 34 32 / 0.35), -10px 0 34px -14px rgb(28 34 32 / 0.34);
 
   --read: 'Gentium Book Plus', 'Sounds', Georgia, serif;
@@ -39,6 +39,10 @@
 
 * {
   box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 html,

@@ -23,7 +23,8 @@ export interface Kept {
   genres: Genre[][];
 }
 
-const FOLDER = join(import.meta.dirname, '..', 'out', 'cache', 'desks');
+/** `DESKS` names another set of them, so that desks of two states of the world can be kept side by side. */
+const FOLDER = join(import.meta.dirname, '..', 'out', 'cache', process.env.DESKS ?? 'desks');
 const LAST = 8;
 
 /** The desk at the end of the winter of a year (1 to 8). */

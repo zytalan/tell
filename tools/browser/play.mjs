@@ -40,6 +40,8 @@ const text = (selector) => page.locator(selector).first().innerText();
 const times = {};
 /** Click, and wait until the page says something else at `where`: milliseconds from the hand to the new picture. */
 async function timed(name, button, where) {
+  // While something is still being done the way on is closed.
+  await page.waitForFunction((b) => [...document.querySelectorAll('button, a')].some((x) => x.textContent.trim() === b && !x.disabled), button, { timeout: 60000 }).catch(() => undefined);
   const was = await text(where);
   const ms = await page.evaluate(
     ([b, w, before]) =>
@@ -136,16 +138,21 @@ const button = (name) => page.getByRole('button', { name, exact: true });
 
 /** What is asked in a winter: how the sentence goes on, and what is chosen then. A part of it in every winter, so that all come. */
 const ASK = [
-  ['about …', '.choosing .many button'],
-  ['for a story'],
-  ['the hills'],
-  ['show her the signs', undefined, 'show him the signs'],
-  ['leave her a notebook and a pencil', undefined, 'leave him a notebook and a pencil'],
-  ['how one says …', '.choosing .sentences button:not(.had)'],
-  ['how the story goes on'],
-  ['read to her from …', '.choosing .to-read button:not(.photo)', 'read to him from …'],
-  ['ask for nothing, and sit'],
+  [/^about …$/, '.choosing .many button:not(.had)'],
+  [/^for a story$/],
+  [/^ask for nothing, and sit$/],
+  [/^what this is …$/, '.choosing .pictures .lesson button'],
+  [/ again$/],
+  [/^leave h.. a notebook and a pencil$/],
+  [/^how one says …$/, '.choosing .sentences button:not(.had)'],
+  [/^the (hills|rivers|stars|months|gods)/],
+  [/^how the story goes on$/],
+  [/^read to h.. from …$/, '.choosing .to-read button:not(.photo)'],
+  [/^show h.. the signs$/],
+  [/^people$/],
 ];
+/** Kinds of evenings that have been. */
+const asked = new Map();
 
 /** Six evenings, or as many as somebody opens. What is said comes at once: how long it takes otherwise is for a reader. */
 const winter = async (year) => {
@@ -153,16 +160,24 @@ const winter = async (year) => {
     if (await page.locator('.nobody').count()) break;
     await page.waitForSelector('.choosing .end');
     // The desk may still be being laid out: what is read and shown comes from there.
+    await page.waitForFunction(() => !document.querySelector('.choosing .laying'), undefined, { timeout: 120000 }).catch(() => wrong.push(`winter ${year}: the tablets were never laid out`));
+    // What has been asked for least, and what stands at the top of it.
     const ends = await page.locator('.choosing .end').allInnerTexts();
-    const [how, then, or] = ASK.map((_, i) => ASK[(i + k + (year - 1) * 4) % ASK.length]).find(([a, , b]) => ends.includes(a) || ends.includes(b));
-    await page.locator('.choosing .end').getByText(ends.includes(how) ? how : or, { exact: true }).click();
-    if (then) await page.locator(then).nth(Math.min(k, (await page.locator(then).count()) - 1)).click();
+    const [how, then] = ASK.map((x, i) => [x, asked.get(i) ?? 0, i]).filter(([[a]]) => ends.some((e) => a.test(e))).sort((a, b) => a[1] - b[1] || a[2] - b[2])[0][0];
+    const no = ASK.findIndex(([a]) => a === how);
+    const name = ends.filter((e) => how.test(e))[(asked.get(no) ?? 0) % ends.filter((e) => how.test(e)).length];
+    asked.set(no, (asked.get(no) ?? 0) + 1);
+    await page.locator('.choosing .end').getByText(name, { exact: true }).click();
+    if (then) for (let i = 0; i < (/what this is/.test(name) ? 4 : 1); i++) await page.locator(then).nth(Math.min(i, (await page.locator(then).count()) - 1)).click();
+    if ((asked.get(no) ?? 0) === 1) await shot(`asked-${String(how).replace(/[^a-z]+/gi, '-').replace(/^-|-$/g, '')}`);
     const t = Date.now();
     await button('Go in').click();
     await page.waitForSelector('.telling .breath', { timeout: 60000 });
     (times['an evening'] ??= []).push(Date.now() - t);
-    if (k < 2) await page.waitForTimeout(3500);
-    if (k === 1) await shot(`house-${year}`);
+    // A rhyme is said slowly: it is looked at while it is being said.
+    const rhyme = await page.locator('.telling .rhyme').count();
+    if (k < 2 || rhyme) await page.waitForTimeout(rhyme ? 9000 : 3500);
+    if (k === 1 || rhyme) await shot(`house-${year}${rhyme ? '-rhyme' : ''}`);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.house.talking'), undefined, { timeout: 60000 });
     if (!(await button('Another evening').count())) break;
@@ -320,6 +335,17 @@ const decipher = async (year) => {
   await page.waitForTimeout(500);
 };
 
+/** The sheets that nothing else has opened: every one of them has something on it, with a sign or a word in hand. */
+const leaf = async (year) => {
+  for (const name of ['Signs', 'Words', 'Told', 'Laws', 'Order', 'Texts']) {
+    await sheet(name);
+    await page.waitForTimeout(250);
+    if (!(await page.locator('.leaf h1').count())) wrong.push(`year ${year}: ${name} is empty`);
+    if (name === 'Signs') for (const how of await page.locator('.signs-sheet .kinds button').all()) await how.click();
+    if (year === 1 || year % 4 === 0) await shot(`${name.toLowerCase()}-${year}`);
+  }
+};
+
 for (let year = 1; year <= years; year++) {
   await summer(year);
   await page.locator('.between button').click();
@@ -335,6 +361,7 @@ for (let year = 1; year <= years; year++) {
   await refused();
   await decipher(year);
   await refused();
+  await leaf(year);
   await shot(`desk-${year}`);
   await page.locator('.dig .step').click();
   await page.waitForSelector('.between');
@@ -364,6 +391,7 @@ for (let year = 1; year <= years; year++) {
   }
 }
 
+console.log(`evenings: ${[...asked].map(([i, x]) => `${String(ASK[i][0]).replace(/[\/^$]/g, '')} ${x}`).join(', ')}`);
 for (const [name, list] of Object.entries(times)) console.log(`${name.padEnd(18)} ${list.map((x) => Math.round(x)).join(' ')} ms`);
 if (refusals.length) console.log(`refused: ${[...new Set(refusals)].join(' | ')}`);
 console.log(wrong.length ? `complaints of the page:\n${[...new Set(wrong)].slice(0, 12).join('\n')}` : 'no complaints of the page');

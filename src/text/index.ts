@@ -87,7 +87,7 @@ export function makeWriters(planet: Planet, history: History, names: Names = pla
     const page = new Page();
     note.write(page, desk.scene(note));
     page.finish();
-    return { utterances: page.utterances, english: translate(page.utterances, names, page.hearsay), title: page.title, claims: page.claims };
+    return { utterances: page.utterances, english: translate(page.utterances, names, page.hearsay), title: page.title, claims: page.claims, ...(page.lesson ? { lesson: true as const } : {}) };
   };
 
   return { plansOf, plan: (id: DocId) => plansOf(Math.floor(id / TOWN))[id % TOWN]!, compose };

@@ -226,7 +226,8 @@ function Signs({ r }: Page) {
         </ul>
       </Verso>
       <Recto>
-        <p class="running two-ways">
+        {/* Nothing to choose between where nothing was read. */}
+        <p class="running two-ways" hidden={r.readings.best.length === 0 && r.readings.strangest.length === 0}>
           <button type="button" aria-pressed={!other} onClick={() => setOther(false)}>
             Read best
           </button>

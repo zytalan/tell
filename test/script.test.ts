@@ -204,7 +204,7 @@ describe('pictures of wares', () => {
     expect(faults(versions, ({ d, v, tokens, at }) => {
       const drawn = tokens.filter((t) => t.reading.t === 'goods');
       if (drawn.length === 0) return false;
-      if (!LISTS.has(d.plan.genre)) return `${at}: a picture in a ${d.plan.genre}`;
+      if (!LISTS.has(d.plan.genre) && !d.lesson) return `${at}: a picture in a ${d.plan.genre}`;
       const counted = kit.countedIn(d.utterances, v.words);
       return faults(drawn, (t) => {
         n++;
@@ -239,6 +239,84 @@ describe('pictures of wares', () => {
     expect(a.texts + b.texts).toBe(keys.texts);
     expect(sum(a) + sum(b)).toBe(sum(keys));
   });
+});
+
+describe('the row of signs', () => {
+  const rows = worlds.flatMap((w) =>
+    w.scripts.scripts.flatMap((s) => {
+      const year = Math.min(s.died - 1, (s.schools?.from ?? s.born) + 40);
+      const { lect } = s.standards.filter((x) => x.from <= year).at(-1) ?? { lect: s.lect };
+      const row = kindAt(s, year) === 'proto' ? [] : w.scripts.row(s.id, lect, year);
+      return row.length > 0 ? [{ w, s, lect, year, row, at: `${w.seed}, script ${s.id} in ${year}` }] : [];
+    }),
+  );
+
+  it('has every sign that says something once, and nothing else', () => {
+    expect(rows.length).toBeGreaterThan(15);
+    expect(faults(rows, ({ w, s, lect, year, row, at }) => {
+      const mine = row.flat().map((x) => x.sign);
+      if (new Set(mine).size !== mine.length) return `${at}: a sign stands twice`;
+      const known = new Set(w.scripts.sounds(s.id, lect, year, 'learnt').filter((v) => (v.form !== '' || v.mark) && alive(w.scripts.sign(v.sign), year)).map((v) => v.sign));
+      return (known.size !== mine.length || mine.some((id) => !known.has(id))) && `${at}: ${mine.length} signs in the row, ${known.size} that say something`;
+    })).toEqual([]);
+  });
+
+  it('can be sung where teachers have thought of it: one consonant, the vowels always in the same order', () => {
+    const sung = worlds.flatMap((w) => w.scripts.scripts.filter((s) => s.schools?.rows && s.schools.from > s.born).map((s) => ({ w, s, at: `${w.seed}, script ${s.id}` })));
+    expect(sung.length).toBeGreaterThan(3);
+    // And some never do.
+    expect(worlds.some((w) => w.scripts.scripts.some((s) => s.schools && !s.schools.rows))).toBe(true);
+    let lines = 0;
+    expect(faults(sung, ({ w, s, at }) => {
+      const { from, rows: song } = s.schools!;
+      const says = (id: number): string => now(w.scripts.sign(id), from).filter((r) => r.reading.t === 'sound').sort((a, b) => b.weight - a.weight).map((r) => kit.plainForm((r.reading as { form: string }).form))[0]!;
+      const open = song!.map((l) => l.map(says)).filter((l) => l.every((x) => x.length === 2 && !kit.isVowel(x.charCodeAt(0)) && kit.isVowel(x.charCodeAt(1))));
+      const after = new Map<string, Set<string>>();
+      const heard = new Set<string>();
+      for (const l of open) {
+        lines++;
+        if (l.some((x) => x[0] !== l[0]![0])) return `${at}: two consonants in one line`;
+        // The second signs for a sound stand at the end and keep no order.
+        if (l.some((x) => heard.has(x))) continue;
+        for (const x of l) heard.add(x);
+        l.forEach((x, i) => l.slice(i + 1).forEach((y) => after.set(x[1]!, (after.get(x[1]!) ?? new Set()).add(y[1]!))));
+      }
+      return [...after].some(([x, ys]) => [...ys].some((y) => after.get(y)?.has(x))) && `${at}: the vowels change places`;
+    })).toEqual([]);
+    expect(lines).toBeGreaterThan(40);
+  });
+
+  it('keeps its order from one century to the next and in the daughter scripts', () => {
+    expect(faults(rows, ({ w, s, lect, year, row, at }) => {
+      const later = w.scripts.row(s.id, lect, Math.min(s.died - 1, year + 300)).flat().filter((x) => x.on === undefined).map((x) => x.sign);
+      const before = row.flat().filter((x) => x.on === undefined).map((x) => x.sign);
+      return before.filter((x) => later.includes(x)).join() !== later.filter((x) => before.includes(x)).join() && `${at}: another order 300 years later`;
+    })).toEqual([]);
+    const daughters = worlds.flatMap((w) => w.scripts.scripts.filter((s) => s.parent >= 0).map((s) => ({ w, s })));
+    expect(faults(daughters, ({ w, s }) => {
+      const mother = kit.orderIn(w.scripts.scripts[s.parent]!, s.born);
+      const of = kit.orderIn(s, s.born).flatMap((id) => {
+        const x = w.scripts.sign(id);
+        return x.origin.t === 'borrowed' && x.born === s.born && now(x, s.born).some((r) => r.reading.t === 'sound') ? [mother.indexOf(x.origin.of)] : [];
+      });
+      return of.some((x, i) => i > 0 && x < of[i - 1]!) && `${w.seed}, script ${s.id}: another order than in script ${s.parent}`;
+    })).toEqual([]);
+  });
+
+  it('is written down with slips by children, and by masters without', () => {
+    let slips = 0;
+    expect(faults(rows, ({ w, s, lect, year, row, at }) => {
+      const what = { from: 0, most: 40, wide: 8, salt: 'test' };
+      const signs = row.flat().filter((x) => x.on === undefined).slice(0, 40).map((x) => x.sign);
+      const right = w.scripts.recite(s.id, lect, year, MASTER, what).flatMap((x) => (x.word || x.signs.length > 1 ? [] : x.signs)).map((t) => t.sign);
+      if (right.join() !== signs.join()) return `${at}: a master writes another row`;
+      const child = w.scripts.recite(s.id, lect, year, { training: 0.1, care: 0.1, hand: 'a child' }, { ...what, most: 100 });
+      slips += child.filter((x) => x.signs.some((t) => t.slip)).length;
+      const free = child.slice(0, signs.length).findIndex((x, i) => x.signs[0]!.sign !== signs[i]);
+      return free >= 0 && !child.slice(0, free + 1).some((x) => x.signs.some((t) => t.slip)) && `${at}: a mistake that nobody marks`;
+    })).toEqual([]);
+    expect(slips).toBeGreaterThan(20);
+  }, 60_000);
 });
 
 describe('figures', () => {

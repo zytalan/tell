@@ -16,7 +16,7 @@ import {
   I, a, against, along, always, and, asks, at, before, behind, c, can, cannot, did, do_, does, dont, during, for_, from, gap, has, he, if_, is, it, may, more, much, my, named, not, of, on, our, over, pl, r, rel, some, that, the, thepl, they, this1, this_, to, under, until,
   wants, was, we, when, who, will, with_, you, your,
 } from './say.ts';
-import { MODELS } from './school.ts';
+import { MODELS } from './lessons.ts';
 import { dated, ref, seen_, signsOver, type Sign } from './signs.ts';
 import { crown, idOf, men, townName, work } from './tidings.ts';
 import type { Support } from './types.ts';

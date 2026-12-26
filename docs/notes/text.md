@@ -30,6 +30,7 @@ Nothing about a town may depend on whether another town was asked for before. Th
 | `english.ts` | the interlingua in English |
 | `corpus.ts` | the text in words and signs: hands the words to the scribe with what he has to know (see scripts.md) |
 | `counted.ts` | which words of a line are a number, a measure and what is counted, so that the clerk can draw it |
+| `rows.ts` | puts the signs of a row among the words of a school tablet, and says in English what stands there |
 | `keys.ts` | what a decipherer has to hold on to, counted over documents; knows the truth, so it is for commands only |
 
 Chapters (each a function of a `Desk`, registered in `index.ts`):
@@ -45,6 +46,13 @@ Chapters (each a function of a `Desk`, registered in `index.ts`):
 | `orders.ts` | letter-royal within a state: governor to king and back |
 | `treaties.ts` | treaty, one copy in each capital; the twins differ in wording, because each side has the other ask for peace |
 | `laws.ts` | law (a people has its stable paragraphs, a king his additions) and boundary (frontier, grant, stone of a field) |
+| `school.ts` (with `schoolhouse.ts`, `lessons.ts`) | school: the houses, the course, letters home, reports, wisdom |
+| `songs.ts`, `myths.ts`, `signs.ts` | hymn, lament; myth; omen |
+| `spells.ts`, `gifts.ts` | curse, prayer; dedication |
+| `sayings.ts`, `recipes.ts` | proverb (kept by the school chapter); recipe |
+| `tombs.ts`, `walls.ts` | epitaph; graffito and last-word |
+
+`evenings.ts` (with `legend.ts`) is no chapter: it is the long story that the last speaker tells in winter.
 
 ## Notes and pages
 
@@ -61,6 +69,24 @@ Chapters (each a function of a `Desk`, registered in `index.ts`):
   A chapter need not check that.
 - A claim belongs to the utterance before it: `p.say(...).claim('quantity', 'inflated', truth, { event })`. Whoever lets an author
   lie, err or keep silent must say so with a claim. `true` claims are for the questions of the game: what a text can prove.
+
+## Schools
+
+**A school is a house with a lifetime** (`schoolsOf(lore, town)` in `schoolhouse.ts`, a function of the history alone, so that the ruins can ask for it too). Towns that need clerks have
+one, now and then, for 17 to 45 years, a capital up to three side by side; some generations have none, or their school left nothing. The floor is renewed every 8 to 16 years, and only the last
+layers count. A school may end when the town is burnt (`end`).
+
+**What lies there** (`schoolhouse` in `school.ts`): 15 to 60 pieces, more than half of them from the last class. Clay is kneaded again and again, so what is left over of thirty years is little;
+where there is no clay children write on sherds and bones, and only the last class on something better. Every pupil goes through the course (`COURSE`): the row of signs, numbers and wares first,
+then words by subject, roads, gods, sums, then lines of real texts, sayings, riddles and old letters of kings. Pupils and teacher have names inside the house (`town/house/floor/pupil3`), so their hands are the same from piece to piece.
+
+- **A row is not a sentence.** `{ t: 'signs', row }` is an utterance that says nothing (`realise` gives no words for it); it only says which stretch of the row was set. The scribe writes the signs
+  (`Scripts.recite`), `withRows` puts them among the words as tokens with `lexeme: -1`, and the English line is made from what really stands there, with what is left out or swapped. So the writers still know no signs.
+- `Composition.lesson` marks lists in which numbers and wares are written with everything that helps: word, picture, measure, figure.
+- Before a tradition writes sounds (`soundsFrom`) there is a row of pictures, numbers, wares and sums, and nothing else.
+- Two scripts in one town: the row of one with its fellow of the other beside it (`otherWriting`).
+
+Schools are 7 % of all documents (seed a 4263 of 60998), and the archive has grown by 5 to 8 % through them.
 
 ## Usage: why unknown writing can be read
 

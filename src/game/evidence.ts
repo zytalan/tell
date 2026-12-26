@@ -9,6 +9,7 @@ import { bounds } from '../script/draw.ts';
 import type { Glyph, SignToken } from '../script/types.ts';
 import type { State } from './state.ts';
 import type { Table } from './table.ts';
+import { rhymesOf } from './winter.ts';
 
 /** Below this nobody sees more than that something stood there. */
 const TRACE = 0.06;
@@ -220,5 +221,6 @@ export function evidenceOf(t: Table, s: State, d: Drawings): Evidence {
   const mounds: Mound[] = t.mounds.map((m) => ({ id: m.id, name: m.name, far: t.mounds.map((o) => Math.round(t.assay.km(o.site, t.world.history.settlements[m.site]!.cell))) }));
   const sources: Source[] = s.sources.map(({ kind, title }, id) => ({ id, kind, title }));
   const words: KnownWord[] = s.words.map(({ source, form, means }, id) => ({ id, source, form, means }));
-  return { pieces: d.pieces.map((p) => ({ ...p, layer: layerOf(p.id) })), specimens: d.specimens, mounds, sources, words };
+  const rhymes = rhymesOf(s);
+  return { pieces: d.pieces.map((p) => ({ ...p, layer: layerOf(p.id) })), specimens: d.specimens, mounds, sources, words, ...(rhymes.length > 0 ? { rhymes } : {}) };
 }

@@ -3,8 +3,10 @@ import { hash01, Rng } from '../kernel/index.ts';
 import type { ConceptId } from '../history/types.ts';
 import { concept, CONCEPTS } from '../tongue/concepts/index.ts';
 import { ASIDES, NEVER, PROBES, QUIET, RARE, RECALL, SAYINGS, THREADS, type Thread } from './lines/index.ts';
+import { again, comesUp } from './rhyming.ts';
 import { close, open, word } from './scenes.ts';
 import type { Say, Telling, X } from './talk.ts';
+import type { Asked } from './types.ts';
 
 /** Whether this person has this thread to tell at all. */
 const mine = (x: X, th: Thread): boolean => (th.odds === undefined || x.chance(`thread/${th.id}`, th.odds / 100)) && (th.group === undefined || THREADS.find((o) => o.group === th.group && (o.odds === undefined || x.chance(`thread/${o.id}`, o.odds / 100)) && opens(x, o)) === th);
@@ -89,6 +91,16 @@ export function aside(t: Telling, about: readonly string[] = []): void {
   if (!thread(t, about, true) && !saying(t)) t.draw('quiet', QUIET);
 }
 
+/** The evening on which a rhyme is asked for that has come up before. It does not take the whole of it. */
+export function once(t: Telling, asked: Extract<Asked, { t: 'again' }>): void {
+  if (!t.mem.rhymes.has(asked.which)) return sit(t);
+  open(t);
+  const about = again(t, asked.which) ?? [];
+  if (t.lines.length < 20) thread(t, about, t.lines.length > 14);
+  if (t.lines.length < 14) aside(t, about);
+  close(t);
+}
+
 export function sit(t: Telling): void {
   const { x, mem } = t;
   mem.sits++;
@@ -98,7 +110,10 @@ export function sit(t: Telling): void {
   const long = 3 + (x.is('cheerful') || x.is('gentle') ? 1 : 0) - (x.is('brusque') ? 1 : 0) + rng.fork('long').between(0, 1);
   let about: readonly string[] = [];
   let told = 0;
+  // What nobody can ask for comes up when nothing is asked for: not as the first thing, and not every time.
+  const when = rng.fork('relic').between(0, 1);
   for (let i = 0; i < long && t.lines.length < 19; i++) {
+    if (i === when) about = comesUp(t) ?? about;
     const th = thread(t, about);
     if (!th) break;
     told++;

@@ -1,12 +1,13 @@
 /** The one colour of a world: a pigment that is mined in it. */
 import type { Rgb } from '../view/globe/painter.ts';
 
+/** Names and numbers stand in it, so by day each is dark enough to be read on paper: 4.5 to 1. */
 const PIGMENTS: Record<string, { day: string; night: string }> = {
-  malachite: { day: '#1b7a5b', night: '#4fb08d' },
+  malachite: { day: '#18735a', night: '#4fb08d' },
   lapis: { day: '#2a4a9a', night: '#7f9be0' },
   cinnabar: { day: '#b0382a', night: '#e0705f' },
-  orpiment: { day: '#96650c', night: '#d9a53c' },
-  ochre: { day: '#9a5b25', night: '#d69c60' },
+  orpiment: { day: '#8b5c0a', night: '#d9a53c' },
+  ochre: { day: '#935622', night: '#d69c60' },
   turquoise: { day: '#1f6c93', night: '#62adcf' },
 };
 

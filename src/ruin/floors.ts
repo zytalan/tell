@@ -7,6 +7,7 @@ import type { Chronicle } from '../history/query.ts';
 import type { ConceptId } from '../history/types.ts';
 import { bearing } from './country.ts';
 import type { Mound } from './mound.ts';
+import type { Schoolroom } from './schoolroom.ts';
 import type { QuarterKind, Soil, Square, Stratum, Thing } from './types.ts';
 
 const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'] as const;
@@ -54,7 +55,8 @@ export function soilOf(m: Mound, s: number, q: Square): Soil {
 /** How many of the dead of a year found nobody to bury them, per square. */
 const LYING = 0.16;
 
-export function thingsOn(ch: Chronicle, m: Mound, s: number, q: Square, rng: Rng): Thing[] {
+/** `taught` are the schools that stood on this square at some time. */
+export function thingsOn(ch: Chronicle, m: Mound, s: number, q: Square, rng: Rng, taught: readonly Schoolroom[] = []): Thing[] {
   const { site, town } = m;
   const x = site.strata[s]!;
   const n = site.plan.w * site.plan.h;
@@ -73,6 +75,8 @@ export function thingsOn(ch: Chronicle, m: Mound, s: number, q: Square, rng: Rng
   const kept = clamp(1 - m.gone[s * n + q]!, 0, 1);
 
   if (x.kind === 'occupation') {
+    const floors = taught.reduce((k, t) => k + (t.stratum === s ? t.floors.length : 0), 0);
+    if (floors > 0 && r.fork('benches').chance(kept)) out.push(...classroom(floors, r.fork('class')));
     const lives = (kept * (x.to - x.from)) / 30;
     everyday(put, kind, lives);
     if (kind === 'cemetery') graves(ch, m, x, kept, put);
@@ -104,6 +108,7 @@ export function thingsOn(ch: Chronicle, m: Mound, s: number, q: Square, rng: Rng
   if (x.kind !== 'destruction') return out;
 
   const e = x.event === undefined ? undefined : ch.event(x.event);
+  if (burnt && taught.some((t) => t.house.end !== undefined && t.house.end === x.event)) out.push({ thing: 'seat', count: 2 + r.fork('benches').int(3), state: 'burnt', note: 'Benches along the walls, too low for grown men, baked red by the fire.' }, { thing: 'box', count: 1, state: 'burnt', note: 'Of clay, beside the door, knee high.' });
   switch (x.cause) {
     case 'fire':
       // Nobody fought here, and they came back for what could still be used.
@@ -140,6 +145,15 @@ export function thingsOn(ch: Chronicle, m: Mound, s: number, q: Square, rng: Rng
       break;
   }
   return out;
+}
+
+/** A room in which children sat. Nobody who digs there is told that; he sees what is too small. */
+function classroom(floors: number, r: Rng): Thing[] {
+  const again = floors > 1 ? ` The same on ${['two', 'three', 'four'][floors - 2] ?? 'several'} floors, one above the other.` : '';
+  return [
+    { thing: 'seat', count: 2 + r.int(3), state: 'in place', note: `Benches of clay along the walls, too low for grown men.${again}` },
+    { thing: 'box', count: 1, state: 'in place', note: 'Of clay, beside the door, knee high.' },
+  ];
 }
 
 type Put = (thing: ConceptId, mean: number, state: Thing['state'], note?: string) => void;

@@ -33,7 +33,7 @@ export function letters(r: Reading): string {
   }
 }
 
-const SLIP = { 'by-ear': '', lookalike: '!', 'left-out': '<..>', doubled: '!!' } as const;
+const SLIP = { 'by-ear': '', lookalike: '!', 'left-out': '<..>', doubled: '!!', swapped: '~' } as const;
 
 /** One word in signs: LUGAL-la, with figures added up, class signs and vowel marks hung on. A slip of the pen is marked with "!". */
 export function transliterate(tokens: readonly SignToken[], s: Cadmus): string {

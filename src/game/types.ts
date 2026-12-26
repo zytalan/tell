@@ -469,6 +469,8 @@ export interface Reveal {
   /** What each recorder did not hear. */
   recorders: { source: number; notes: string[] }[];
   languages: { spoken: number; read: number; list: LanguageReveal[] };
+  /** What was left in the speaker's mouth of old schools, herds and letters, oldest first, whether it ever came up or not. Missing in a world that left nothing. */
+  rhymes?: RhymeReveal[];
   /** The house: when they were born and in which year they died (missing while they live), and how many spoke the language in which year. */
   house: { born: number; died?: number; spoke: [year: number, heads: number][] };
 }
@@ -481,6 +483,20 @@ export interface QuestionReveal {
   chances: number[];
   /** `piece`: the one in hand. `lies`: where the one lay that nobody found, at a mound where somebody dug. */
   ways: { how: string; witnesses: { says: Said; mound?: MoundId; held: boolean; near?: string; piece?: PieceId; lies?: { square: SquareNo; depth: number } }[] }[];
+}
+
+export interface RhymeReveal {
+  which: Relic;
+  /** What the speaker calls it. */
+  says: string;
+  /** As it was said on the evenings, at its fullest; missing when it never came up. */
+  heard?: Form[][];
+  /** All that is left of it, line by line. */
+  now: Form[][];
+  /** The same when it was last said by somebody who knew what it was: the row of a school, numbers, a greeting. */
+  was: Form[][];
+  /** The whole way, from the first mouth to the last, a sentence at a time. */
+  way: string[];
 }
 
 export interface SignReveal {

@@ -228,19 +228,16 @@
   text-wrap: pretty;
 }
 
-.printing .numbered li {
+.printing .numbered button {
   display: block;
   padding-left: 1.5rem;
-  text-indent: -1.5rem;
-}
-
-.printing .numbered button {
   text-align: left;
+  text-indent: -1.5rem;
 }
 
 .printing .numbered .nr {
   display: inline-block;
-  width: 1.5rem;
+  width: calc(1.5rem - 0.25em);
   text-indent: 0;
   color: var(--ink-3);
 }

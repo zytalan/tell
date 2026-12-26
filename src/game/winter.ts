@@ -1,7 +1,7 @@
 /** The evenings. The player says what to ask for; what is read aloud and what is taught comes out of the notebook as it stands. */
 import { read, textsOf } from '../desk/index.ts';
 import type { Glyph } from '../script/types.ts';
-import { MOST_SHOWN, type Asked, type Aloud, type Scene, type TaughtSign } from '../speaker/types.ts';
+import { MOST_SHOWN, type Asked, type Aloud, type Rhyme, type Scene, type TaughtSign } from '../speaker/types.ts';
 import { TOPICS } from '../tongue/concepts/index.ts';
 import type { Desk } from './autumn.ts';
 import { notebookOf } from './autumn.ts';
@@ -72,6 +72,18 @@ function lesson(s: State, d: Desk, script: number): TaughtSign[] {
     .sort((a, b) => Number(taught.has(a.x.name)) - Number(taught.has(b.x.name)) || b.x.members.length - a.x.members.length || a.x.id - b.x.id)
     .slice(0, LESSON)
     .map(({ x, form }) => ({ name: x.name, glyph: clearest(d, x.id), sound: form }));
+}
+
+/** Every rhyme that has come up, as fully as it was ever heard. */
+export function rhymesOf(s: State): Rhyme[] {
+  const out = new Map<string, Rhyme>();
+  const beats = (r: Rhyme): number => r.lines.reduce((n, l) => n + l.length, 0);
+  for (const e of s.evenings)
+    for (const r of e.scene.told.rhymes ?? []) {
+      const old = out.get(r.which);
+      if (!old || beats(r) > beats(old)) out.set(r.which, r);
+    }
+  return [...out.values()];
 }
 
 /** What was said goes onto cards, each word once: the first time they said it. */

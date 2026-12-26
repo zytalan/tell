@@ -13,12 +13,14 @@ import { nameCase } from '../tongue/phon/index.ts';
 import { codeHas, type SegmentFeature } from '../tongue/phon/features.ts';
 import type { Form } from '../tongue/types.ts';
 import { digits, ordinalWord, words as inWords } from '../text/english.ts';
+import type { World } from '../world.ts';
 import type { Land } from './land.ts';
 import type { Life, Role, Soul, Temper } from './life.ts';
 import type { Numbers } from './numbers.ts';
 import { english, plural, type Facts, type Own, type Said } from './own.ts';
+import { relicsOf, type Legacy } from './rhymes.ts';
 import type { Story } from './story.ts';
-import type { Evening, Line, NameTopic, Scene, TaughtSign, Told, When } from './types.ts';
+import type { Evening, Line, NameTopic, Relic, Scene, TaughtSign, Told, When } from './types.ts';
 
 // -- Marks in a line ------------------------------------------------------------------------------------------------------
 
@@ -87,6 +89,8 @@ export class Memory {
   jotted = new Set<ConceptId>();
   /** What each drawing was taken for, by the visitor's name for the sign; nothing where they could make nothing of it. */
   shown = new Map<string, ConceptId | null>();
+  /** What is only said and has come up by itself, since when, and how often it was asked for since. */
+  rhymes = new Map<Relic, { since: When; asked: number }>();
   /** Sentences that have been given. */
   phrases = 0;
   evenings: Evening[] = [];
@@ -112,6 +116,7 @@ export class Memory {
     m.handed = this.handed;
     m.jotted = new Set(this.jotted);
     m.shown = new Map(this.shown);
+    m.rhymes = new Map(this.rhymes);
     m.phrases = this.phrases;
     m.evenings = this.evenings.slice();
     return m;
@@ -138,6 +143,7 @@ export class X {
     readonly past: Memory,
     readonly rng: Rng,
     readonly story: Story,
+    readonly world: World,
   ) {
     this.year = own.year + when.year - 1;
     this.age = me.age + when.year - 1;
@@ -281,6 +287,10 @@ export class X {
   get cat(): boolean {
     return !this.dog && this.herd('cat');
   }
+  /** What has come down to them and they do not know what it is. */
+  get relics(): readonly Legacy[] {
+    return relicsOf(this.world);
+  }
   /** What these people do with their dead. */
   get burial(): string {
     return this.own.tongues.history.communities[this.own.comm]!.customs.burial;
@@ -339,6 +349,8 @@ export class Telling {
   readonly lines: Line[] = [];
   readonly truth: Truth[] = [];
   readonly told: Told = { words: [], names: [], sentences: [], heard: [] };
+  /** What the words of the evening were about, where they were about something. */
+  topic?: string;
 
   constructor(
     readonly x: X,

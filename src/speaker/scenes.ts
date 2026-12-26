@@ -4,6 +4,7 @@ import { concept, TOPICS } from '../tongue/concepts/index.ts';
 import { AGAIN, BLANKS, BY_CONCEPT, byFacts, CLOSINGS, FIRST, FOUND, LEAVING, NONE, NOT, OPENINGS, RETURN } from './lines/index.ts';
 import { due, handBack } from './book.ts';
 import type { Facts } from './own.ts';
+import { atTheDoor, comesUp } from './rhyming.ts';
 import { aside } from './sit.ts';
 import { Cap, mark, nameOf, strip, type Say, type Telling } from './talk.ts';
 import type { Asked } from './types.ts';
@@ -20,6 +21,7 @@ export function open(t: Telling): void {
 
 export function close(t: Telling): void {
   if (t.x.when.evening === 5 && t.x.rng.fork('leaving').chance(0.75) && t.draw('leaving', LEAVING)) return;
+  if (!t.told.rhymes && atTheDoor(t)) return;
   t.draw('close', CLOSINGS);
 }
 
@@ -61,6 +63,7 @@ export function words(t: Telling, asked: Of<'words'>): void {
   const { x, mem } = t;
   const topic = TOPICS.find((q) => q.id === asked.topic) ?? TOPICS[0]!;
   mem.topics.set(topic.id, (mem.topics.get(topic.id) ?? 0) + 1);
+  t.topic = topic.id;
   open(t);
   comesBack(t);
   const rng = x.rng.fork('words');
@@ -120,7 +123,7 @@ export function words(t: Telling, asked: Of<'words'>): void {
   });
   plain();
   if (list.length === 0) for (const c of not.slice(0, 2)) absent(t, c);
-  if (t.lines.length < 20) aside(t, TOUCH[topic.id] ?? []);
+  if (!comesUp(t, topic.id) && t.lines.length < 20) aside(t, TOUCH[topic.id] ?? []);
   close(t);
 }
 

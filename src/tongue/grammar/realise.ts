@@ -54,6 +54,8 @@ function words(env: Env, u: Utterance): Word[] {
       const to = R ? phrase(env, u.to, R) : inRole(env, u.to, 'to');
       return verbLast(env.typ.order) ? [...to, ...cry] : [...cry, ...to];
     }
+    case 'signs':
+      return [];
   }
 }
 

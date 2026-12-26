@@ -5,13 +5,15 @@
  */
 import { scholar } from '../tongue/phon/index.ts';
 import type { Form } from '../tongue/types.ts';
-import { clans, classSigns, type Clan, type Pool } from './clues.ts';
-import { godWords, monthWords, readNames, townWords, type NameReading, type Told } from './names.ts';
+import { gather, type Clan, type Pool } from './clues.ts';
+import { grow } from './grow.ts';
+import { godWords, monthWords, readNames, townWords, type Beside, type NameReading, type Told } from './names.ts';
 import type { ScriptGuess } from './solve.ts';
-import type { MoundId, TypeId } from './types.ts';
+import type { KnownId, KnownWord, MoundId, TypeId } from './types.ts';
 
 export interface Equation {
   word: string;
+  known?: KnownId;
   mound?: MoundId;
   /** A name that is on no list of words: what bears it. */
   name?: { of: Told['of']; is: string; form: Form };
@@ -26,21 +28,52 @@ export interface Reading {
   equations: Equation[];
 }
 
-/** Reads what can be read from names. `name` calls a sign as the desk calls it. Undefined where no class signs mark the towns. */
-export function readScript(p: Pool, names: readonly Told[], kind: ScriptGuess, o: { seed: string; name: (t: TypeId) => string; starts?: number; sweeps?: number; stop?: () => boolean }): Reading | undefined {
-  const all = clans(p.entries);
-  const classes = classSigns(p.entries);
+export interface Reader {
+  seed: string;
+  /** What the desk calls a sign. */
+  name: (t: TypeId) => string;
+  /** The row of signs, the rhyme, and how the language of today sounds. */
+  beside?: Beside;
+  /** Lists of words of today; the first is that of the speaker. */
+  lists?: readonly (readonly KnownWord[])[];
+  starts?: number;
+  sweeps?: number;
+  stop?: () => boolean;
+}
+
+/** Reads a script. Undefined where there is nothing to begin with: no class signs that mark the towns, and nothing beside pictures, figures or in rhymes. */
+export function readScript(p: Pool, names: readonly Told[], kind: ScriptGuess, o: Reader): Reading | undefined {
+  const { clues, clans: all, classes } = gather(p);
   const mounds = townWords(all, classes);
-  if (mounds.length === 0) return undefined;
-  const best = names.length === 0 ? undefined : readNames({ names, groups: { mounds, months: monthWords(all, classes, p), gods: godWords(all, classes) } }, kind, o);
-  if (!best || best.evidence <= 0) return { evidence: 0, values: new Map(), equations: [] };
+  const beside = o.beside ?? {};
+  const sure = clues.some((c) => [...c.means.values()].some((x) => x > 0.4));
+  if (mounds.length === 0 && !beside.row && !sure) return undefined;
+  const best = names.length === 0 || mounds.length === 0 ? undefined : readNames({ names, groups: { mounds, months: monthWords(all, classes, p), gods: godWords(all, classes) }, beside }, kind, o);
+  const held = best && best.evidence > 0 ? best : undefined;
+  if (!o.lists) {
+    if (!held) return { evidence: 0, values: new Map(), equations: [] };
+    return { evidence: held.evidence, values: held.values, equations: sorted(nameEquations(held, o.name)) };
+  }
+  const grown = grow({ clans: all, classes, clues, ...(held ? { names: held } : {}), beside, lists: o.lists, kind }, o);
   const equations: Equation[] = [];
-  for (const f of best.found) for (const c of f.forms) for (const m of c.members)
-    equations.push({
-      word: m.key, ...(f.name.mound !== undefined ? { mound: f.name.mound } : { name: { of: f.name.of, is: f.name.is ?? '', form: f.name.form } }),
-      sure: f.sure * (c === f.clan ? 1 : 0.9), why: why(best, f, c, o.name),
-    });
-  return { evidence: best.evidence, values: best.values, equations: equations.sort((a, b) => b.sure - a.sure || (a.word < b.word ? -1 : 1)) };
+  const said = held ? nameEquations(held, o.name) : [];
+  for (const w of grown.words) for (const m of w.clan.members) {
+    if (w.known !== undefined) equations.push({ word: m.key, known: w.known, sure: w.sure, why: [] });
+    else if (w.name) {
+      const old = said.find((q) => q.word === m.key && (w.name!.mound !== undefined ? q.mound === w.name!.mound : q.name?.form === w.name!.form));
+      equations.push({ word: m.key, ...(w.name.mound !== undefined ? { mound: w.name.mound } : { name: { of: w.name.of, is: w.name.is ?? '', form: w.name.form } }), sure: w.sure, why: old?.why ?? [] });
+    }
+  }
+  return { evidence: held?.evidence ?? 0, values: grown.values, equations: sorted(equations) };
+}
+
+const sorted = (q: Equation[]): Equation[] => q.sort((a, b) => b.sure - a.sure || (a.word < b.word ? -1 : 1));
+
+function nameEquations(best: NameReading, name: (t: TypeId) => string): Equation[] {
+  return best.found.flatMap((f) => f.forms.flatMap((c) => c.members.map((m) => ({
+    word: m.key, ...(f.name.mound !== undefined ? { mound: f.name.mound } : { name: { of: f.name.of, is: f.name.is ?? '', form: f.name.form } }),
+    sure: f.sure * (c === f.clan ? 1 : 0.9), why: why(best, f, c, name),
+  }))));
 }
 
 /** What speaks for a name, in the order in which it would be told. */
