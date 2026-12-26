@@ -1,0 +1,445 @@
+/* The signs in the order of the school, and what is laid along them. */
+
+.course {
+  --high: 30px;
+  position: relative;
+  margin-top: 20px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* A line of the pupils is a line of the page. What does not fit goes on further in. */
+.row-line {
+  position: relative;
+  padding: 9px 0 10px;
+}
+
+/* In the margin, so that nothing moves when it comes or goes. */
+.row-line .head {
+  position: absolute;
+  right: 100%;
+  margin-right: 5px;
+  font: 400 18px/var(--high) var(--sound);
+  color: var(--ink-2);
+}
+
+.row-line ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 0;
+  padding-left: 24px;
+}
+
+.row-line .place:first-child {
+  margin-left: -24px;
+}
+
+/* With something laid under them the signs and it belong together, and the next line is far away. */
+.laid-along .row-line {
+  padding-bottom: 22px;
+}
+
+.laid-along .row-line ol {
+  row-gap: 24px;
+}
+
+.place {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--cell);
+}
+
+.place > button {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: var(--high);
+}
+
+.place > .gone {
+  width: 20px;
+  height: var(--high);
+}
+
+.place > .no-sign {
+  height: var(--high);
+}
+
+/* Two signs that stand side by side on a piece hang together, and better if they do so on several. */
+.place > .v {
+  position: relative;
+  margin-top: 5px;
+  padding-top: 3px;
+  min-width: 100%;
+  text-align: center;
+}
+
+.place.joined > .v::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 100%;
+  border-top: 1px solid var(--hair);
+}
+
+.place.joined.well > .v::before {
+  border-top-color: var(--ink-3);
+}
+
+.place > .v.none {
+  min-height: 21px;
+}
+
+.laid-along .place > .v.none {
+  color: transparent;
+}
+
+.bare.laid-along .place > .v.none {
+  min-height: 0;
+  height: 4px;
+}
+
+.stretch {
+  margin-top: 22px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+/* What is laid there: a strip for each line, cut where the line of the pupils ends. */
+.course .beats {
+  display: grid;
+  width: 100%;
+  min-height: 32px;
+  margin-top: 3px;
+  touch-action: pan-y;
+}
+
+.course .beat {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 32px;
+  background: var(--shade);
+  font: 400 19px/32px var(--sound);
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: grab;
+}
+
+.course:active .beat {
+  cursor: grabbing;
+}
+
+.course .beat.first {
+  margin-left: 4px;
+}
+
+.course .beat.last {
+  margin-right: 4px;
+}
+
+.course .beat.held {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.course .beat.clash {
+  color: var(--cinnabar);
+}
+
+.course .beat.on,
+.said-lines .on {
+  color: var(--accent);
+}
+
+.course.of-signs .beat {
+  height: 40px;
+}
+
+.course .beat .by {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 15px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+
+.course .beat .by.back {
+  left: -13px;
+  background: var(--paper);
+}
+
+.course .beat .by.on {
+  right: -13px;
+  background: var(--paper);
+}
+
+.arrow path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------------------------------------------------------------- the pieces it comes from --- */
+
+.witnesses ul {
+  margin-top: 8px;
+}
+
+.witnesses button {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+  height: 17px;
+  text-align: left;
+}
+
+.witnesses .no {
+  font: 400 11px/15px var(--letter);
+  font-variant-numeric: lining-nums;
+  color: var(--ink-3);
+}
+
+.witnesses [aria-current] .no,
+.witnesses button:hover .no {
+  color: var(--ink);
+}
+
+.witnesses .has {
+  stroke: var(--ink-3);
+  stroke-width: 3;
+}
+
+.witnesses [aria-current] .has {
+  stroke: var(--ink);
+}
+
+.witnesses button:hover .has,
+.witnesses button:focus-visible .has {
+  stroke: var(--accent);
+}
+
+.witnesses .line-at {
+  stroke: var(--rule);
+}
+
+.turns ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 34px;
+  margin-top: 10px;
+}
+
+.turns li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ------------------------------------------------------------------------------------------------- beside it --- */
+
+.along > header p,
+.along .which {
+  margin-top: 4px;
+  color: var(--ink-2);
+}
+
+.along .which button {
+  padding: 1px 0;
+  text-align: left;
+}
+
+.along .which [aria-checked='true'] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.24em;
+}
+
+.said-lines li {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.said-lines li > button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 17px;
+  padding: 3px 0 4px;
+  font: 400 21px/28px var(--sound);
+  text-align: left;
+}
+
+.said-lines li > button:hover:not([disabled]) {
+  text-decoration: none;
+  color: var(--accent);
+}
+
+.said-lines.of-signs li > button {
+  gap: 0 12px;
+  padding: 7px 0;
+}
+
+.said-lines .held::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 17px;
+  width: 9px;
+  height: 1.5px;
+  background: var(--accent);
+}
+
+.said-lines .aside > button,
+.said-lines .off > button {
+  color: var(--ink-3);
+}
+
+.said-lines .aside > button {
+  text-decoration: line-through;
+  text-decoration-color: var(--hair);
+}
+
+.said-lines .moves {
+  display: flex;
+  gap: 12px;
+  font-size: 14.5px;
+  color: var(--ink-3);
+}
+
+.along .aloud-line {
+  margin-top: 8px;
+}
+
+.along .kinds {
+  margin: 14px 0 0;
+}
+
+.would {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.would p + p {
+  margin-top: 5px;
+}
+
+.would .against {
+  color: var(--cinnabar);
+}
+
+.would-change {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 7px 0 9px;
+}
+
+.would-change li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.would-change .ipa:not(.trial) {
+  color: var(--ink-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--hair);
+}
+
+.along > .hands-on {
+  padding: 10px 32px 16px;
+  border-top: 1px solid var(--rule);
+}
+
+@media (max-width: 1240px) {
+  .course .beat {
+    font-size: 18px;
+  }
+  .row-line .head {
+    margin-right: 3px;
+    font-size: 16px;
+  }
+  .along > .hands-on {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+
+/* What one does with it stays at the lower edge, under the thumb, while the row runs past above. */
+@media (max-width: 760px) {
+  .desk:has(.along) {
+    padding-bottom: 104px;
+  }
+  .index-card.along {
+    height: auto;
+  }
+  .along .body {
+    overflow: visible;
+    padding-bottom: 24px;
+  }
+  .course .beat {
+    font-size: 16.5px;
+  }
+  .row-line ol {
+    padding-left: 12px;
+  }
+  .row-line .place:first-child {
+    margin-left: -12px;
+  }
+  .row-line .head {
+    margin-right: 1px;
+    font-size: 13px;
+  }
+  .course .beat .by {
+    display: none;
+  }
+  .along > .hands-on {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 3;
+    flex-wrap: wrap;
+    padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
+    background: var(--sheet);
+  }
+  .by-steps {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) 52px;
+    align-items: center;
+    height: 44px;
+    margin: -8px -16px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .by-steps > button {
+    display: grid;
+    place-items: center;
+    height: 44px;
+    color: var(--accent);
+  }
+  .by-steps .arrow {
+    width: 9px;
+    height: 15px;
+  }
+  .by-steps > span {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    overflow: hidden;
+    font-size: 19px;
+    white-space: nowrap;
+  }
+}

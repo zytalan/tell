@@ -18,7 +18,7 @@ interface Prepared {
   saved: Saved;
 }
 
-const NOTEBOOK = new Set(['value', 'meaning', 'ending', 'equate', 'unequate', 'laws', 'fact', 'unfact']);
+const NOTEBOOK = new Set(['value', 'meaning', 'ending', 'equate', 'unequate', 'laws', 'fact', 'unfact', 'pair', 'unpair']);
 
 /** Stands where the engine's worker would stand and answers what it can. */
 export async function benchFor(name: string, hear: (m: FromPlay) => void): Promise<((m: ToPlay) => void) | undefined> {

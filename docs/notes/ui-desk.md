@@ -1,6 +1,7 @@
 # Notes: the desk in the browser
 
-Order: `docs/spec/ui-desk.md`. Folder: `src/ui/expedition/desk/`. Tests: `test/ui-desk.test.ts` (what runs without a browser).
+Order: `docs/spec/ui-desk.md`. Folder: `src/ui/expedition/desk/`. Tests: `test/ui-desk.test.ts`, `test/ui-row.test.ts` (what runs without a
+browser).
 
 ## Working on it
 
@@ -9,6 +10,9 @@ Order: `docs/spec/ui-desk.md`. Folder: `src/ui/expedition/desk/`. Tests: `test/u
     npm run cli -- play --resume out/dev/a3.json --bench out/dev/a3.bench                  only the desk of a game that is there already
 
 `--save x.json` also writes `x.bench`, the desk of that game as the page gets it. In development:
+
+`--resume` needs `--seed` when the world is not a: without it the steps of the game are repeated in world a, nearly all of them miss their mark
+without a word, and the bench that comes out is nonsense.
 
 - `#/dig/a/desk?bench=a3` shows it without world and engine, in about a second. The notebook can be written in, nothing is kept, and what
   needs the engine (joining, merging, the student's work) is refused. The tab remembers the bench until `?saved=` or another address asks for
@@ -34,6 +38,8 @@ pencil, take back, pencil again.
 | `glyphs.tsx`, `register.ts` | signs drawn with one pen; where they lie on the object |
 | `object.tsx`, `text.tsx` | the left and the middle: lamp, hand copy, contact sheet; the text in stacks |
 | `word.tsx`, `match.tsx`, `sign.tsx`, `things.tsx` | the cards on the right; `match.tsx` is the trying of a word and the panel of what follows |
+| `laying.ts`, `ear.ts` | pure: the row of a script as one course of places, what is laid along it, what follows; which words sound like known ones, fast |
+| `along.ts`, `rows.tsx`, `rows.css` | the sheet "as pupils learnt them": state and keys; the row, its pieces, what lies beside it |
 | `signs.tsx`, `lists.tsx`, `laws.tsx`, `order.tsx`, `student.tsx` | the other sheets |
 | `keys.ts`, `index.tsx`, `desk.css` | keyboard; the page, the light, the drawer of the phone; the look |
 | `plain.tsx` | small things the end of the game uses too |
@@ -47,6 +53,17 @@ pencil, take back, pencil again.
   jar also stands for what is brought in jars (`standsFor`, `COMES_AS` of `src/desk`).
 - **Where nearly all texts come from one mound every word is at home there.** "Found only at" and names of places are said only of words
   that stand at a mound much oftener than the mound has part in the texts (`telling`).
+- **The row** (`rowsOf` in `src/desk/rows.ts`, in the worker: 0.3 to 1.2 s). All rows of a script of five signs and more lie behind each other as
+  one course of places; what no piece ties to the first is a *stretch* of its own ("No piece says where this belongs"). A hairline ties two
+  signs that stand side by side on a piece, a darker one if they do so on several. The pieces are drawn under it as a score.
+- **Laying along it** (`Laying`): every beat has a place. What is slid is the beat in hand and all behind it, like a string of beads: in the
+  simulated rhymes beats and lines were lost, so behind each loss everything lies one off, and one push mends the rest. Keys: left and right
+  slide, up and down take the line before or behind, with shift the hand goes along the line or the lines change places, Enter writes.
+- **What the texts make of it** (`appearing` in `ear.ts`): how many *different words of the lists* would appear, beside the same with the
+  sounds dealt out at random. Counting forms of the texts instead jumps to "40 of 139" for a wrong laying, because one stem stands there in
+  many forms. Even with all sounds right hardly a listed word appears in these old texts: the count then stays within chance, and the page says
+  so. What shows the fit is the shape: lines of the rhyme end where lines of the tablet end. Nothing on the page points at that.
+- **Pairs** (`DeskView.pairs`): a value holds for all signs beside each other (`fellowsOf`, `valued`), as in the engine.
 - Contract: `Action` `value` and `equate` have an optional `hand` (ink if missing), so that a player can write in pencil too.
 - On a phone (up to 760 px) all is one page under each other, and the card a drawer with three heights. Sizes of the signs in the text are
   chosen from the width of the window (`room` in `text.tsx`), which knows the columns of `desk.css`.
@@ -57,6 +74,9 @@ Third autumn of seed a, software rendering, from the hand to the next picture: a
 word pointed at 1–2 ms and what follows with it, the light 20–40 ms. With 530 texts and 87,000 drawings: typing 11–21 ms, writing 48 ms,
 cards 75 ms, sheets 30–55 ms, the order sheet 150 ms. The student looks at a picture in 0.1 s; the first time their gallery has to be drawn,
 which takes 3 s and is said.
+
+Rows, second autumn of seed c: 65 signs of 13 pieces, the ear built in 40 ms, each step of a sliding line weighed in 0.2 to 0.4 s in the worker while the page
+goes on moving.
 
 ## What deciphering by hand taught
 

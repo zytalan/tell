@@ -285,7 +285,7 @@ function victory(p: Page, s: Scene, war: Extract<HEvent, { t: 'war' }>, who: Per
       [did('put', v.me, of('sword', of('king', stateName(foe)), {}), at(the('temple', { of: named(g) })))],
       [does('weep', thepl('woman', { of: stateName(foe) })), does('dance', thepl('woman', { of: stateName(s.polity) }))],
       [did('take', v.me, and(of('horse', they, { num: 'pl' }), of('chariot', they, { num: 'pl' }), of('gold', they)))],
-      [did('flee', of('king', stateName(foe)), 'alone', like(a('mouse')))],
+      [did('flee', of('king', stateName(foe)), like(a('mouse')))],
     ]);
     p.say(...spoil);
   }

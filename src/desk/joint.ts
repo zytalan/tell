@@ -782,7 +782,7 @@ export class Joint {
 
   /** What an old sound has become under some signs it has mostly become under the others. */
   learn(): void {
-    const add = this.b.items.length === 0 ? [] : this.general.map(() => ({ on: [new Float64Array(this.C * this.C), new Float64Array(this.C * this.C)] as [Float64Array, Float64Array], v: new Float64Array(this.V * this.V), co: new Float64Array(this.C * this.C) }));
+    const add = this.general.map(() => ({ on: [new Float64Array(this.C * this.C), new Float64Array(this.C * this.C)] as [Float64Array, Float64Array], v: new Float64Array(this.V * this.V), co: new Float64Array(this.C * this.C) }));
     for (let s = 0; s < this.b.signs; s++) {
       if (this.seen[s]!.length === 0) continue;
       const w = this.weigh(s);

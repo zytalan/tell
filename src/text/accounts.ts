@@ -521,7 +521,9 @@ const RATIONS: Kind[] = [
         const fate = j.early ? 1 : rng.fork('fate', k).float();
         if (fate < (t.plague ? 0.25 : 0.05)) {
           all += share;
-          p.say(both(has('die', named(w)), does('receive', of('widow', he(w)), of('ration', he(w)))));
+          // The amount stands with her too, or nobody could add the list up again.
+          p.say(has('die', named(w)));
+          entry(j, s.eco.amount(thing, share), of('widow', he(w)), to);
         } else if (fate < 0.1) p.say(has('flee', named(w)));
         else {
           all += share;
@@ -576,6 +578,7 @@ const RATIONS: Kind[] = [
       if (!temple && !j.early && rng.chance(0.35)) {
         const beast = rng.pick(['lion', 'bear', 'monkey', 'elephant']);
         p.line(some(1, beast, { appos: [beast === 'lion' || beast === 'bear' ? some(1, 'sheep') : s.eco.amount(thing, man)] }));
+        if (beast === 'monkey' || beast === 'elephant') all += man;
         if (beast === 'lion') {
           p.line(some(1, 'guard', { of: the('lion'), adj: ['new'], appos: [s.eco.amount(thing, man)] }));
           all += man;
@@ -721,8 +724,9 @@ const INVENTORIES: Kind[] = [
       p.title = 'What is in the storehouse';
       heading(j, the('storehouse'));
       for (const x of things) p.line(s.eco.amount(x, round(36 * rng.fork(x).range(0.2, 3), rng, s.eco.base)));
-      if (!j.early && rng.chance(0.5)) p.say(rng.pick([has('eat', pl('mouse'), the('flour')), is(the('oil'), 'bad'), is(the('roof'), 'wet')]));
       signed(j, 'in');
+      // What the overseer adds when the list is closed.
+      if (!j.early && rng.chance(0.5)) p.say(rng.pick([has('eat', pl('mouse'), the('flour')), is(the('oil'), 'bad'), is(the('roof'), 'wet')]));
     },
   },
   // Booty of a town that was taken.
@@ -750,7 +754,7 @@ const LABELS: Kind[] = [
     write: (j) => {
       const { p, s, rng, thing } = j;
       p.title = `Jar of ${s.call(c(thing))}`;
-      p.line(c(thing, { count: rng.between(1, 3), unit: 'jar' }), ...(j.early ? [] : [from(rng.pick([of('garden', named(rng.pick(j.men))), the(thing === 'wine' ? 'vineyard' : 'garden', { of: the('palace') })]))]));
+      p.line(c(thing, { count: 1, unit: 'jar' }), ...(j.early ? [] : [from(rng.pick([of('garden', named(rng.pick(j.men))), the(thing === 'wine' ? 'vineyard' : 'garden', { of: the('palace') })]))]));
       const y = s.f.yearNP(s.year);
       if (y && !j.early) p.line(undefined, on(y)).true('date');
       if (!j.early && rng.chance(0.25)) p.say(rng.pick([is(it, 'good'), dont('open', it), is(it, 'sweet')]));
@@ -761,7 +765,7 @@ const LABELS: Kind[] = [
     write: (j) => {
       const { p, s, rng } = j;
       const what = rng.pick(['wool', 'salt', 'cloth', 'grain', 'oil']);
-      p.title = 'Seal on a sack';
+      p.title = what === 'oil' ? 'Seal on some jars' : what === 'cloth' ? 'Seal on a bale' : 'Seal on a sack';
       p.line(s.eco.amount(what, rng.between(1, 12))).line(c('seal', { of: called(j.overseer, 'trade') }));
       if (!j.early && rng.chance(0.4)) p.line(undefined, for_(named(rng.pick([...j.men, ...j.women]))));
     },
@@ -883,7 +887,7 @@ export function accounts(d: Desk): void {
         ...(pick.support ? { support: pick.support } : {}),
         write: (p, s) => {
           staff ??= hire(d, room);
-          const overseer = d.folk.officer(`${d.town}/${room.place === 'temple' ? 'temple' : 'palace'}`, 'overseer', d.town, s.comm, year);
+          const overseer = d.folk.officer(`${d.town}/${room.place === 'temple' ? 'temple' : 'palace'}`, 'overseer', d.town, year);
           kind.write({ ...staff, room, overseer, p, s, t, rng: s.rng, thing: pick.thing ?? s.eco.staple, early, ...(pick.e ? { e: pick.e } : {}) });
         },
       });

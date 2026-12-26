@@ -12,7 +12,7 @@ import type { Page } from './page.ts';
 import { doings, luckOf, reignOf, relate, yearsOf } from './past.ts';
 import type { Clause, ConceptId, NP } from './say.ts';
 import {
-  I, a, about, along, and, asks, because, at, before, both, c, cry, did, do_, does, doing, dont, during, ere, for_, from, gap, has, he, if_, is, item, may, mayBe, my, named, not, of, on, over, pl, r, rel, some, someone, that, the, thepl, they, this1,
+  I, a, about, along, and, asks, because, at, before, both, c, cry, did, do_, does, doing, dont, during, ere, for_, from, gap, has, he, if_, is, item, may, mayBe, my, named, not, of, on, over, pl, r, rel, some, someone, that, that1, the, thepl, they, this1,
   this_, through, to, under, until, voc, was, we, when, will, with_, without, you,
 } from './say.ts';
 import { crown, dark, stateName, townName } from './tidings.ts';
@@ -83,7 +83,7 @@ const ANYBODY: readonly Word[] = [
   { say: ({ me, w }) => w.tone.dry > 0.55 && [did('say', the('physician'), that(will('live', me)))] },
   { say: ({ me, w }) => w.tone.blunt > 0.55 && [did('say', me, the('truth')), did('come', some('few', 'person', { num: 'pl' }), to(the('funeral')))] },
   { say: ({ me, w }) => w.tone.pious > 0.55 && [did('pray', me, 'daily'), does('know', me, not, asks('who', did('hear', it_, it_)))] },
-  { w: 2, say: ({ me, h, w, s, rng }) => (w === h.head && alive(h.brother, s.year) ? [did('to-quarrel', me, along(of('brother', me)), during(some(rng.between(5, 20), 'year'))), did('carry', he(h.brother), me, to(this1('grave')))] : undefined) },
+  { w: 2, say: ({ me, h, w, s, rng }) => (w === h.head && alive(h.brother, s.year) ? [did('to-quarrel', me, along(of('brother', me)), during(some(rng.between(5, 20), 'year'))), did('carry', that1('brother'), me, to(this1('grave')))] : undefined) },
   { say: ({ me, h }) => h.wealth < 0.4 && [did('own', me, some(1, 'ox')), was(it_, a('ox', { adj: ['good'] }))] },
   { say: ({ me, h }) => h.wealth > 0.6 && [does('have', me, the('bread', rel(did('eat', me, gap())))), does('have', of('son', me, { num: 'pl' }), the('remainder'))] },
   { say: ({ me, h }) => [did('to-lie', me, r(named(h.rival)), 'once')] },

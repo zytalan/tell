@@ -5,6 +5,7 @@ import type { Kind, SheetModel } from '../rich.ts';
 import { Teller } from '../teller.ts';
 import { documentSheet, hasDocument } from './document.ts';
 import { eventSheet } from './event.ts';
+import { godSheet } from './god.ts';
 import { languageSheet } from './language.ts';
 import { landmarkSheet } from './landmark.ts';
 import { peopleSheet } from './people.ts';
@@ -13,6 +14,7 @@ import { scriptSheet } from './script.ts';
 import { signSheet } from './sign.ts';
 import { stateSheet } from './state.ts';
 import { townSheet } from './town.ts';
+import { warOf, warSheet } from './war.ts';
 import { hasWord, wordSheet } from './word.ts';
 import { worldSheet } from './world.ts';
 
@@ -24,6 +26,8 @@ const SHEETS: Partial<Record<Kind, { has(w: World, id: number): boolean; make(t:
   state: { has: (w, id) => id < w.history.polities.length, make: stateSheet },
   person: { has: (w, id) => id < w.history.persons.length, make: personSheet },
   event: { has: (w, id) => id < w.history.events.length, make: eventSheet },
+  war: { has: (w, id) => warOf(w, id) !== undefined, make: warSheet },
+  god: { has: (w, id) => id < w.history.deities.length, make: godSheet },
   landmark: { has: (w, id) => id < w.planet.landmarks.length, make: landmarkSheet },
   word: { has: hasWord, make: wordSheet },
   language: { has: (w, id) => id < w.tongues.archive.infos.length, make: languageSheet },

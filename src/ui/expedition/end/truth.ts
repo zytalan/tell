@@ -1,21 +1,26 @@
 /** What the pages of the end are made of, worked out from `Reveal` and the last view. Without a browser. */
 import type { ChronicleReveal, MoundView, QuestionReveal, Reveal, SignReveal, View } from '../../../game/types.ts';
+import { bare, similarity } from '../../../tongue/phon/index.ts';
+import type { Form } from '../../../tongue/types.ts';
 import { hundred } from './chances.ts';
 
 export interface Turn {
   /** What stands at the foot of the page. */
-  chapter: 'The answers' | 'The questions' | 'The signs' | 'The country' | 'The story' | 'The papers' | 'The house' | 'What is left';
+  chapter: 'The answers' | 'The questions' | 'The signs' | 'The country' | 'The story' | 'By heart' | 'The papers' | 'The house' | 'What is left';
+  /** The question, or what is said by heart, one page for each. */
   question?: number;
+  rhyme?: number;
 }
 
 /** The openings in their order. What there is nothing of has no page: no papers, no story if none was told. */
-export function turns(r: Pick<Reveal, 'questions' | 'signs' | 'chronicle' | 'story' | 'fates'>): Turn[] {
+export function turns(r: Pick<Reveal, 'questions' | 'signs' | 'chronicle' | 'story' | 'fates' | 'rhymes'>): Turn[] {
   return [
     { chapter: 'The answers' },
     ...r.questions.map((_, question): Turn => ({ chapter: 'The questions', question })),
     ...(r.signs.some((s) => s.yours) ? [{ chapter: 'The signs' } as const] : []),
     ...(r.chronicle.length > 0 ? [{ chapter: 'The country' } as const] : []),
     ...(r.story.length > 0 ? [{ chapter: 'The story' } as const] : []),
+    ...(r.rhymes ?? []).map((_, rhyme): Turn => ({ chapter: 'By heart', rhyme })),
     ...(r.fates.length > 0 ? [{ chapter: 'The papers' } as const] : []),
     { chapter: 'The house' },
     { chapter: 'What is left' },
@@ -61,6 +66,50 @@ export function misplaced(layers: ChronicleReveal['layers']): Set<number> {
     if (worst < 0) return out;
     out.add(worst);
   }
+}
+
+/** "In 5875 the children ..." has its year at the edge, and then goes on: "The children ...". */
+export function dated(text: string): { year?: number; about?: true; text: string } {
+  const m = /^(In|About) (\d{3,4}),? (.)/.exec(text);
+  return m ? { year: Number(m[2]), ...(m[1] === 'About' ? { about: true as const } : {}), text: m[3]!.toUpperCase() + text.slice(m[0].length) } : { text };
+}
+
+/** Below this two lines have nothing to do with each other that one could hear. */
+const AKIN = 0.3;
+
+/**
+ * For every line as it is said today the one it comes from. Lines were lost, and here and there two have changed places, but nobody
+ * ever made one: so it is the pairing, in order but for such exchanges, in which the lines sound most alike.
+ */
+export function linesBack(now: readonly (readonly Form[])[], was: readonly (readonly Form[])[]): (number | undefined)[] {
+  const flat = (l: readonly Form[]): Form => bare(l.join(''));
+  const [A, B] = [now.map(flat), was.map(flat)];
+  const like = A.map((a) => B.map((b) => similarity(a, b)));
+  const at = (i: number, j: number): number => (like[i]![j]! < AKIN ? -Infinity : like[i]![j]!);
+  // Best sum from line i of today and line j of then on, and what was done there.
+  const best = Array.from({ length: A.length + 1 }, () => new Float64Array(B.length + 1));
+  const step = Array.from({ length: A.length + 1 }, () => new Array<[di: number, dj: number, pairs: [number, number][]]>(B.length + 1));
+  for (let i = A.length; i >= 0; i--)
+    for (let j = B.length; j >= 0; j--) {
+      const take = (x: number, di: number, dj: number, pairs: [number, number][]): void => {
+        if (i + di > A.length || j + dj > B.length) return;
+        const sum = x + best[i + di]![j + dj]!;
+        if (!step[i]![j] || sum > best[i]![j]!) [best[i]![j], step[i]![j]] = [sum, [di, dj, pairs]];
+      };
+      if (i < A.length) take(-0.2, 1, 0, []);
+      if (j < B.length) take(0, 0, 1, []);
+      if (i < A.length && j < B.length) take(at(i, j), 1, 1, [[i, j]]);
+      // Two that have changed places. What stood between them had been lost before.
+      if (i + 1 < A.length) for (let k = j + 1; k < Math.min(B.length, j + 4); k++) take(at(i, k) + at(i + 1, j) - 0.1, 2, k - j + 1, [[i, k], [i + 1, j]]);
+    }
+  const out: (number | undefined)[] = A.map(() => undefined);
+  for (let i = 0, j = 0; i < A.length || j < B.length; ) {
+    const [di, dj, pairs] = step[i]![j]!;
+    for (const [a, b] of pairs) out[a] = b;
+    i += di;
+    j += dj;
+  }
+  return out;
 }
 
 export interface Plan {

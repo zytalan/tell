@@ -21,6 +21,12 @@ export const count = (n: number, one: string, many = `${one}s`): string => `${in
 export const metres = (x: number): string => `${x.toFixed(1)}\u00a0m`;
 export const listed = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
+/** What the speaker calls a thing they say by heart, to be put into a sentence: "what one says while one washes one’s hands". What they add to it is left out. */
+export const byHeart = (says: string): string => {
+  const first = says.split(/\.(?:\s|$)/)[0]!;
+  return first.charAt(0).toLowerCase() + first.slice(1);
+};
+
 const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
 /** "the ninth row", "row 34": beyond twelve one does not count in words any more. */
 export const nth = (n: number, of: string): string => (NTH[n - 1] ? `the ${NTH[n - 1]} ${of}` : `${of} ${n}`);

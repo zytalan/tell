@@ -8,10 +8,10 @@ import { DAWN } from '../../tongue/lects.ts';
 import type { LectId, LexemeId } from '../../tongue/index.ts';
 import { scholar } from '../../tongue/phon/index.ts';
 import { LOAN } from '../../tongue/store.ts';
-import { indexOf } from '../../tongue/tables.ts';
+import { CORE_INDEX, idOf, indexOf } from '../../tongue/tables.ts';
 import type { World } from '../../world.ts';
 import { query } from './query.ts';
-import { Teller } from './teller.ts';
+import { gloss, Teller } from './teller.ts';
 import { scriptsOf } from './writing.ts';
 
 export interface TreeLect {
@@ -46,10 +46,15 @@ export interface TreeModel {
   step: number;
   /** By number; a parent comes before its daughters. */
   lects: TreeLect[];
-  /** Words that went from one language into another, most first: how many, and the year by which half of them had. */
-  loans: { from: LectId; to: LectId; words: number; year: number }[];
+  /**
+   * Words that went from one language into another, most first: how many, and the years by which a quarter and by which three
+   * quarters of them had. Neighbours lend to each other for thousands of years.
+   */
+  loans: { from: LectId; to: LectId; words: number; since: number; until: number }[];
   /** The one that is still spoken. */
   last: LectId;
+  /** What everybody has a word for, by its name in English: the meanings one can follow through all of them. */
+  core: { id: string; text: string }[];
 }
 
 /** Fewer words than this do not make a current. */
@@ -97,16 +102,23 @@ export const tree = query('scripts', (w: World, _: Record<string, never>): TreeM
     }
   const loans = [...currents]
     .filter(([, years]) => years.length >= CURRENT)
-    .map(([key, years]) => ({ from: Math.floor(key / infos.length), to: key % infos.length, words: years.length, year: years.sort((a, b) => a - b)[years.length >> 1]! }))
+    .map(([key, years]) => {
+      years.sort((a, b) => a - b);
+      return { from: Math.floor(key / infos.length), to: key % infos.length, words: years.length, since: years[years.length >> 2]!, until: years[(years.length * 3) >> 2]! };
+    })
     .sort((a, b) => b.words - a.words || a.from - b.from || a.to - b.to);
 
-  return { dawn: DAWN, present: presentYear, counted: endYear, step: SNAPSHOT_YEARS, lects, loans, last: infos.findIndex((l) => l.died < 0) };
+  const core = [...CORE_INDEX].map((i) => ({ id: idOf(i), text: gloss(idOf(i)) })).sort((a, b) => (a.text.toLowerCase() < b.text.toLowerCase() ? -1 : 1));
+
+  return { dawn: DAWN, present: presentYear, counted: endYear, step: SNAPSHOT_YEARS, lects, loans, last: infos.findIndex((l) => l.died < 0), core };
 });
 
 /** Years between two looks at which word is the ordinary one. */
 const LOOK = 25;
 
 export interface SaidModel {
+  /** The meaning in English. */
+  text: string;
   /** By language: from which year on it was said how, and whether another word had taken the place of the one before. */
   forms: [year: number, form: string, other: boolean][][];
 }
@@ -115,8 +127,10 @@ export interface SaidModel {
 export const said = query('tongues', (w: World, { concept }: { concept: string }): SaidModel => {
   const { archive, annals, replay, presentYear } = w.tongues;
   const c = indexOf(concept);
-  if (c < 0) return { forms: archive.infos.map(() => []) };
+  const text = gloss(concept);
+  if (c < 0) return { text, forms: archive.infos.map(() => []) };
   return {
+    text,
     forms: archive.infos.map((l) => {
       const died = l.died < 0 ? presentYear : l.died;
       const out: [number, string, boolean][] = [];

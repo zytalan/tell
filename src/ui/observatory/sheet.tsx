@@ -5,12 +5,13 @@ import type { Args } from '../../worker/queries/index.ts';
 import { useAsk } from '../client.ts';
 import { Chain, eventHref, Kin, Spans, TimeCurve } from '../parts/drawings.tsx';
 import { Compare, Endings, Family, Glossary, Laws, Sentences, SoundChart } from '../parts/language.tsx';
-import { ObjectPlate, Papers, Says, WordByWord } from '../parts/document.tsx';
+import { ObjectPlate, Papers, Says, Voices, WordByWord } from '../parts/document.tsx';
 import { Hear } from '../parts/hear.tsx';
 import { Path, Reflexes } from '../parts/path.tsx';
+import { Rhyme, Row } from '../parts/rhyme.tsx';
 import { Figures, Shapes, SignTable, Strokes } from '../parts/signs.tsx';
 import { subject, Words } from '../parts/thing.tsx';
-import { address, format, type SheetKind } from '../router.ts';
+import { address, format, withoutSheet, type SheetKind } from '../router.ts';
 import { heading, lit, year as shown } from './state.ts';
 
 /** Sheets with drawings that gain from a larger piece of paper. */
@@ -28,7 +29,7 @@ export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; 
   const body = useRef<HTMLDivElement>(null);
   const key = `${kind} ${id}`;
   const here = value && value.kind === kind && value.id === id ? value : undefined;
-  const close = a.page === 'observe' ? format({ page: 'observe', seed: a.seed, year, ...(a.show ? { show: a.show } : {}) }) : '#/';
+  const close = a.page === 'observe' ? format(withoutSheet(a, year)) : '#/';
   subject.value = key;
 
   useEffect(() => {
@@ -118,14 +119,20 @@ export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; 
   );
 }
 
-/** Parts that take longer to find out come when they are ready; until then only their heading stands there. */
+/** What is being done while a part is not there yet. */
+const DOING: Record<Extract<Part, { t: 'later' }>['ask']['query'], string> = {
+  grammar: 'The sentence is being put together.', signs: 'The signs are being drawn.', papers: 'The texts are being read.', standsIn: 'The texts are being read.', voices: 'The texts of the time are being read.', relics: 'The last speaker is being asked.',
+};
+
+/** Parts that take longer to find out come when they are ready. */
 function Later({ of, year }: { of: Extract<Part, { t: 'later' }>; year: number }) {
   // Every one of these questions has a list of parts for an answer.
-  const { value } = useAsk(of.ask.query as 'grammar', of.ask.args as Args<'grammar'>);
+  const { value, error } = useAsk(of.ask.query as 'grammar', of.ask.args as Args<'grammar'>);
   if (!value)
     return (
-      <section class="coming">
+      <section class="coming" aria-busy={!error}>
         <h2>{of.head}</h2>
+        <p>{error ? `This could not be found out. ${error.message.split('\n')[0]}` : DOING[of.ask.query]}</p>
       </section>
     );
   return (
@@ -204,6 +211,14 @@ function Inside({ of, year }: { of: Part; year: number }) {
       return <WordByWord of={of} />;
     case 'papers':
       return <Papers of={of} />;
+    case 'table':
+      return <Table of={of} />;
+    case 'voices':
+      return <Voices of={of} />;
+    case 'row':
+      return <Row of={of} />;
+    case 'rhyme':
+      return <Rhyme of={of} />;
     case 'later':
       return null;
   }
@@ -269,6 +284,42 @@ function List({ of }: { of: Extract<Part, { t: 'list' }> }) {
         ))}
       </ol>
       <More all={all} rest={of.rows.length - rows.length} set={setAll} />
+    </>
+  );
+}
+
+function Table({ of }: { of: Extract<Part, { t: 'table' }> }) {
+  return (
+    <>
+      <table class="beside">
+        <thead>
+          <tr>
+            <td />
+            {of.columns.map((c, i) => (
+              <th key={i} scope="col">
+                <Words text={c} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {of.rows.map((r) => (
+            <tr key={r.label}>
+              <th scope="row">{r.label}</th>
+              {r.cells.map((c, i) => (
+                <td key={i}>
+                  <Words text={c} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {of.note && (
+        <p>
+          <Words text={of.note} />
+        </p>
+      )}
     </>
   );
 }

@@ -5,6 +5,7 @@
  * Pure, so that the pauses can be tested. The page (`telling.tsx`) only keeps the time.
  */
 import type { Line, Scene } from '../../../speaker/types.ts';
+import { syllableCount } from '../../../tongue/phon/index.ts';
 import type { Form } from '../../../tongue/types.ts';
 import { typeset } from '../words.tsx';
 
@@ -25,8 +26,11 @@ export interface Row {
   /** Line of the scene, and whether it begins with this row. */
   line: number;
   first: boolean;
-  /** `verse`: the first breath is a whole sentence of the language, what follows says it again in the other one. */
-  kind: 'prose' | 'verse';
+  /**
+   * `verse`: the first breath is a whole sentence of the language, what follows says it again in the other one. `rhyme`: a line of
+   * something that is said by heart, a word for each beat.
+   */
+  kind: 'prose' | 'verse' | 'rhyme';
   breaths: Breath[];
   /** A drawing that lies on the table while this is said, by the player's name for the sign. */
   sign?: string;
@@ -38,6 +42,13 @@ const LETTER = 50;
 const WORD = 430;
 /** Nothing is over in less. */
 const LEAST = 420;
+
+/** A beat of a rhyme, in milliseconds: as long as the old voice takes for it (`chant` in `voice.ts`). */
+export const BEAT = 415;
+/** At the end of a line of a rhyme one takes breath. */
+export const BREATH = 460;
+/** Beats something lasts that is said on one: a long name has to have a little more. */
+export const beatsOf = (word: Form): number => Math.max(1, 0.42 * syllableCount(word));
 
 /** Where a breath ends: a full stop, a question, a colon before something that is said. */
 const END = /([.?!…:]["”’)]*)\s+/g;
@@ -94,17 +105,30 @@ function silence(who: Voice, before: { who: Voice; parts: readonly Part[] } | un
   return who === 'speaker' && asked ? 850 : 560;
 }
 
-export function rowsOf(scene: Pick<Scene, 'lines'>): Row[] {
+export function rowsOf(scene: Pick<Scene, 'lines'> & { told?: Pick<Scene['told'], 'rhymes'> }): Row[] {
   const rows: Row[] = [];
+  const heart = new Set((scene.told?.rhymes ?? []).flatMap((r) => r.lines.map((l) => l.join(' '))));
+  /** The words of a line of a rhyme, if this is one and nothing else. */
+  const lineOf = ([a, b, ...more]: readonly Part[]): readonly Form[] | undefined =>
+    typeof a === 'object' && more.length === 0 && (b === undefined || (typeof b === 'string' && /^[.,;:!?]*$/.test(b))) && heart.has(a.words.join(' ')) ? a.words : undefined;
   let before: { who: Voice; parts: readonly Part[] } | undefined;
   scene.lines.forEach((line, n) => {
     let begins = true;
     for (const parts of sentences(line)) {
       const breath: Breath = { parts, quiet: silence(line.who, before, begins), takes: Math.max(LEAST, 180 + letters(parts) * LETTER + words(parts) * WORD) };
       const row = rows.at(-1);
+      const said = line.who === 'speaker' ? lineOf(parts) : undefined;
+      if (said) {
+        // The stop belongs to the sentence in which it is quoted, not to the rhyme.
+        const goesOn = row?.kind === 'rhyme';
+        rows.push({ who: line.who, line: n, first: begins, kind: 'rhyme', breaths: [{ parts: [{ words: said }], quiet: goesOn ? BREATH : breath.quiet, takes: Math.round(BEAT * (0.8 + said.reduce((t, w) => t + beatsOf(w), 0))) }] });
+        before = { who: line.who, parts };
+        begins = false;
+        continue;
+      }
       const verse = line.who === 'speaker' && isVerse(parts);
       // Under a sentence of the language stands one sentence, what it means; whatever else is said goes on below.
-      if (!verse && !begins && row && (row.kind === 'prose' || row.breaths.length === 1)) row.breaths.push(breath);
+      if (!verse && !begins && row && (row.kind === 'prose' || (row.kind === 'verse' && row.breaths.length === 1))) row.breaths.push(breath);
       else rows.push({ who: line.who, line: n, first: begins, kind: verse ? 'verse' : 'prose', breaths: [breath], ...(begins && line.sign ? { sign: line.sign } : {}) });
       before = { who: line.who, parts };
       begins = false;

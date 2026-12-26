@@ -215,6 +215,39 @@
   margin-top: calc(var(--lead) * 0.62);
 }
 
+/* What is said by heart, a line for a line. Its beats stand as far from each other as they are apart in time. */
+.telling .rhyme {
+  margin-top: 0;
+}
+
+.telling .row:not(.rhyme) + .rhyme {
+  margin-top: calc(var(--lead) * 0.72);
+}
+
+.telling .rhyme + .row:not(.rhyme, .room) {
+  margin-top: calc(var(--lead) * 0.72);
+}
+
+.telling .rhyme p {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 1.32em;
+  line-height: 1.52;
+}
+
+.telling .rhyme .beat {
+  min-width: min(4.1em, 100% / var(--beats));
+  padding-right: 0.5em;
+  font-size: 1em;
+  font-style: normal;
+  line-height: inherit;
+  text-align: left;
+}
+
+.telling .rhyme .beat.comes {
+  animation: said 160ms ease-out backwards;
+}
+
 /* Somebody has opened a box. What is in it stands where otherwise somebody would talk, and before it there is nothing. */
 .nobody .telling .room + .speaker {
   margin-top: calc(var(--lead) * 2.2);
@@ -707,6 +740,37 @@
   color: var(--accent);
 }
 
+.house .by-rote {
+  margin-top: 20px;
+}
+
+.house .noted + .by-rote {
+  margin-top: 14px;
+}
+
+.house .by-rote.alone {
+  margin-top: calc(25vh - 92px + 8px);
+}
+
+.house .by-rote p {
+  line-height: 21px;
+}
+
+.house .by-rote .by-heart {
+  margin: 5px 0 6px;
+  font-size: 17.5px;
+  line-height: 25px;
+  color: var(--ink);
+}
+
+.house .by-rote .link {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
 .house .hint {
   position: fixed;
   left: 0;
@@ -769,6 +833,10 @@
   .house .noted {
     margin-top: 24px;
     columns: 2;
+  }
+  .house .by-rote,
+  .house .by-rote.alone {
+    margin-top: 24px;
   }
 }
 

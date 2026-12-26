@@ -170,7 +170,7 @@ export function wornKing(m: Memory, id: PersonId): Worn {
   if (!x) return lost;
   const meant = (np: NP): Worn => ({ np, how: `${name} was only a name. The story has taken it at its word.` });
   if (x.t === 'theophoric') {
-    if (GOD_VERB.has(x.concept)) return meant(a(K, rel(has(conceptId(x.concept), a('god'), gap()))));
+    if (GOD_VERB.has(x.concept)) return meant(a(K, rel(has(x.concept === 'love' ? 'to-love' : conceptId(x.concept), a('god'), gap()))));
     if (GOD_NOUN.has(x.concept)) return meant(a(K, rel(was(gap(), the(conceptId(x.concept), { of: a('god') })))));
     return meant(a(K, rel(did('praise', gap(), of('god', him), 'daily'))));
   }

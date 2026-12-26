@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import type { Ref, Rich } from '../../worker/queries/rich.ts';
-import { address, format, hasSheet, type SheetKind } from '../router.ts';
+import { address, format, hasSheet, toSheet, type SheetKind } from '../router.ts';
 import { Hear } from './hear.tsx';
 
 /** The thing whose sheet is open, as "town 170": a sheet does not link to itself. */
@@ -11,7 +11,7 @@ export const subject = signal('');
 /** The address of a sheet in the world that is open, with the map left as it is. */
 export function hrefOf(kind: SheetKind, id: number): string {
   const a = address.value;
-  return a.page === 'observe' ? format({ ...a, sheet: { kind, id } }) : '#/';
+  return a.page === 'observe' ? format(toSheet(a, kind, id)) : '#/';
 }
 
 export function Thing({ of, children, class: name }: { of: Pick<Ref, 'to' | 'id' | 'means' | 'caps'> & { text?: string }; children?: ComponentChildren; class?: string }) {

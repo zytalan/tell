@@ -1,13 +1,16 @@
 /** Two lists: the words of the texts, and the words one was told. */
 import { signal } from '@preact/signals';
-import { useMemo, useState } from 'preact/hooks';
-import type { KnownWord, MoundId } from '../../../desk/types.ts';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { KnownWord, MoundId, Source } from '../../../desk/types.ts';
+import type { Rhyme } from '../../../speaker/types.ts';
 import { concept, hasConcept } from '../../../tongue/concepts/index.ts';
 import { bare, scholar } from '../../../tongue/phon/index.ts';
 import { similarity } from '../../../tongue/phon/compare.ts';
 import { say, saying } from '../../parts/hear.tsx';
+import { ByHeart, HearAll } from '../heart.tsx';
 import { desk, view } from '../play.ts';
-import { nameOf, upper } from '../words.tsx';
+import { byHeart, nameOf, upper } from '../words.tsx';
+import { courseFor, layTogether, order, pick } from './along.ts';
 import { endingsOf, typesOf, type WordCard } from './corpus.ts';
 import { Sign } from './glyphs.tsx';
 import { english, readWord } from './reading.ts';
@@ -174,7 +177,7 @@ interface Row {
 }
 
 const ALIKE = 0.58;
-const told = signal<'kind' | 'az' | 'alike'>('kind');
+const told = signal<'kind' | 'az' | 'alike' | 'heart'>('kind');
 const seek = signal('');
 
 /** Over a narrow column stands what tells one list from another. */
@@ -183,7 +186,6 @@ const head = (title: string): string => title.replace(/^Second notebook of the s
 export function ToldSheet() {
   const d = desk.value;
   const n = belief.value?.n;
-  const [most, setMost] = useState(120);
   const e = d?.evidence;
   const lists = useMemo(() => (e ? [...e.sources].sort((a, b) => (a.kind === 'speaker' ? -1 : b.kind === 'speaker' ? 1 : a.id - b.id)).filter((s) => e.words.some((w) => w.source === s.id)) : []), [e]);
   const rows = useMemo((): Row[] => {
@@ -202,19 +204,16 @@ export function ToldSheet() {
     return [...by.values()];
   }, [e, lists]);
   if (!d || !e || !n) return null;
-  const q = seek.value.trim().toLowerCase();
-  const found = rows
-    .filter((r) => (told.value !== 'alike' || r.several) && (q === '' || r.en.toLowerCase().includes(q) || r.words.some((xs) => xs.some((x) => scholar(x.w.form).includes(q)))))
-    .sort((a, b) => (told.value === 'kind' && a.field !== b.field ? (a.field < b.field ? -1 : 1) : a.en < b.en ? -1 : 1));
-  const matched = new Map(n.equations.flatMap((x) => (x.known === undefined ? [] : [[x.known, x.word] as const])));
-  const used = matched.size > 0;
+  const rhymes = e.rhymes ?? [];
   if (rows.length === 0)
     return (
       <article class="told-sheet">
         <h1>Told words</h1>
         <p class="quiet">Nobody has told a word yet. The visitors' notebooks and the evenings in winter fill this sheet.</p>
+        {rhymes.length > 0 && <SaidByHeart rhymes={rhymes} />}
       </article>
     );
+  const now = told.value === 'heart' && rhymes.length === 0 ? 'kind' : told.value;
   return (
     <article class="told-sheet">
       <header>
@@ -222,9 +221,61 @@ export function ToldSheet() {
         <p class="quiet">
           {e.words.length} words for {rows.length} things, in {lists.length === 1 ? 'one list' : `${lists.length} lists`}. Those that sound alike in two lists stand in black. Touch a word to hear it.
         </p>
-        <Choice label="Order" now={told.value} onpick={(x) => (told.value = x)} of={[['kind', 'by kind'], ['az', 'from a to z'], ['alike', 'only those alike']]} />
-        <input class="search" type="search" placeholder="A meaning or a sound" aria-label="Search the told words" value={seek.value} onInput={(ev) => (seek.value = ev.currentTarget.value)} />
+        <Choice label="Order" now={now} onpick={(x) => (told.value = x)} of={[['kind', 'by kind'], ['az', 'from a to z'], ['alike', 'only those alike'], ...(rhymes.length > 0 ? [['heart', 'what is said by heart'] as const] : [])]} />
+        {now !== 'heart' && <input class="search" type="search" placeholder="A meaning or a sound" aria-label="Search the told words" value={seek.value} onInput={(ev) => (seek.value = ev.currentTarget.value)} />}
       </header>
+      {now === 'heart' ? <SaidByHeart rhymes={rhymes} /> : <TableOfWords lists={lists} rows={rows} now={now} />}
+    </article>
+  );
+}
+
+/** What was heard in the evenings, whole, as it was said. */
+function SaidByHeart({ rhymes }: { rhymes: readonly Rhyme[] }) {
+  const s = script.value;
+  const who = view.value!.speaker.who;
+  const row = s && courseFor(s);
+  useEffect(() => {
+    if (s) layTogether(s);
+  }, [s]);
+  return (
+    <>
+      {rhymes.map((r) => (
+        <section key={r.which} class="heard">
+          <h2>{upper(byHeart(r.says))}</h2>
+          <ByHeart lines={r.lines} id={`heart/${r.which}`} who={who} />
+          <p class="quiet">
+            <HearAll lines={r.lines} id={`heart/${r.which}`} who={who} />
+            {row && (
+              <button
+                type="button"
+                class="link"
+                onClick={() => {
+                  pick(r.which);
+                  order.value = 'row';
+                  open({ sheet: 'signs', card: undefined });
+                }}
+              >
+                Put it beside the signs
+              </button>
+            )}
+          </p>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function TableOfWords({ lists, rows, now }: { lists: readonly Source[]; rows: readonly Row[]; now: 'kind' | 'az' | 'alike' }) {
+  const n = belief.value!.n;
+  const [most, setMost] = useState(120);
+  const q = seek.value.trim().toLowerCase();
+  const found = rows
+    .filter((r) => (now !== 'alike' || r.several) && (q === '' || r.en.toLowerCase().includes(q) || r.words.some((xs) => xs.some((x) => scholar(x.w.form).includes(q)))))
+    .sort((a, b) => (now === 'kind' && a.field !== b.field ? (a.field < b.field ? -1 : 1) : a.en < b.en ? -1 : 1));
+  const matched = new Map(n.equations.flatMap((x) => (x.known === undefined ? [] : [[x.known, x.word] as const])));
+  const used = matched.size > 0;
+  return (
+    <>
       <div class={`told-table${lists.length > 3 ? ' many' : ''}`} role="table" style={{ '--lists': lists.length + (used ? 1 : 0) }}>
         <div role="row" class="top">
           <span role="columnheader" />
@@ -236,8 +287,8 @@ export function ToldSheet() {
           {used && <span role="columnheader">In the texts</span>}
         </div>
         {found.slice(0, most).map((r, i) => (
-          <div key={r.means} role="row" class={told.value === 'kind' && found[i - 1]?.field !== r.field ? 'first' : undefined}>
-            {told.value === 'kind' && found[i - 1]?.field !== r.field && <h2>{upper(r.field)}</h2>}
+          <div key={r.means} role="row" class={now === 'kind' && found[i - 1]?.field !== r.field ? 'first' : undefined}>
+            {now === 'kind' && found[i - 1]?.field !== r.field && <h2>{upper(r.field)}</h2>}
             <span role="cell">{r.en}</span>
             {r.words.map((xs, k) => (
               <span key={k} role="cell">
@@ -265,6 +316,6 @@ export function ToldSheet() {
         </button>
       )}
       {found.length === 0 && <p class="quiet">Nothing like that was told.</p>}
-    </article>
+    </>
   );
 }

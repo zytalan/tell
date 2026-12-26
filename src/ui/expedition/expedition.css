@@ -177,6 +177,33 @@
   background: var(--hair);
 }
 
+/* What somebody says by heart: a line is a line, and its beats stand apart. */
+.by-heart {
+  font: 400 20px/29px var(--sound);
+}
+
+.by-heart li {
+  break-inside: avoid;
+}
+
+.by-heart li,
+.by-heart button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.8em;
+  font: inherit;
+  text-align: left;
+}
+
+.by-heart button:hover:not([disabled]) {
+  text-decoration: none;
+  color: var(--accent);
+}
+
+.by-heart .on {
+  color: var(--accent);
+}
+
 /* --------------------------------------------------------------------------------- the first morning, the prologue --- */
 
 .opening {

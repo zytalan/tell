@@ -11,7 +11,7 @@ import { makeRuins, type Tells } from '../ruin/index.ts';
 import { makeNotebooks } from '../ruin/notebooks.ts';
 import { makeQuestions } from '../ruin/questions.ts';
 import type { Concession, FieldNotebook, Find, Layer, Question, Site, SiteId, Trench } from '../ruin/types.ts';
-import { makeSpeaker } from '../speaker/index.ts';
+import { makeSpeaker, relicsOf } from '../speaker/index.ts';
 import type { Speaker } from '../speaker/types.ts';
 import { makeCorpus } from '../text/corpus.ts';
 import { makeWriters } from '../text/index.ts';
@@ -140,6 +140,20 @@ export class Table {
     return this.mounds[id]!;
   }
 
+  /**
+   * How deep in its layer a piece lies, 0 at the top and 1 at the bottom. Where people lived the ground rose from year to year, so
+   * what was dropped later lies higher; what fell with a house lies on its floor, under the roof and the walls.
+   */
+  private lies(find: Find): number {
+    const x = this.ruins.country.mound(find.site).site.strata[find.stratum]!;
+    const r = this.rng.fork('lies', find.id);
+    const { year } = this.ruins.fate(find.doc);
+    const kept = find.displaced !== 'pit' && find.displaced !== 'burrow' && find.displaced !== 'fallen';
+    if (kept && x.kind === 'occupation' && x.to > x.from && year >= x.from && year <= x.to) return clamp((x.to - year) / (x.to - x.from) + r.gauss(0, 0.02), 0, 0.999);
+    if (kept && (x.kind === 'destruction' || x.kind === 'abandonment')) return 0.999 - 0.45 * r.float() * r.float();
+    return r.float();
+  }
+
   /** What lies in a square, and at what depth each inscribed piece will turn up. */
   square(mound: number, square: number): { trench: Opened; pieces: Lying[] } {
     return this.trenches.getOrCompute(`${mound}/${square}`, () => {
@@ -150,7 +164,7 @@ export class Table {
         l.finds.map((id) => {
           const find = this.ruins.find(id)!;
           const inside = (v: number): boolean => v >= near && v < near + SOUNDING;
-          return { find, depth: l.top + (l.bottom - l.top) * this.rng.fork('lies', find.id).float(), sounded: inside(find.x) && inside(find.y) };
+          return { find, depth: l.top + (l.bottom - l.top) * this.lies(find), sounded: inside(find.x) && inside(find.y) };
         }),
       );
       return { trench: together(trench), pieces: pieces.sort((a, b) => a.depth - b.depth || a.find.id - b.find.id) };
@@ -174,7 +188,7 @@ export function makeTable(world: World, o: TableOptions = {}, report: Report = s
   if (!chosen) {
     report({ stage: 'table', frac: 0, note: 'Reading what is left' });
     const notebooks = makeNotebooks(assay);
-    const concession = makeConcession(assay, notebooks);
+    const concession = makeConcession(assay, notebooks, relicsOf(world));
     report({ stage: 'table', frac: 0.6, note: 'Asking the questions' });
     chosen = { notebooks, concession, questions: makeQuestions(assay, concession, notebooks) };
   }

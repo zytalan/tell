@@ -54,7 +54,7 @@ function line(role: Role): Worker {
 const send = (m: ToWorker, role: Role = 'first'): void => line(role).postMessage(m);
 
 /** Questions about writing and about texts. */
-const WRITING = new Set<QueryName>(['signs', 'papers', 'standsIn', 'thing', 'grammar', 'dictionary']);
+const WRITING = new Set<QueryName>(['signs', 'papers', 'standsIn', 'thing', 'grammar', 'dictionary', 'find', 'voices', 'relics']);
 const about = (query: string, args: unknown): Role => {
   const kind = query === 'sheet' ? (args as Args<'sheet'>).kind : undefined;
   return !second.broken && (WRITING.has(query as QueryName) || kind === 'script' || kind === 'sign' || kind === 'document') ? 'second' : 'first';
@@ -133,9 +133,7 @@ export function ask<Q extends QueryName>(query: Q, args: Args<Q>): Promise<Answe
     answers.set(key, p);
     return p as Promise<Answer<Q>>;
   }
-  const id = ++count;
-  const question = { t: 'ask', id, seed, query, args } as const;
-  p = new Promise((resolve, reject) => open_.set(id, { resolve, reject, ask: question }));
+  p = put(seed, query, args);
   answers.set(key, p);
   p.then(
     (x) => {
@@ -148,10 +146,23 @@ export function ask<Q extends QueryName>(query: Q, args: Args<Q>): Promise<Answe
     answers.delete(oldest);
     settled.delete(oldest);
   }
+  return p as Promise<Answer<Q>>;
+}
+
+function put<Q extends QueryName>(seed: string, query: Q, args: Args<Q>): Promise<Answer<Q>> {
+  const id = ++count;
+  const question = { t: 'ask', id, seed, query, args } as const;
+  const p = new Promise<Answer<Q>>((resolve, reject) => open_.set(id, { resolve: resolve as (x: unknown) => void, reject, ask: question }));
   const role = about(query, args);
   if (role === 'second') follow();
   send(question, role);
-  return p as Promise<Answer<Q>>;
+  return p;
+}
+
+/** The same without remembering the answer: for a question that is answered better every time. */
+export function askAnew<Q extends QueryName>(query: Q, args: Args<Q>): Promise<Answer<Q>> {
+  const seed = opening.peek()?.seed;
+  return seed === undefined ? Promise.reject(new Error('No world is open')) : put(seed, query, args);
 }
 
 /** What is known already, without waiting. */

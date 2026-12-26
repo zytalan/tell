@@ -222,6 +222,31 @@ function Token({ of: w, signs, at, row }: { of: TextWord; signs: Of<'words'>['ve
 // Lists of texts
 // ---------------------------------------------------------------------------------------------------------------
 
+/** What people wrote, in their own words; whose they are stands below, as on the label of a thing in a case. */
+export function Voices({ of }: { of: Of<'voices'> }) {
+  return (
+    <>
+      <ol class="voices">
+        {of.rows.map((v) => (
+          <li key={v.ref.id}>
+            <p>
+              <Words text={v.says} />
+            </p>
+            <p class="whose">
+              <Thing of={v.ref} />. <Words text={v.what} />, {v.year}
+            </p>
+          </li>
+        ))}
+      </ol>
+      {of.text.map((t, i) => (
+        <p key={i}>
+          <Words text={t} />
+        </p>
+      ))}
+    </>
+  );
+}
+
 /** What was written in a town: a few of each kind, or all of one kind around the year one looks at. */
 export function Papers({ of }: { of: Of<'papers'> }) {
   const [genre, setGenre] = useState<string>();

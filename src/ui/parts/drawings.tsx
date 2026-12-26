@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Link, Part, Ref } from '../../worker/queries/rich.ts';
 import { spaced } from '../numbers.ts';
-import { address, format } from '../router.ts';
+import { address, format, toSheet } from '../router.ts';
 import { Thing, Words } from './thing.tsx';
 
 type Of<T extends Part['t']> = Extract<Part, { t: T }>;
@@ -25,7 +25,7 @@ export function useWidth(first: number) {
 /** An event, with the map set to the year in which it happened. */
 export function eventHref(id: number, year: number): string {
   const a = address.value;
-  return a.page === 'observe' ? format({ ...a, sheet: { kind: 'event', id }, year }) : '#/';
+  return a.page === 'observe' ? format(toSheet(a, 'event', id, year)) : '#/';
 }
 
 /** Round years for the foot of a drawing, no closer together than their lettering allows. */

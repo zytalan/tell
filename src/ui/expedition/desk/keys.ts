@@ -1,5 +1,6 @@
 /** The hands on the keys: arrows walk through signs and words, a letter begins a value, `u` takes back. */
 import { desk } from '../play.ts';
+import { keyed } from './along.ts';
 import { beside, take } from './object.tsx';
 import { card, open, piece, sheet, spot, takeBack, type Spot } from './state.ts';
 import { walk } from './text.tsx';
@@ -66,6 +67,10 @@ function hit(e: KeyboardEvent): void {
   const el = e.target instanceof Element ? e.target : null;
   // The object turns its own lamp with the arrows.
   if (el?.closest('canvas')) return;
+  if (keyed(e)) {
+    e.preventDefault();
+    return;
+  }
   if (e.key.startsWith('Arrow') && !e.shiftKey) {
     if (step(e.key)) e.preventDefault();
     return;

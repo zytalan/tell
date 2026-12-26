@@ -3,7 +3,8 @@
  * what lies in the trench. Of writing he knows nothing and says so freely; what he takes a text for he judges by the thing it
  * stands on, so his guess tells nothing.
  */
-import type { Layer } from '../ruin/types.ts';
+import type { Find, Layer } from '../ruin/types.ts';
+import { words } from '../text/english.ts';
 import type { Support } from '../text/types.ts';
 import { goesOn, thingsIn } from './dig.ts';
 import { layerAt } from './layers.ts';
@@ -50,11 +51,35 @@ const WRITTEN: Partial<Record<Support, string[]>> = {
   coin: ['A coin. It was in the sieve, not in my pocket.'],
   cylinder: ['A clay barrel, written all round. A calendar.'],
 };
+/** So many of one kind in a week are no longer a single thing to be wrong about. */
+const HEAP = 4;
+const HEAPS: Partial<Record<Support, string[]>> = {
+  potsherd: ['{n} sherds with writing in one week. That is not a potter any more, that is a habit.', 'They lie about in here like nutshells, {n} of them, and every one is scratched.', '{n} broken pots, and somebody could not leave one of them in peace.', '{n} sherds with scratches. If these are signatures, they were very proud of their pots.'],
+  tablet: ['{n} of the little clay cushions. They prayed a great deal here, if you ask me.', 'Clay with scratches, {n} pieces. We have run out of cotton wool and use socks.', '{n} pieces of clay with hen tracks. The hen was busy.'],
+  stela: ['{n} stones with writing. So many kings, and not one of them could sweep.', '{n} written stones in a week. One stumbles over them.'],
+  vessel: ['{n} jars with writing round them. A great deal of honey.', 'Writing on pots, {n} of them. One wedding after the other.'],
+};
+/** That scratches are the same he can see like anybody else. */
+const ALIKE = ['{n} of them begin with the same scratches. I have laid them side by side for you.', 'The same scratches at the head of {n} of them. Either there was much to say about it or little else.', 'And {n} begin alike, scratch for scratch. I looked twice.'];
+
+/** How many of these pieces begin with the same three signs, as far as one can see them: the largest such lot. */
+function alike(t: Table, finds: readonly Find[]): number {
+  const by = new Map<string, number>();
+  for (const f of finds) {
+    const head = t.ruins.signs(f).filter((x) => x.version === 0 && x.line === 0 && x.nth < 3);
+    if (head.length < 3 || head.some((x) => x.legible < 0.5)) continue;
+    const key = head.map((x) => x.token.sign).join();
+    by.set(key, (by.get(key) ?? 0) + 1);
+  }
+  return Math.max(0, ...by.values());
+}
 
 const isGreat = (t: Table, mound: number, l: Layer): boolean => {
   const q = l.quarter < 0 ? undefined : t.mound(mound).at.plan.quarters[l.quarter]!.kind;
   return q === 'palace' || q === 'temple' || q === 'archive' || q === 'wall' || q === 'gate';
 };
+
+const counted = (line: string, n: number): string => line.replace('{n}', words(n)).replace(/^./, (c) => c.toUpperCase());
 
 export function foremanSays(t: Table, s: State, team: TeamState, r: TeamReport): string {
   const say = (list: readonly string[], key: string): string => {
@@ -70,14 +95,20 @@ export function foremanSays(t: Table, s: State, team: TeamState, r: TeamReport):
     return say(t.mound(team.mound).at.state === 'in-forest' ? [...FOREST, ...WALKED] : WALKED, 'walked') + stones + washed;
   }
   if (r.contexts.length === 0) return team.clearing > 0 || r.to === undefined ? say(team.road > 0 || team.clearing <= 0 ? ROAD : CLEARING_, 'road') : say(NOTHING, 'nothing');
-  const written = r.pieces.map((p) => t.ruins.find(s.pieces[p]!.find)!.support);
+  const written = r.pieces.map((p) => t.ruins.find(s.pieces[p]!.find)!);
   const layers = r.contexts.map((c) => layerAt(t, s.contexts[c]!));
   // He says it once of a room, and before anything else.
   const low = r.contexts.filter((c) => !s.benches.includes(c) && thingsIn(t, s, s.contexts[c]!).some((x) => x.thing === 'seat'));
   s.benches = [...s.benches, ...low];
   const benches = low.length > 0 ? `${say(BENCHES, 'benches')} ` : '';
   // What he talks about is what was most of the week, but writing, fire and the dead come first.
-  if (written.length > 0) return benches + say(WRITTEN[written[0]!] ?? ['Something with writing. It is in your box.'], `written ${written[0]}`);
+  if (written.length > 0) {
+    const lots = Object.entries(HEAPS).map(([support, lines]) => ({ support, lines, of: written.filter((f) => f.support === support) }));
+    const heap = lots.reduce((a, b) => (b.of.length > a.of.length ? b : a));
+    if (heap.of.length < HEAP) return benches + say(WRITTEN[written[0]!.support] ?? ['Something with writing. It is in your box.'], `written ${written[0]!.support}`);
+    const k = alike(t, heap.of);
+    return `${benches}${counted(say(heap.lines, `heap ${heap.support}`), heap.of.length)}${k > 2 && k < heap.of.length ? ` ${counted(say(ALIKE, 'alike'), k)}` : ''}`;
+  }
   if (benches !== '') return benches.trim();
   if (r.done && layers.at(-1)!.soil === 'virgin soil') return say(GROUND, 'ground');
   const arrows = layers.some((l) => l.ash > 0.25 && l.things.some((x) => x.thing === 'arrow'));

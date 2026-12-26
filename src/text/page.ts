@@ -38,7 +38,8 @@ export class Page {
   /** Marks what the last sentence says about the world. */
   claim(about: About, honesty: Honesty, truth?: string, things: Things = {}): this {
     const utt = this.utterances.length - 1;
-    this.claims.push(truth === undefined ? { utt, about, ...things, honesty } : { utt, about, ...things, honesty, truth });
+    const told = truth && truth.charAt(0).toUpperCase() + truth.slice(1);
+    this.claims.push(told === undefined ? { utt, about, ...things, honesty } : { utt, about, ...things, honesty, truth: told });
     return this;
   }
 

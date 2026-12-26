@@ -6,6 +6,8 @@
  *   #/observe/a                        the Observatory of the world "a"
  *   #/observe/a/town/170?year=4816     a sheet in it, and the year of the map
  *   #/observe/a?year=4816&show=states  what the map shows
+ *   #/observe/a/river/language/44      the river of languages in the place of the globe, and a sheet beside it
+ *   #/observe/a/river?say=wolf         the word that the hand shows in it
  *   #/dig/a/country                    the expedition into the same world: the map
  *   #/dig/a/mound/6?line=r34           a mound by its number on the map, and the row or column its section runs along
  *   #/dig/a/desk/piece/12?game=2       a piece on the desk, in the second game begun in this world
@@ -18,7 +20,7 @@ export const LAYERS = ['languages', 'families', 'states', 'writing', 'faiths', '
 export type Layer = (typeof LAYERS)[number];
 
 /** Things that have a sheet. Names of others are text, not links. */
-export const SHEETS = ['world', 'people', 'town', 'state', 'person', 'event', 'landmark', 'language', 'word', 'script', 'sign', 'document'] as const satisfies readonly Kind[];
+export const SHEETS = ['world', 'people', 'town', 'state', 'person', 'war', 'god', 'event', 'landmark', 'language', 'word', 'script', 'sign', 'document'] as const satisfies readonly Kind[];
 export type SheetKind = (typeof SHEETS)[number];
 
 export const hasSheet = (kind: string): kind is SheetKind => (SHEETS as readonly string[]).includes(kind);
@@ -50,20 +52,48 @@ export interface Digging {
   from?: string;
 }
 
-export type Address =
-  | { page: 'title' }
-  | Digging
-  | { page: 'observe'; seed: string; sheet?: { kind: SheetKind; id: number }; year?: number; show?: Layer };
+export interface Observing {
+  page: 'observe';
+  seed: string;
+  /** What lies there in the place of the globe. */
+  on?: 'river';
+  sheet?: { kind: SheetKind; id: number };
+  year?: number;
+  show?: Layer;
+  /** The meaning whose words the hand shows on the river. */
+  say?: string;
+}
 
-export type Observing = Extract<Address, { page: 'observe' }>;
+export type Address = { page: 'title' } | Digging | Observing;
+
+/** What has its place in the river. For everything else one goes back to the globe, where it can be seen. */
+const FLOATS: ReadonlySet<SheetKind> = new Set(['world', 'language', 'word', 'script', 'sign', 'document']);
+
+/** The sheet about a thing, with whatever lies beside it left as it is. */
+export function toSheet(a: Observing, kind: SheetKind, id: number, year = a.year): Observing {
+  const { on, say, ...rest } = a;
+  const beside = on && FLOATS.has(kind) ? { on, ...(say ? { say } : {}) } : {};
+  return { ...rest, ...beside, sheet: { kind, id }, ...(year !== undefined ? { year } : {}) };
+}
+
+/** What lies under a sheet when it is taken away. */
+export function withoutSheet(a: Observing, year = a.year): Observing {
+  const { sheet: _, ...rest } = a;
+  return { ...rest, ...(year !== undefined ? { year } : {}) };
+}
 
 export function parse(hash: string): Address {
   const [path = '', query = ''] = hash.replace(/^#/, '').split('?');
-  const [page, seed, kind, id, ...rest] = path.split('/').filter(Boolean).map(decode);
-  if (page === 'dig' && seed) return digging(seed, kind, id === undefined ? [] : [id, ...rest], new URLSearchParams(query));
+  const [page, seed, ...rest] = path.split('/').filter(Boolean).map(decode);
+  if (page === 'dig' && seed) return digging(seed, rest[0], rest.slice(1), new URLSearchParams(query));
   if (page !== 'observe' || !seed) return { page: 'title' };
   const q = new URLSearchParams(query);
   const out: Observing = { page: 'observe', seed };
+  if (rest[0] === 'river') {
+    out.on = 'river';
+    rest.shift();
+  }
+  const [kind, id] = rest;
   if (kind && hasSheet(kind)) {
     const n = Number(id ?? 0);
     if (Number.isInteger(n) && n >= 0) out.sheet = { kind, id: n };
@@ -72,6 +102,8 @@ export function parse(hash: string): Address {
   if (year !== null && /^-?\d+$/.test(year)) out.year = Number(year);
   const show = q.get('show');
   if (show && (LAYERS as readonly string[]).includes(show)) out.show = show as Layer;
+  const say = q.get('say');
+  if (say) out.say = say;
   return out;
 }
 
@@ -122,11 +154,12 @@ function decode(s: string): string {
 export function format(a: Address): string {
   if (a.page === 'title') return '#/';
   if (a.page === 'dig') return formatDig(a);
-  let path = `#/observe/${encodeURIComponent(a.seed)}`;
+  let path = `#/observe/${encodeURIComponent(a.seed)}${a.on ? `/${a.on}` : ''}`;
   if (a.sheet) path += a.sheet.kind === 'world' ? '/world' : `/${a.sheet.kind}/${a.sheet.id}`;
   const q = new URLSearchParams();
   if (a.year !== undefined) q.set('year', String(a.year));
   if (a.show && a.show !== 'languages') q.set('show', a.show);
+  if (a.say && a.on === 'river') q.set('say', a.say);
   const query = q.toString();
   return query ? `${path}?${query}` : path;
 }

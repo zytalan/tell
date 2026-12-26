@@ -32,6 +32,20 @@ export function isCounted(means: string): boolean {
   return c.pos === 'n' && COUNTABLE.has(c.sort as string) && !NEVER.has(c.field);
 }
 
+/** What clerks draw beside figures, in pictures out of a thousand. The mean of the archives of other worlds, each world counting alike. */
+const DRAWN: Readonly<Record<string, number>> = Object.fromEntries(
+  `measure 255.3 wheat 95.7 pound 77.4 rice 54.4 jar 50.3 sheep 37.2 slave 29.8 cloth 29.2 millet 27.2 oil 24.5 barley 22.2 ounce 22.0 wool 21.0 basket 18.0 bread 17.3 pig 17.2 beer 13.8 gold 13.2 woman 12.5 goat 11.0 copper 9.7 ram 9.6 donkey 9.6 child 9.5 coin 9.1 ivory 9.1 bronze 8.1 lamb 7.6 man 6.5 iron 6.4 incense 6.0 sack 5.3 cow 5.3 honey 5.0 salt 4.5 pot 3.3 ewe 3.3 silver 3.3 hoe 3.3 onion 3.0 flour 2.7 cup 2.6 seat 2.6 bowl 2.5 knife 2.0 bed 2.0 papyrus 1.3 fig 1.3 fish 1.3 jug 1.0 bracelet 0.7 comb 0.7 mirror 0.7 necklace 0.7 horse 0.7 bundle 0.7`
+    .trim()
+    .split(/\s+/)
+    .reduce<[string, number][]>((out, x, i, all) => (i % 2 === 0 ? [...out, [x, Number(all[i + 1])]] : out), []),
+);
+
+/** How often a storehouse draws a thing beside a figure, against other things. */
+export const drawn = (means: string): number => DRAWN[means] ?? (isCounted(means) ? 0.3 : 0.02);
+
+/** Words that say how much of a thing. */
+export const MEASURES: ReadonlySet<string> = new Set(['measure', 'jar', 'pound', 'ounce', 'sack', 'basket', 'jug', 'cup', 'piece', 'pair']);
+
 /** What has no shape of its own is drawn as what it comes in: silver is a bar, salt a sack, oil and wine are jars. */
 export const COMES_AS: Readonly<Record<string, readonly string[]>> = {
   ingot: ['silver', 'copper', 'gold', 'tin', 'iron', 'bronze', 'lead'],

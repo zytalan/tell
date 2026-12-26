@@ -23,6 +23,8 @@ export interface Context {
   hearsay: boolean;
   /** The sentence before was hearsay already. */
   told: boolean;
+  /** What "it" stands for is a measure of something that is many in English: "forty pounds of spices ... weigh them". */
+  goods?: boolean;
 }
 
 export const newContext = (hearsay = false): Context => ({ mentioned: new Set(), around: [], hearsay, told: false });
@@ -70,6 +72,7 @@ const VERBS: Record<string, Partial<VerbEnglish>> = {
   arrive: { prep: { to: 'at' } },
   swear: { prep: { r: 'to' } },
   fill: { prep: { with: 'with' } },
+  put: { prep: { over: 'on' } },
 };
 
 const NOUNS: Record<string, Partial<NounEnglish>> = {
@@ -244,8 +247,10 @@ function pronoun(x: NP, env: Env): [string, string, string, string] {
   if (h.sex) return PRONOUN[h.sex === 'f' ? 'she' : 'he']!;
   // Without a hint it is a thing if there is one about; authors say of persons what they are.
   const near = env.ctx.around;
-  return PRONOUN[near.includes('it') ? 'it' : near.includes('he') ? 'he' : near.includes('she') ? 'she' : 'he']!;
+  return PRONOUN[near.includes('it') ? (env.ctx.goods ? 'they' : 'it') : near.includes('he') ? 'he' : near.includes('she') ? 'she' : 'he']!;
 }
+/** Whether a thing that is one in the text is taken up as many. */
+const goods = (x: NP, env: Env): boolean => x.head.t === 'pro' && x.head.p === 3 && x.num !== 'pl' && !x.head.sex && !x.dem && env.ctx.goods === true && env.ctx.around.includes('it');
 
 /** Whether the noun stands in the plural (or the verb after it does). */
 export function isPlural(x: NP): boolean {
@@ -295,7 +300,10 @@ function list(xs: readonly string[], word = 'and'): string {
 const join = (...xs: (string | undefined)[]): string => xs.filter((x) => x).join(' ');
 
 function np(x: NP, env: Env, place: Place = 'clause', subject = false): string {
-  return list([one(x, env, place, subject), ...(x.and ?? []).map((y) => one(y, env, place, subject))]);
+  const said = [one(x, env, place, subject), ...(x.and ?? []).map((y) => one(y, env, place, subject))];
+  // "Brave and I": whoever speaks puts himself last.
+  if (x.and?.length && x.head.t === 'pro' && x.head.p === 1 && x.num !== 'pl') said.push(said.shift()!);
+  return list(said);
 }
 
 function one(x: NP, env: Env, place: Place, subject: boolean): string {
@@ -337,7 +345,7 @@ const adjective = (id: ConceptId): string => (concept(id).en as AdjEnglish).s;
 function named(x: NP, env: Env, place: Place): string {
   const { ref } = x.head as { ref: NameRef };
   let word = env.names(ref);
-  if (ref.t === 'month') word = env.digits ? word : `the month of ${word}`;
+  if (ref.t === 'month') word = env.digits || word.endsWith('-Month') ? word : `the month of ${word}`;
   if ((ref.t === 'people' || ref.t === 'landmark') && place !== 'voc') word = `the ${word}`;
   word = join(...(x.adj ?? []).map(adjective), word);
   if (x.of) word += ` of ${np(x.of, env)}`;
@@ -367,6 +375,8 @@ const simple = (a: NP): boolean => (a.head.t === 'c' || (a.head.t === 'adj' && a
 
 function noun(x: NP, id: ConceptId, env: Env, place: Place): string {
   const { ctx } = env;
+  // "The month of Horse-Month" says it twice.
+  if (id === 'month' && x.of?.head.t === 'name' && x.of.head.ref.t === 'month' && env.names(x.of.head.ref).endsWith('-Month')) return env.names(x.of.head.ref);
   // Lines of a list: "Witness: Karu", "Remainder: 20 measures of grain".
   if (place === 'item' && x.appos && x.count === undefined && (id === 'witness' || x.appos.every((a) => a.count !== undefined)))
     return `${noun({ ...x, appos: undefined }, id, env, place)}: ${list(x.appos.map((a) => np(a, env, 'item')))}`;
@@ -549,6 +559,8 @@ interface Group {
   aux: string[];
   neg: boolean;
   main: string;
+  /** The auxiliary is the verb itself: "you see and are silent" cannot do without it. */
+  own?: boolean;
 }
 
 type Agree = { p: 1 | 2 | 3; plural: boolean };
@@ -613,7 +625,7 @@ function group(c: Clause, v: VerbEnglish, g: Agree, how: How, passive: boolean, 
   if (aux.length === 0 && form === 'finite') {
     if (isBe) {
       const [first, ...others] = finite(main, past, g).split(' ');
-      return { aux: [first!], neg, main: others.join(' ') };
+      return { aux: [first!], neg, main: others.join(' '), own: true };
     }
     if (neg || asks) return { aux: [finite(DO, past, g)], neg, main: main.s };
   }
@@ -624,7 +636,7 @@ const agreeing = (x: NP | undefined, env: Env): Agree => {
   if (!x) return { p: 3, plural: false };
   if (x.head.t === 'gap') return { p: 3, plural: env.gap?.plural ?? false };
   if (x.and?.length) return { p: 3, plural: true };
-  if (x.head.t === 'pro' && !x.count) return { p: x.dem ? 3 : x.head.p, plural: x.num === 'pl' };
+  if (x.head.t === 'pro' && !x.count) return { p: x.dem ? 3 : x.head.p, plural: x.num === 'pl' || goods(x, env) };
   return { p: 3, plural: isPlural(x) };
 };
 
@@ -641,6 +653,7 @@ function remember(x: NP | undefined, env: Env): void {
   if (!x || x.head.t === 'gap' || (x.head.t === 'pro' && !x.dem)) return;
   if (!x.unit && typeof x.count === 'number' && x.count !== 1) return;
   const b = x.unit ? 'it' : being(x);
+  if (b === 'it') env.ctx.goods = x.unit !== undefined && x.head.t === 'c' && !nounOf(x.head.id).mass;
   const { around } = env.ctx;
   const at = around.indexOf(b);
   if (at >= 0) around.splice(at, 1);
@@ -792,7 +805,7 @@ function clause(c: Clause, env: Env, how: How): string {
 
   // The verb, its auxiliaries, "not" and the adverbs between them.
   const not = g.neg ? 'not' : '';
-  let aux = how.drop === 'subject-aux' ? [] : g.aux;
+  let aux = how.drop === 'subject-aux' && !g.own ? [] : g.aux;
   let body: string;
   if (how.bare) body = join(not, how.bare === 'to' ? 'to' : '', ...mids, ...aux, g.main);
   else if (asksAux) {
@@ -862,6 +875,11 @@ function complement(c: Clause, comp: Clause, env: Env): string {
     const other = inner && !same(inner, who) && !same(inner, c.p) && !same(inner, c.r) && !(c.mood === 'imp' && inner.head.t === 'pro' && inner.head.p === 2 && inner.num !== 'pl');
     const body = clause({ ...comp, a: comp.voice === 'pass' || comp.voice === 'caus' ? comp.a : undefined, s: undefined, ...(comp.voice === 'pass' ? { p: undefined } : {}), tense: undefined }, env, { kind: 'comp', bare: v!.comp === 'to' ? 'to' : 'bare', drop: undefined });
     return join(other ? np(inner, env) : '', body);
+  }
+  // "If Karu says to his wife, 'You are not my wife'": the words that end a bond are words, not a report.
+  if (c.v === 'say' && c.r && c.r.head.t !== 'pro' && comp.v === 'be' && inner?.head.t === 'pro' && inner.head.p === 2 && comp.pred?.t === 'np' && comp.pred.of?.head.t === 'pro' && comp.pred.of.head.p === 1) {
+    const words_ = clause(comp, env, { kind: 'main' });
+    return `, "${words_.charAt(0).toUpperCase()}${words_.slice(1)}"${HOLD}`;
   }
   const past = c.tense === 'past' && c.aspect !== 'done';
   if (comp.mood === 'q') return clause(comp.ask ? { ...comp } : { ...comp, mood: undefined }, env, { kind: 'comp', back: past }).replace(/^/, comp.ask ? '' : 'whether ');

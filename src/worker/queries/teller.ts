@@ -154,9 +154,10 @@ export class Teller {
   /** A language is called after the people that speaks it. The one a people took up after giving up its own is its later one. */
   language(lect: LectId): Ref {
     const { lects } = this.world.tongues;
-    const { comm } = lects[lect]!;
+    const { comm, born, died } = lects[lect]!;
     const { endYear } = this.world.history.options;
-    const r = this.ref('language', lect, this.form({ t: 'people', id: comm }, comm, Math.min(endYear - 1, this.spoken(lect))));
+    // By the name that the people has in the same century: else both would stand in one sentence and differ by a sound law.
+    const r = this.ref('language', lect, this.form({ t: 'people', id: comm }, comm, this.within(born, died < 0 ? endYear : Math.min(died, endYear))));
     const before = lects.reduce((n, l) => n + (l.comm === comm && l.id < lect ? 1 : 0), 0);
     return before === 0 ? r : { ...r, text: `${before === 1 ? 'Later' : 'Latest'} ${r.text}` };
   }

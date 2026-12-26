@@ -7,13 +7,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { accentOf } from '../../accent.ts';
 import type { PlaceProps } from '../index.tsx';
 import { beginning, desk, lookAtDesk } from '../play.ts';
+import { onRow, things } from './along.ts';
 import { SymbolsAtHand } from './glyphs.tsx';
 import { listen } from './keys.ts';
 import { LawsSheet } from './laws.tsx';
 import { ToldSheet, WordsSheet } from './lists.tsx';
 import { Contacts, Object_, take } from './object.tsx';
-import { card, lit, NARROW, open, past, piece, pointed, refused, script, sheet, SHEETS, spot, takeBack, width, type SheetName } from './state.ts';
+import { card, lit, NARROW, open, past, piece, pointed, refused, script, sheet, SHEETS, spot, sung, takeBack, width, type SheetName } from './state.ts';
 import { OrderSheet } from './order.tsx';
+import { Along } from './rows.tsx';
 import { SignPage } from './sign.tsx';
 import { SignsSheet } from './signs.tsx';
 import { StudentSheet } from './student.tsx';
@@ -198,7 +200,7 @@ function Sheet() {
 
 function Card() {
   const c = card.value;
-  if (!c) return <Things />;
+  if (!c) return onRow.value && things.value.length > 0 ? <Along /> : <Things />;
   return (
     <>
       {width.value <= NARROW && <Handle />}
@@ -283,7 +285,7 @@ function Light() {
   const { type, word } = lit.value;
   const at = spot.value;
   const rules: string[] = [];
-  if (type !== undefined) rules.push(`.desk .s${type}>.ink{color:var(--lit)}`);
+  for (const t of [type, sung.value]) if (t !== undefined) rules.push(`.desk .s${t}>.ink{color:var(--lit)}`);
   if (word !== undefined) rules.push(`.desk [data-w="${word}"]>.cells{box-shadow:0 2px 0 -0.5px var(--lit)}`);
   if (at) rules.push(`.desk .text [data-at="${at.block}.${at.word}"] .c:nth-child(${at.sign + 1})>.ink,.desk .text [data-at="${at.block}.${at.word}"] .c:nth-child(${at.sign + 1})>.gone{outline:1px solid var(--ink-3);outline-offset:3px}`);
   return <style>{rules.join('')}</style>;

@@ -369,7 +369,7 @@ export function fromDaughter(pen: Pen, x: { to: Small; as: ConceptId; price: num
 export function petition(pen: Pen, x: { to: Small; office: ConceptId; thief: Small; ox: ConceptId; children: number }): void {
   const { p, s, w } = pen;
   const lord = my('lord');
-  p.title = `${s.call(named(w))} asks the ${s.call(c(x.office))} for help`;
+  p.title = `${s.call(named(w))} asks ${s.call(the(x.office))} for help`;
   s.f.address(p, named(w, { appos: [your('servant')] }), my('lord', { appos: [the(x.office)] }));
   s.f.greet(p, [pen.god], 'up', lord);
   p.say(has('take', called(x.thief, 'trade'), my(x.ox))).true('ownership');
@@ -526,7 +526,7 @@ export function condolence(pen: Pen, x: { to: Small; dead: Small; as: ConceptId 
 /** The silver has not come back. */
 export function demand(pen: Pen, x: { debtor: Small; sum: NP; pledge?: NP }): void {
   const { p, s, w } = pen;
-  p.title = `${s.call(named(w))} wants his ${s.call(c(x.sum.head.t === 'c' ? x.sum.head.id : 'silver'))} back`;
+  p.title = `${s.call(named(w))} wants ${w.sex === 'f' ? 'her' : 'his'} ${s.call(c(x.sum.head.t === 'c' ? x.sum.head.id : 'silver', { def: false, num: 'pl' }))} back`;
   pen.open('equal', named(x.debtor), named(w), true);
   p.say(does('owe', you, x.sum, r(I), 'still')).true('quantity');
   p.say(both(did('come', the('harvest')), did('come', you, not)));

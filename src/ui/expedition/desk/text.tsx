@@ -3,7 +3,8 @@
  * it is taken for, under the word how it sounds and what it means. Below the whole the literal English, with a dash for every word
  * that is not understood.
  */
-import { useEffect } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { odd } from '../../../desk/index.ts';
 import type { Evidence, PieceId, SpecimenId, Text, TextWord } from '../../../desk/types.ts';
 import type { DeskView, ScriptView } from '../../../game/types.ts';
 import { nameCase, scholar } from '../../../tongue/phon/index.ts';
@@ -14,7 +15,7 @@ import { keyOf, type Sum } from './corpus.ts';
 import { figureDrawn, Ink, reachOfInk } from './glyphs.tsx';
 import { beside } from './object.tsx';
 import { readWord, soundOf, written, type Believed, type Cell, type Read } from './reading.ts';
-import { NARROW, belief, card, corpusFor, open, openScript, piece, spot, sumsOfScript, width } from './state.ts';
+import { NARROW, belief, card, corpusFor, notebook, open, openScript, piece, spot, sumsOfScript, width } from './state.ts';
 
 /** What stands under a sign: a point where nobody knows. */
 export function Under({ c }: { c: Cell }) {
@@ -111,6 +112,57 @@ export function Runs({ of }: { of: ScriptView }) {
   );
 }
 
+/** So many pieces are named, the rest is counted. */
+const NAMED = 8;
+
+/** What is so in this text and in hardly another. What it means is for whoever reads it. */
+function Odd({ s, t }: { s: ScriptView; t: Text }) {
+  const values = notebook.value?.values;
+  const [all, setAll] = useState(false);
+  const list = useMemo(() => {
+    const worth = new Map([...(values ?? [])].flatMap(([type, v]) => (v.value.t === 'num' ? [[type, v.value.n] as const] : [])));
+    // A heap of strokes says how many it is before anybody has read a figure: what is not known at all is left to that.
+    const known = t.words.every((w) => !w.figure || w.types.every((x) => worth.has(x)));
+    return odd(t, s.texts, known ? worth : undefined);
+  }, [t, s, values]);
+  if (list.length === 0) return null;
+  return (
+    <ul class="odd">
+      {list.map((o) => {
+        const others = [...new Set((o.with ?? []).map((x) => x.piece).filter((x) => x !== t.piece))].sort((x, y) => x - y);
+        const shown = all ? others : others.slice(0, NAMED);
+        return (
+          <li key={o.what}>
+            {o.what}
+            {others.length > 0 && (
+              <span class="others">
+                {others.length === 1 ? ' The other is on ' : ' The others are on '}
+                {shown.map((x, i) => (
+                  <span key={x}>
+                    {i > 0 && (i === shown.length - 1 && shown.length === others.length ? ' and ' : ', ')}
+                    <button type="button" class="link" onClick={() => turnTo(x)}>
+                      {x + 1}
+                    </button>
+                  </span>
+                ))}
+                {shown.length < others.length && (
+                  <>
+                    {' and '}
+                    <button type="button" class="link" onClick={() => setAll(true)}>
+                      {others.length - shown.length} more
+                    </button>
+                  </>
+                )}
+                .
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function TextOf({ d, s, t, alone }: { d: DeskView; s: ScriptView; t: Text; alone: boolean }) {
   const b = belief.value!;
   const c = corpusFor(s);
@@ -129,6 +181,7 @@ function TextOf({ d, s, t, alone }: { d: DeskView; s: ScriptView; t: Text; alone
         </button>
         <Runs of={s} />
       </p>
+      <Odd key={`${t.piece}/${t.block}`} s={s} t={t} />
       <ol class="lines">
         {lines.map(({ line, words }) => (
           <li key={line}>

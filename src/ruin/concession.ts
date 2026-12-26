@@ -12,7 +12,7 @@ import { countKeys } from '../text/keys.ts';
 import type { Genre } from '../text/types.ts';
 import type { LectId } from '../tongue/types.ts';
 import type { Assay, Paper } from './assay.ts';
-import { footholds, type Footholds, type HoldKind, type Rhyme } from './footholds.ts';
+import { footholds, Song, type Footholds, type HoldKind, type Rhyme, type Sung } from './footholds.ts';
 import type { Concession, FieldNotebook, Site } from './types.ts';
 
 /** Below this the game asks for another seed. */
@@ -53,6 +53,8 @@ interface Share {
   bilinguals: number;
   /** What pupils wrote: the row of signs, numbers, wares, words by subject. */
   lessons: number;
+  /** Of these the ones with the row that the last speaker still says and does not know for what it is. */
+  sung: Paper[];
   peoples: number[];
   from: number;
   to: number;
@@ -71,6 +73,8 @@ interface Proof {
   names: number;
   /** Of as many texts of one script as a player digs up in some years: words that give themselves away and still live. */
   holds: Footholds | undefined;
+  /** Signs in the rows from these mounds that still have a sound in a rhyme. */
+  sung: Sung | undefined;
 }
 
 interface Mark {
@@ -80,8 +84,6 @@ interface Mark {
   must: boolean;
   /** Only the texts can tell. It has no part in the choice, but says how good the choice is. */
   late?: boolean;
-  /** Nobody has asked, so it speaks neither for the place nor against it. */
-  missing?(proof: Proof): boolean;
   of(set: readonly Share[], proof?: Proof): number;
   note(set: readonly Share[], proof: Proof): string;
 }
@@ -123,7 +125,7 @@ const MARKS: readonly Mark[] = [
   { what: 'names on the map that stand in the texts of their own town', weight: 2, must: true, of: (x) => grade(sum(x, (s) => (s.named ? 1 : 0)), 3, 7), note: (x) => x.filter((s) => s.named).map((s) => s.town).join(', ') || 'none' },
   { what: 'the row of signs, as pupils learnt it', weight: 1.5, must: false, late: true, of: (_, p) => grade(p?.holds?.row ?? 0, 0.5, 0.9), note: (_, p) => `${Math.round(100 * (p.holds?.row ?? 0))} % of the signs of script ${p.holds?.script ?? '-'}` },
   { what: 'numbers and wares in the lists of pupils', weight: 1, must: false, late: true, of: (_, p) => grade((p?.holds?.numbers ?? 0) + (p?.holds?.wares ?? 0), 12, 40), note: (_, p) => `${p.holds?.numbers ?? 0} numbers, ${p.holds?.wares ?? 0} wares` },
-  { what: 'a rhyme of the last speaker that has the row in it', weight: 1, must: false, late: true, missing: (p) => p.holds?.sung === undefined, of: (_, p) => grade(p?.holds?.sung ?? 0, 6, 20), note: (_, p) => `${p.holds?.sung ?? 0} signs of script ${p.holds?.script ?? '-'}` },
+  { what: 'a row of signs that the last speaker still says', weight: 1.5, must: false, of: (x, p) => (p ? grade(p.sung?.signs ?? 0, 6, 20) : grade(sum(x, (s) => s.sung.length), 3, 12)), note: (x, p) => (p.sung ? `${sum(x, (s) => s.sung.length)} texts, ${p.sung.signs} signs of script ${p.sung.script} still have a sound` : 'none') },
   { what: 'what pupils wrote, on two mounds at least', weight: 1.5, must: false, of: (x) => (schooled(x).length > 1 ? 1 : 0.6) * grade(sum(schooled(x), (s) => Math.min(ENOUGH_OF_ONE, s.lessons)), 20, 60), note: (x) => schooled(x).map((s) => `${s.lessons} at ${s.town}`).join(', ') || 'none' },
   { what: 'enough mounds', weight: 1, must: true, of: (x) => grade(x.length, LEAST, MOST - 2), note: (x) => `${x.length}` },
   { what: 'enough writing', weight: 1.5, must: true, of: (x) => grade(sum(x, (s) => s.papers), 100, 450), note: (x) => `${sum(x, (s) => s.papers)} texts at ${x.filter((s) => s.papers > 0).length} sites` },
@@ -141,7 +143,7 @@ function weigh(set: readonly Share[], proof?: Proof): number {
   let whole = 0;
   let least = 1;
   for (const m of MARKS) {
-    if (m.late && (!proof || m.missing?.(proof))) continue;
+    if (m.late && !proof) continue;
     const x = m.of(set, proof);
     all += x * m.weight;
     whole += m.weight;
@@ -153,13 +155,14 @@ function weigh(set: readonly Share[], proof?: Proof): number {
 const diggable = (s: Site): boolean => s.state !== 'under-sea' && s.state !== 'eroded' && s.height > 0.3 && s.strata.some((x) => x.kind === 'occupation');
 
 /** What the towns within reach would each bring. */
-function shares(a: Assay, notebooks: readonly FieldNotebook[], reach: number): Share[] {
+function shares(a: Assay, notebooks: readonly FieldNotebook[], song: Song, reach: number): Share[] {
   const { history } = a;
   const known: LectId[] = [a.mine, ...notebooks.map((n) => n.lect)];
   /** Close enough that somebody who knows the one can find the way to the other: parted for no more than two thousand years when it was written. */
   const leads = (l: LectId, year: number): boolean => known.some((k) => a.ancestor(l, k) || a.parted(l, k) > year - 2000);
   const draws = (script: ScriptId, year: number): boolean => goodsIn(a.scripts.scripts[script]!, year).size > 0;
   const spells = (script: ScriptId, year: number): boolean => LETTERS.has(kindIn(a.scripts.scripts[script]!, year));
+  const isRow = (p: Paper): boolean => p.scripts.some((x) => song.scripts.has(x)) && a.corpus.writers.compose(p.plan).utterances.some((u) => u.t === 'signs');
   const out: Share[] = [];
   for (const t of history.settlements) {
     const km = a.km(t.id);
@@ -174,6 +177,7 @@ function shares(a: Assay, notebooks: readonly FieldNotebook[], reach: number): S
       }
     const lived = site.strata.filter((s) => s.kind === 'occupation');
     const akin = papers.filter((p) => p.lects.some((l) => leads(l, p.plan.year)));
+    const lessons = papers.filter(isLesson);
     out.push({
       town: t.id,
       papers: papers.length,
@@ -184,7 +188,8 @@ function shares(a: Assay, notebooks: readonly FieldNotebook[], reach: number): S
       letters: papers.filter((p) => p.scripts.some((x) => spells(x, p.plan.year))),
       syllables: papers.filter((p) => p.scripts.some((x) => !spells(x, p.plan.year))),
       bilinguals: papers.filter((p) => new Set(p.lects).size > 1).length,
-      lessons: papers.filter(isLesson).length,
+      lessons: lessons.length,
+      sung: lessons.filter(isRow),
       peoples: t.people.filter((p) => p.from < site.left).map((p) => p.comm),
       from: Math.min(...lived.map((s) => s.from)),
       to: site.left,
@@ -233,7 +238,7 @@ function namesIn(x: unknown, into: Set<string>): Set<string> {
 const isLesson = (p: Paper): boolean => p.plan.genre === 'school' && p.plan.place === 'school';
 
 /** The best foothold that a script of these mounds offers, as far as so many of its texts show it. */
-function hold(a: Assay, set: readonly Share[], notebooks: readonly FieldNotebook[], rhymes: readonly Rhyme[] | undefined): Footholds | undefined {
+function hold(a: Assay, set: readonly Share[], notebooks: readonly FieldNotebook[]): Footholds | undefined {
   const mounds = new Set(set.map((s) => s.town));
   const papers = set.flatMap((s) => a.own(s.town).papers);
   const count = new Map<ScriptId, Paper[]>();
@@ -242,17 +247,17 @@ function hold(a: Assay, set: readonly Share[], notebooks: readonly FieldNotebook
     .sort((x, y) => y[1].length - x[1].length || x[0] - y[0])
     .slice(0, 2)
     .flatMap(([script, of]) => {
-      const look = (list: readonly Paper[]): Footholds | undefined => footholds(a, list.map((p) => a.doc(p.plan.id)), mounds, notebooks, rhymes).find((h) => h.script === script);
+      const look = (list: readonly Paper[]): Footholds | undefined => footholds(a, list.map((p) => a.doc(p.plan.id)), mounds, notebooks).find((h) => h.script === script);
       const all = look(some(of, DUG));
       if (!all) return [];
-      const { row, numbers, wares, sung } = look(some(of.filter(isLesson), TAUGHT)) ?? { ...all, row: 0, numbers: 0, wares: 0, ...(rhymes ? { sung: 0 } : {}) };
-      return [{ ...all, row, numbers, wares, ...(sung === undefined ? {} : { sung }) }];
+      const { row, numbers, wares } = look(some(of.filter(isLesson), TAUGHT)) ?? { row: 0, numbers: 0, wares: 0 };
+      return [{ ...all, row, numbers, wares }];
     })
     .sort((x, y) => y.all - x.all)[0];
 }
 
 /** Looks into the texts of the chosen mounds, whether what was expected of them is there. */
-function prove(a: Assay, set: readonly Share[], notebooks: readonly FieldNotebook[], rhymes: readonly Rhyme[] | undefined): Proof {
+function prove(a: Assay, set: readonly Share[], notebooks: readonly FieldNotebook[], song: Song): Proof {
   const accounts = some(set.flatMap((s) => s.drawn), SAMPLE).map((p) => a.doc(p.plan.id));
   const beside = accounts.filter((d) => countKeys([d], a.scripts, a.history).scripts.some((k) => k.entries.both > 0)).length;
   const said = (list: readonly Paper[]): Set<string> => some(list, 4 * SAMPLE).reduce((all, p) => namesIn(a.corpus.writers.compose(p.plan).utterances, all), new Set<string>());
@@ -261,17 +266,19 @@ function prove(a: Assay, set: readonly Share[], notebooks: readonly FieldNoteboo
     beside: accounts.length === 0 ? 0 : beside / accounts.length,
     things: Math.max(0, ...countKeys(accounts, a.scripts, a.history).scripts.map((k) => k.shown)),
     names: [...here].filter((n) => there.has(n)).length,
-    holds: hold(a, set, notebooks, rhymes),
+    holds: hold(a, set, notebooks),
+    sung: song.in(some(set.flatMap((s) => s.sung), TAUGHT).map((p) => a.doc(p.plan.id))),
   };
 }
 
-/** `rhymes` is what the last speaker carries without knowing it. Without it the score says nothing about that. */
-export function makeConcession(a: Assay, notebooks: readonly FieldNotebook[], rhymes?: readonly Rhyme[]): Concession {
+/** `rhymes` is what the last speaker carries without knowing it. */
+export function makeConcession(a: Assay, notebooks: readonly FieldNotebook[], rhymes: readonly Rhyme[]): Concession {
   const { history } = a;
   // In an empty country one rides further.
   let reach = REACH;
   while (reach < 1000 && history.settlements.filter((t) => a.km(t.id) <= reach).length < MOST) reach += 120;
-  const list = shares(a, notebooks, reach);
+  const song = new Song(a, rhymes);
+  const list = shares(a, notebooks, song, reach);
   const cells: CellId[] = [a.home, ...list.filter((s) => s.papers >= 12).map((s) => history.settlements[s.town]!.cell)];
   let best: { centre: CellId; radius: number; set: Share[]; score: number } = { centre: a.home, radius: reach, set: [], score: -1 };
   for (const centre of cells)
@@ -287,12 +294,12 @@ export function makeConcession(a: Assay, notebooks: readonly FieldNotebook[], rh
   const { centre, radius, set } = best;
   // So far only the sense of the texts was looked at. Now whether the names can really be read on the pieces, and the pictures seen.
   for (const s of set) s.named &&= a.ownName(s.town) !== undefined;
-  const proof = prove(a, set, notebooks, rhymes);
+  const proof = prove(a, set, notebooks, song);
   return {
     centre,
     radius,
     sites: set.map((s) => s.town).sort((p, q) => p - q),
     score: weigh(set, proof),
-    reasons: set.length === 0 ? [] : MARKS.filter((m) => !m.missing?.(proof)).map((m) => ({ what: m.what, mark: m.of(set, proof), note: m.note(set, proof) })),
+    reasons: set.length === 0 ? [] : MARKS.map((m) => ({ what: m.what, mark: m.of(set, proof), note: m.note(set, proof) })),
   };
 }

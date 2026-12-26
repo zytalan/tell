@@ -4,7 +4,7 @@
  * something are the first that can be understood, and the word written beside such a picture is the first whose meaning is known.
  */
 import { clamp01, dexp, dlog } from '../kernel/index.ts';
-import { commonness, COMES_AS, isCounted } from './common.ts';
+import { COMES_AS, drawn, isCounted } from './common.ts';
 import { looksLike, meaningsOf, toolsFor, type Sight } from './eye.ts';
 import type { Glyph, Tool } from '../script/types.ts';
 import type { Evidence, SignList, Text, TextWord, TypeId } from './types.ts';
@@ -62,14 +62,42 @@ export function meansBeside(thing: string): readonly string[] {
 /** Meanings of a picture beside figures with their chances; what is missing to 1 is nothing one knows. */
 export function meaningOfPicture(s: Sight): Map<string, number> {
   const out = new Map<string, number>();
+  let all = s.nothing * ORDINARY;
   for (const { thing, sure } of s.things) {
-    const list = meansBeside(thing);
-    // The thing itself before what is only drawn like it, and common goods before rare ones.
-    const weight = list.map((m) => Math.sqrt(commonness(m)) * (m === thing ? 2 : 1) * (COMES_AS[thing]?.includes(m) ? 0.5 : 1));
-    const all = weight.reduce((a, b) => a + b, 0);
-    list.forEach((m, i) => out.set(m, (out.get(m) ?? 0) + (sure * weight[i]!) / all));
+    const means = meansBeside(thing);
+    if (means.length === 0) all += 0.5 * sure * ORDINARY;
+    for (const m of means) {
+      // The thing itself before what is only drawn like it, and what storehouses are full of before what is seldom in one.
+      const x = sure * (m === thing ? 2 : 1) * (COMES_AS[thing]?.includes(m) ? 0.5 : 1) * drawn(m);
+      out.set(m, (out.get(m) ?? 0) + x);
+      all += x;
+    }
   }
+  for (const [m, x] of out) out.set(m, x / all);
   return out;
+}
+
+/** How much is drawn, in the measure of `drawn`, before one would think of it rather than of something that is on no list. */
+const ORDINARY = 4;
+
+/**
+ * Meanings of all pictures of a script together: two signs that clerks use side by side do not stand for the same thing, so
+ * what one of them plainly is, the other is not.
+ */
+export function meaningsTogether(signs: ReadonlyMap<TypeId, PictureSign>): Map<TypeId, Map<string, number>> {
+  const first = new Map([...signs].map(([t, p]) => [t, meaningOfPicture(p.sight)] as const));
+  let now = first;
+  for (let round = 0; round < 3; round++) {
+    const said = new Map<string, number>();
+    for (const [t, m] of now) for (const [x, p] of m) said.set(x, (said.get(x) ?? 0) + p * Math.min(1, signs.get(t)!.beside / 6));
+    now = new Map([...first].map(([t, m]) => {
+      const mine = now.get(t)!, n = Math.min(1, signs.get(t)!.beside / 6);
+      const next = new Map([...m].map(([x, p]) => [x, p * (1 - 0.7 * Math.min(1, said.get(x)! - mine.get(x)! * n))] as const));
+      const before = [...m.values()].reduce((a, b) => a + b, 0), after = [...next.values()].reduce((a, b) => a + b, 0);
+      return [t, new Map([...next].map(([x, p]) => [x, after > 0 ? (p * before) / after : 0] as const))] as const;
+    }));
+  }
+  return now;
 }
 
 /** Whether pictures stand before the figure (word, picture, figure) or behind it. */
@@ -77,12 +105,89 @@ export type Side = 'before' | 'behind';
 const SIDES = ['before', 'behind'] as const;
 
 /**
+ * Signs that never stand in a word and always beside the same one, with figures not far away: the picture that a clerk draws
+ * for itself behind the word for the thing. Nothing else in writing keeps so to one word: endings are written with their
+ * words, and small words go with many. Given are the sign and the side of the word on which it stands. `thing`: how much a
+ * sign looks like something that is counted; asked where the word itself is a single sign, for "day" and "the ...th" keep together too.
+ */
+export function standingApart(texts: readonly Text[], thing: (t: TypeId) => number): { signs: Map<TypeId, { side: 1 | -1; sure: number }>; ends: Set<TypeId> } {
+  interface Use { all: number; alone: number; counted: number; beside: [Map<string, number>, Map<string, number>] }
+  const uses = new Map<TypeId, Use>(), words = new Map<string, number>();
+  const use = (t: TypeId): Use => uses.get(t) ?? uses.set(t, { all: 0, alone: 0, counted: 0, beside: [new Map(), new Map()] }).get(t)!;
+  for (const { words: ws } of texts)
+    ws.forEach((w, i) => {
+      if (w.figure) return;
+      for (const t of w.types) if (t >= 0) use(t).all++;
+      const key = w.types.join('-');
+      words.set(key, (words.get(key) ?? 0) + 1);
+      if (w.types.length !== 1 || w.types[0]! < 0) return;
+      const u = use(w.types[0]!);
+      u.alone++;
+      if (ws.slice(Math.max(0, i - 4), i + 5).some((x) => x.figure)) u.counted++;
+      [ws[i - 1], ws[i + 1]].forEach((x, side) => {
+        if (!x || x.figure || x.types.includes(-1)) return;
+        const k = x.types.join('-');
+        u.beside[side]!.set(k, (u.beside[side]!.get(k) ?? 0) + 1);
+      });
+    });
+  const out = new Map<TypeId, { side: 1 | -1; sure: number }>();
+  for (const [t, u] of uses) {
+    if (u.alone < 2 || u.alone < 0.9 * u.all || u.counted < 0.3 * u.alone) continue;
+    // Uses beside a word that hardly ever goes without the sign.
+    const looks = thing(t) > 0.35;
+    const [behind, before] = u.beside.map((m) => [...m].reduce((a, [k, n]) => (n >= 2 && n >= 0.5 * words.get(k)! && (looks || k.includes('-')) ? a + n : a), 0)) as [number, number];
+    const best = Math.max(behind, before);
+    if (best >= 2 && best >= 0.3 * u.alone) out.set(t, { side: behind >= before ? 1 : -1, sure: clamp01(0.75 + 0.05 * best) });
+  }
+  // Where two such signs follow a word, the second is the picture and the first the end of the word.
+  const between = new Map<TypeId, number>();
+  for (const { words: ws } of texts)
+    ws.forEach((w, i) => {
+      const next = ws[i + 1];
+      if (w.figure || w.types.length !== 1 || !next || next.figure || next.types.length !== 1 || i === 0) return;
+      const a = out.get(w.types[0]!), b = uses.get(next.types[0]!);
+      if (a?.side === 1 && b && b.alone >= 0.9 * b.all && w.types[0] !== next.types[0] && thing(next.types[0]!) > thing(w.types[0]!)) between.set(w.types[0]!, (between.get(w.types[0]!) ?? 0) + 1);
+    });
+  const ends = new Set([...between].filter(([t, n]) => n >= 2 && n >= 0.4 * uses.get(t)!.alone).map(([t]) => t));
+  for (const t of ends) out.delete(t);
+  return { signs: out, ends };
+}
+
+/** Texts in which such an end stands at its word again. */
+const mended = (texts: readonly Text[], ends: ReadonlySet<TypeId>): Text[] =>
+  ends.size === 0 ? texts.slice() : texts.map((text) => {
+    const words: TextWord[] = [];
+    for (const w of text.words) {
+      const before = words.at(-1);
+      if (before && !before.figure && !before.picture && !w.figure && w.types.length === 1 && ends.has(w.types[0]!)) words[words.length - 1] = { ...before, signs: [...before.signs, ...w.signs], types: [...before.types, ...w.types] };
+      else words.push(w);
+    }
+    return { ...text, words };
+  });
+
+/** The texts with these signs as pictures, and the words beside them as what they show. */
+function drawnApart(texts: readonly Text[], signs: ReadonlyMap<TypeId, { side: 1 | -1 }>): Text[] {
+  if (signs.size === 0) return texts.slice();
+  return texts.map((text) => {
+    const words = text.words.slice();
+    text.words.forEach((w, i) => {
+      const s = w.types.length === 1 && !w.figure ? signs.get(w.types[0]!) : undefined;
+      if (!s) return;
+      words[i] = { ...w, picture: true };
+      const x = words[i - s.side];
+      if (x && !x.figure && !x.picture) words[i - s.side] = { ...x, shown: w.types[0]! };
+    });
+    return { ...text, words };
+  });
+}
+
+/**
  * The sign of a word that lies towards the figure it belongs to. The figure comes next, or a measure stands between, which may
  * have a picture of its own: "rice, a sheaf, measure, a jug, 306".
  */
 function neighbour(words: readonly TextWord[], i: number, side: Side): TypeId | undefined {
   const w = words[i]!;
-  if (w.figure || w.types.length === 0) return undefined;
+  if (w.figure || w.picture || w.shown !== undefined || w.types.length === 0) return undefined;
   const step = side === 'before' ? 1 : -1;
   const a = words[i + step], b = words[i + 2 * step];
   const near = (f: TextWord | undefined): boolean => f !== undefined && f.figure && Math.abs(f.line - w.line) <= 1;
@@ -242,7 +347,12 @@ export function pictured(c: Candidate): number {
 }
 
 /** The signs that are pictures, and the texts with the pictures standing for themselves, no longer part of the word beside them. */
-export function setApart(e: Evidence, list: SignList, texts: readonly Text[]): { signs: Map<TypeId, PictureSign>; apart: Text[] } {
+export function setApart(e: Evidence, list: SignList, all: readonly Text[]): { signs: Map<TypeId, PictureSign>; apart: Text[] } {
+  const thing = (t: TypeId): number => Math.max(0, ...meaningOfPicture(sightOf(e, list, t, 1, true)).values());
+  const { ends } = standingApart(all, thing);
+  const whole = mended(all, ends);
+  const { signs: alone } = standingApart(whole, thing);
+  const texts = drawnApart(whole, alone);
   const { sides, found } = candidates(e, list, texts);
   const sure = new Map(found.filter((c) => c.length > 0).map((c) => [`${c.type}/${c.rest}`, pictured(c)]));
   // A sign alone before a figure is what it is beside words; without any, what stands nowhere else is a picture.
@@ -252,6 +362,10 @@ export function setApart(e: Evidence, list: SignList, texts: readonly Text[]): {
     sure.set(`${c.type}/`, Math.max(c.rate > 0.5 ? c.rate * 0.9 : 0, ...with_));
   }
   const signs = new Map<TypeId, PictureSign>();
+  for (const [t, { sure }] of alone) {
+    const n = texts.reduce((a, x) => a + x.words.filter((w) => w.picture && w.types[0] === t).length, 0);
+    signs.set(t, { type: t, count: n, beside: n, sight: sightOf(e, list, t, 0.3, true), sure });
+  }
   for (const c of found) {
     const p = sure.get(`${c.type}/${c.rest}`)!;
     if (p <= 0.5) continue;
@@ -283,31 +397,90 @@ export interface Shown {
   beside: { type: TypeId; n: number }[];
   /** What it means, with chances; what is missing to 1 is nothing one knows. */
   means: Map<string, number>;
+  /** The same for each picture by itself. */
+  each: { n: number; means: ReadonlyMap<string, number> }[];
 }
 
-/** Words written beside pictures, and what they mean by them. */
-export function wordsShown(texts: readonly Text[], pictures: ReadonlyMap<TypeId, PictureSign>): Map<string, Shown> {
-  const by = new Map<string, Map<TypeId, number>>();
+/**
+ * One thing drawn in several ways, by clerks with a reed and clerks with a brush: what all the drawings may be, it is. Each
+ * drawing is held against what storehouses are full of, so that this is not counted twice.
+ */
+export function agreed(each: readonly { n: number; means: ReadonlyMap<string, number> }[]): Map<string, number> {
+  if (each.length === 1) return new Map(each[0]!.means);
+  const all = new Set(each.flatMap((x) => [...x.means.keys()]));
+  const most = Math.max(...each.map((x) => x.n));
+  const left = (m: ReadonlyMap<string, number>): number => Math.max(0.02, 1 - [...m.values()].reduce((a, b) => a + b, 0));
+  // Of a drawing met once beside a word that has another one thirty times not much is held.
+  const say = (f: (m: ReadonlyMap<string, number>) => number): number => each.reduce((a, x) => a + 0.8 * Math.min(1, (3 * x.n) / most) * dlog(f(x.means)), 0);
+  const lead = say((m) => left(m) / 4);
+  const score = new Map([...all].map((x) => [x, dlog(drawn(x)) + say((m) => ((m.get(x) ?? 0) + 0.004) / drawn(x))] as const));
+  const top = Math.max(dlog(4) + lead, ...score.values());
+  const sum = dexp(dlog(4) + lead - top) + [...score.values()].reduce((a, x) => a + dexp(x - top), 0);
+  return new Map([...score].map(([x, v]) => [x, dexp(v - top) / sum] as const));
+}
+
+/** What is measured by the vessel it comes in. */
+const COMES_IN = new Map<string, readonly string[]>([['jar', ['oil', 'beer', 'wine', 'honey']], ['sack', ['flour', 'salt', 'grain']], ['basket', ['fish', 'date', 'fig', 'onion']], ['jug', ['oil', 'wine', 'honey']]]);
+
+/** Words written beside pictures, and what they mean by them. `sight`: what a sign looks like, for signs that stand in the place of the word itself, as the head of a cow does for a cow. */
+export function wordsShown(texts: readonly Text[], pictures: ReadonlyMap<TypeId, PictureSign>, sight?: (t: TypeId) => Sight): Map<string, Shown> {
+  const by = new Map<string, Map<TypeId, number>>(), uses = new Map<string, number>();
   for (const { words } of texts)
     for (const w of words) {
-      if (w.shown === undefined || w.types.includes(-1)) continue;
+      if (w.figure || w.picture || w.types.includes(-1)) continue;
       const key = w.types.join('-');
+      uses.set(key, (uses.get(key) ?? 0) + 1);
+      if (w.shown === undefined) continue;
       const m = by.get(key) ?? by.set(key, new Map()).get(key)!;
       m.set(w.shown, (m.get(w.shown) ?? 0) + 1);
     }
   const out = new Map<string, Shown>();
+  // Signs that stand for the thing themselves are pictures too, and are not the thing that another picture is.
+  const own = new Map([...(sight ? standingFor(texts) : [])].flatMap(([type, n]) => (pictures.has(type) ? [] : [[type, { type, count: n, beside: n, sight: sight!(type), sure: 0.7 }] as const])));
+  const meant = meaningsTogether(new Map([...pictures, ...own]));
+  const main = new Map<TypeId, { key: string; n: number }>();
+  for (const [key, m] of by) for (const [t, n] of m) if (n > (main.get(t)?.n ?? 0)) main.set(t, { key, n });
   for (const [key, m] of by) {
     const beside = [...m].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([type, n]) => ({ type, n }));
     const all = beside.reduce((a, b) => a + b.n, 0);
-    const means = new Map<string, number>();
-    for (const { type, n } of beside) {
-      const p = pictures.get(type);
-      if (!p) continue;
-      // Once may be a slip; the same picture twice is no accident.
-      const trust = (n / all) * (n === 1 ? 0.8 : 0.95);
-      for (const [c, x] of meaningOfPicture(p.sight)) means.set(c, (means.get(c) ?? 0) + trust * x);
-    }
-    out.set(key, { key, beside, means });
+    // A word that mostly goes without a picture has only been standing where another one should be. Once may be a slip; the same picture twice is no accident.
+    const trust = Math.min(1, (1.6 * all) / uses.get(key)!) * (all === 1 ? 0.8 : 0.95);
+    const each = beside.map(({ type, n }) => {
+      // The word beside which it mostly stands is what it shows. Before a jar that has its word may also stand what is in it.
+      const other = main.get(type)!;
+      const means = new Map<string, number>();
+      for (const [c, x] of meant.get(type) ?? []) {
+        const inside = other.key === key || other.n < 3 * n || other.n < 6 ? [] : COMES_IN.get(c) ?? [];
+        means.set(c, (means.get(c) ?? 0) + trust * x * (inside.length > 0 ? 0.25 : 1));
+        const sum = inside.reduce((a, y) => a + drawn(y), 0);
+        for (const y of inside) means.set(y, (means.get(y) ?? 0) + (0.65 * trust * x * drawn(y)) / sum);
+      }
+      return { n, means };
+    });
+    out.set(key, { key, beside, means: agreed(each), each });
+  }
+  for (const [t, { beside: n }] of own) {
+    const means = meant.get(t)!;
+    if (![...means.values()].some((x) => x > 0.35)) continue;
+    const mine = new Map([...means].map(([m, x]) => [m, 0.85 * x]));
+    out.set(String(t), { key: String(t), beside: [{ type: t, n }], means: mine, each: [{ n, means: mine }] });
   }
   return out;
+}
+
+/** Signs that are words of their own in accounts, with the number of such uses. */
+function standingFor(texts: readonly Text[]): Map<TypeId, number> {
+  const uses = new Map<TypeId, [all: number, alone: number, counted: number]>();
+  for (const { words } of texts)
+    words.forEach((w, i) => {
+      if (w.figure || w.picture) return;
+      for (const t of w.types) if (t >= 0) {
+        const u = uses.get(t) ?? uses.set(t, [0, 0, 0]).get(t)!;
+        u[0]++;
+        if (w.types.length > 1) continue;
+        u[1]++;
+        if (words.slice(i + 1, i + 5).some((x) => x.figure) || words[i - 1]?.figure) u[2]++;
+      }
+    });
+  return new Map([...uses].filter(([, [all, alone, counted]]) => alone >= 2 && alone >= 0.8 * all && counted >= 0.6 * alone).map(([t, u]) => [t, u[1]]));
 }

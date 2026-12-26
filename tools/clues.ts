@@ -15,6 +15,8 @@ export interface Real {
   mound?: number;
   lexeme: LexemeId;
   means: string;
+  /** The number it says, if it is one. */
+  number?: number;
   form: string;
   lect: number;
 }
@@ -32,7 +34,7 @@ export function realOf(k: Kept, texts: Student['texts'], keys: readonly string[]
       const mound = token.name?.t === 'settlement' ? mounds.indexOf(token.name.id) : -1;
       const means = token.concept ?? (token.func !== undefined ? `f:${token.func}` : token.num !== undefined ? COUNTING[token.num - 1] ?? (token.num === 20 ? 'twenty' : `#${token.num}`) : token.name ? `name of a ${token.name.t}` : '?');
       const key = `${mound}/${token.lexeme}/${means}`;
-      const v = votes.get(key) ?? votes.set(key, { real: { ...(mound >= 0 ? { mound } : {}), lexeme: token.lexeme, means, form: token.form, lect: x.lect }, n: 0 }).get(key)!;
+      const v = votes.get(key) ?? votes.set(key, { real: { ...(mound >= 0 ? { mound } : {}), lexeme: token.lexeme, means, ...(token.num === undefined ? {} : { number: token.num }), form: token.form, lect: x.lect }, n: 0 }).get(key)!;
       v.n++;
     }
   return [...votes.values()].sort((a, b) => b.n - a.n)[0]?.real;
@@ -64,10 +66,10 @@ export function mainScripts(e: Evidence, k: Kept): number[] {
     .map((x) => x.id);
 }
 
-const KINDS: readonly ClueKind[] = ['mound', 'number', 'date', 'picture', 'title'];
+const KINDS: readonly ClueKind[] = ['mound', 'number', 'ware', 'picture', 'company'];
 
 export function clueTable(seeds: readonly string[], years: readonly number[], scripts = 1, verbose = false): string {
-  const rows: string[][] = [['seed', 'year', 'script', 'texts', 'words', 'different', ...KINDS.map((x) => (x === 'mound' ? 'towns' : `${x}s`)), 'on own lists', 'on 300 of the speaker', 'signs', 'twice or more']];
+  const rows: string[][] = [['seed', 'year', 'script', 'texts', 'words', 'different', ...KINDS.map((x) => (x === 'mound' ? 'towns' : `${x}s`.replace('companys', 'company'))), 'on own lists', 'on 300 of the speaker', 'signs', 'twice or more']];
   const lines: string[] = [];
   for (const seed of seeds) {
     const { tongues: T, history } = loadTongues(seed);
@@ -88,7 +90,7 @@ export function clueTable(seeds: readonly string[], years: readonly number[], sc
           const real = realOf(k, st.texts, c.clan.members.map((x) => x.key));
           const [kind, right, chance] = judge(c, real);
           if (chance < 0.12) continue;
-          const n = count.get(kind === 'measure' || kind === 'total' ? 'date' : kind) ?? count.get('title')!;
+          const n = count.get(kind) ?? count.get('company')!;
           n[0]++;
           if (right) n[1]++;
           // A name lives on when the mound is still called so.
@@ -114,5 +116,5 @@ const best = (c: Clue): string => { const [m, p] = top(c.means), [n, q] = top(c.
 
 function judge(c: Clue, real: Real | undefined): [ClueKind, boolean, number] {
   const [m, p] = top(c.means), [n, q] = top(c.names);
-  return q >= p ? ['mound', real?.mound === n, q] : [c.kinds.find((k) => k !== 'mound') ?? 'title', real?.means === m, p];
+  return q >= p ? ['mound', real?.mound === n, q] : [c.kinds.find((k) => k !== 'mound') ?? 'company', real?.means === m, p];
 }

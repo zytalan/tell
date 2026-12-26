@@ -20,6 +20,7 @@ export function notebookOf(d: DeskView): Notebook {
     endings: new Map(d.endings.map(({ ending, does }) => [ending, does])),
     equations: d.equations,
     laws: d.laws,
+    ...(d.pairs ? { pairs: d.pairs } : {}),
     joins: d.joins,
     facts: d.facts,
   };
@@ -255,14 +256,16 @@ export function shownIn(c: Corpus, n: Notebook, seen: ReadonlyMap<TypeId, Readon
     const beside = [...w.beside].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([type, k]) => ({ type, n: k }));
     const all = beside.reduce((a, b) => a + b.n, 0);
     const means = new Map<string, number>();
-    for (const { type, n: k } of beside) {
+    const each = beside.map(({ type, n: k }) => {
       const v = n.values.get(type)?.value;
       const list: Iterable<[string, number]> = v?.t === 'word' ? standsFor(v.means) : (seen.get(type) ?? []);
-      for (const [m, p] of list) if (p > 0.04) means.set(m, (means.get(m) ?? 0) + (p * k) / all);
-    }
+      const own = new Map([...list].filter(([, p]) => p > 0.04));
+      for (const [m, p] of own) means.set(m, (means.get(m) ?? 0) + (p * k) / all);
+      return { n: k, means: own };
+    });
     // What the page offers it does not hold against the word when it is taken.
     for (const [m, p] of means) means.set(m, Math.max(p, 0.16));
-    if (means.size > 0) out.set(w.key, { key: w.key, beside, means });
+    if (means.size > 0) out.set(w.key, { key: w.key, beside, means, each });
   }
   return out;
 }

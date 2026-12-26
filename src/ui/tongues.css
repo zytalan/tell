@@ -331,7 +331,8 @@ a.word {
   color: var(--ink-2);
 }
 
-.coming h2 {
+.coming h2,
+.coming p {
   color: var(--ink-3);
 }
 

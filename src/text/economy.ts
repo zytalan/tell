@@ -103,17 +103,18 @@ export class Economy {
     return v * drift;
   }
 
-  /** So much silver in whatever people pay with here, as a whole number of something. */
-  pay(value: number, year: number): NP {
+  /** So much silver in whatever people pay with here, as a whole number of something. What a king sets for all is a round number. */
+  pay(value: number, year: number, set = false): NP {
+    const whole = (n: number, least = 1): number => Math.max(least, set ? neat(n, this.base) : Math.round(n));
     switch (this.money(year)) {
       case 'coin':
-        return some(Math.max(1, Math.round(value * 2)), 'coin');
+        return some(whole(value * 2), 'coin');
       case 'silver':
-        return value >= 90 ? much(Math.round(value / 16), 'pound', 'silver') : much(Math.max(1, Math.round(value)), 'ounce', 'silver');
+        return value >= 90 ? much(whole(value / 16), 'pound', 'silver') : much(whole(value), 'ounce', 'silver');
       case 'copper':
-        return much(Math.max(1, Math.round(value * 1.6)), 'pound', 'copper');
+        return much(whole(value * 1.6), 'pound', 'copper');
       case 'grain':
-        return much(Math.max(5, Math.round((value * 250) / 5) * 5), 'measure', this.staple);
+        return much(whole(set ? value * 250 : Math.round((value * 250) / 5) * 5, 5), 'measure', this.staple);
     }
   }
   /** What the money is called without a sum. */
@@ -182,7 +183,13 @@ export class Economy {
 /** Numbers people settle on lean towards the round ones of their way of counting; what is counted does not. */
 export function round(n: number, rng: Rng, base: number): number {
   const x = Math.max(1, Math.round(n));
-  if (x < 6 || rng.chance(0.35)) return x;
+  return x < 6 || rng.chance(0.35) ? x : neat(x, base);
+}
+
+/** The round number next to it, in a way of counting. */
+export function neat(n: number, base: number): number {
+  const x = Math.max(1, Math.round(n));
+  if (x < 6) return x;
   const steps = base === 60 ? [600, 60, 30, 10] : base === 20 ? [400, 100, 20, 10] : base === 12 ? [144, 60, 12, 6] : [1000, 100, 50, 10, 5];
   const step = steps.find((s) => x >= s * 3) ?? 1;
   return clamp(Math.round(x / step) * step, 1, 1e7);

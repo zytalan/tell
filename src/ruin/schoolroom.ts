@@ -3,6 +3,7 @@
  * texts plan by it (`schoolsOf`); here it gets a square, benches along the walls and a box beside the door. What its pupils
  * wrote is followed in `fate.ts`, and because both ask this file for the square, sherds and benches lie together.
  */
+import type { Rng } from '../kernel/index.ts';
 import type { SchoolHouse } from '../text/schoolhouse.ts';
 import type { Mound } from './mound.ts';
 import type { QuarterKind, Square } from './types.ts';
@@ -54,4 +55,29 @@ export function schoolrooms(m: Mound, houses: readonly SchoolHouse[]): Schoolroo
       }
     }
   return out;
+}
+
+/** The room in its square, in metres from the north-west corner: half as large as a farmhouse, with the box in one of its corners. */
+interface Room {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  box: readonly [number, number];
+}
+
+function room(m: Mound, key: string): Room {
+  const r = m.rngOf('walls', key);
+  const [w, h] = [r.range(4.5, 7), r.range(3.5, 5)];
+  const [x, y] = [r.range(1.5, 18.5 - w), r.range(1.5, 18.5 - h)];
+  return { x, y, w, h, box: [x + (r.chance(0.5) ? 0.4 : w - 0.4), y + (r.chance(0.5) ? 0.4 : h - 0.4)] };
+}
+
+/** Where in the square a piece came to rest: in the box, packed into a bench along one of the walls, or anywhere on the floor. */
+export function restsIn(m: Mound, key: string, where: 'box' | 'bench' | 'floor', r: Rng): { x: number; y: number } {
+  const { x, y, w, h, box } = room(m, key);
+  if (where === 'box') return { x: box[0] + r.range(-0.3, 0.3), y: box[1] + r.range(-0.3, 0.3) };
+  if (where === 'floor') return { x: x + r.float() * w, y: y + r.float() * h };
+  const [deep, far] = [r.range(0.05, 0.35), r.chance(0.5)];
+  return r.float() * (w + h) < w ? { x: x + r.float() * w, y: far ? y + h - deep : y + deep } : { x: far ? x + w - deep : x + deep, y: y + r.float() * h };
 }

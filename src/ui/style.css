@@ -15,6 +15,7 @@
   --ivory-2: #8e8c84;
   --accent: #935622;
   --lift: 0 0 1px rgb(28 34 32 / 0.35), -10px 0 34px -14px rgb(28 34 32 / 0.34);
+  --lift-left: 0 0 1px rgb(28 34 32 / 0.35), 10px 0 34px -14px rgb(28 34 32 / 0.34);
 
   --read: 'Gentium Book Plus', 'Sounds', Georgia, serif;
   --sound: 'Sounds', 'Gentium Book Plus', serif;
@@ -35,6 +36,7 @@
   --ink-3: #87958c;
   --hair: #58645d;
   --lift: 0 0 1px rgb(0 0 0 / 0.8), -12px 0 40px -14px rgb(0 0 0 / 0.75);
+  --lift-left: 0 0 1px rgb(0 0 0 / 0.8), 12px 0 40px -14px rgb(0 0 0 / 0.75);
 }
 
 * {
@@ -480,6 +482,274 @@ button:hover:not([disabled]) {
   right: calc(var(--sheet-width) + 26px);
 }
 
+/* --------------------------------------------------------------------------------------------------- the river --- */
+
+.on-river .globe {
+  visibility: hidden;
+}
+
+.river,
+.river .water {
+  position: absolute;
+  inset: 0 0 var(--ruler);
+}
+
+.river .water {
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: default;
+}
+
+.river .water:focus-visible {
+  outline-offset: -6px;
+}
+
+.river .letters {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.river .letters text {
+  font: 400 12px var(--letter);
+  font-variant-numeric: lining-nums;
+  fill: var(--ink);
+  /* Letters on a slope or a bend would else be moved to whole pixels, each for itself. */
+  text-rendering: geometricPrecision;
+  paint-order: stroke;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.river .words text {
+  font: italic 400 17px var(--sound);
+}
+
+/* The same word in other languages: relatives in ink, all the others paler. */
+.river .words .kin text,
+.river .words .far text {
+  stroke-width: 3px;
+}
+
+.river .words .far text {
+  fill: var(--ink-3);
+}
+
+.river .margin path {
+  fill: none;
+  stroke: var(--hair);
+  stroke-width: 1;
+}
+
+.river .margin .soft,
+.river .margin .soft text {
+  fill: var(--ink-3);
+}
+
+.river .names,
+.river .margin > * {
+  transition: opacity var(--quick);
+}
+
+.river .asked .names,
+.river .asked .margin > :not(.one) {
+  opacity: 0.25;
+}
+
+.river .key {
+  bottom: 22px;
+}
+
+.river .wait {
+  position: absolute;
+  left: 34px;
+  bottom: 24px;
+  color: var(--ink-2);
+}
+
+/* What the hand comes upon stands on a slip of paper beside it. */
+.slip-of-paper {
+  position: absolute;
+  max-width: 17rem;
+  padding: 8px 12px 9px;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--hair);
+  pointer-events: none;
+}
+
+.slip-of-paper .who {
+  font-size: 19px;
+  line-height: 24px;
+}
+
+.slip-of-paper .lettering {
+  color: var(--ink-2);
+  line-height: 17px;
+}
+
+.slip-of-paper .form {
+  margin-top: 3px;
+}
+
+.slip-of-paper .form .word {
+  font-size: 20px;
+}
+
+.meaning {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--ink-2);
+}
+
+.meaning select {
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--ink-3);
+  border-radius: 0;
+  padding: 0 2px;
+  field-sizing: content;
+}
+
+/* -------------------------------------------------------------------------------------------------- looking up --- */
+
+/* The register lies on the left as a sheet does on the right. */
+.lookup {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  bottom: var(--ruler);
+  width: min(100%, 700px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--sheet);
+  box-shadow: var(--lift-left);
+  animation: lay-left var(--calm) var(--laid);
+}
+
+@keyframes lay-left {
+  from {
+    transform: translateX(-36px);
+    opacity: 0;
+  }
+}
+
+.lookup .asking {
+  display: flex;
+  align-items: baseline;
+  gap: 24px;
+  margin: 24px 34px 0;
+  border-bottom: 1px solid var(--ink);
+}
+
+.lookup input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 5px;
+  border: 0;
+  background: none;
+  font-size: 27px;
+  line-height: 36px;
+}
+
+.lookup input:focus {
+  outline: none;
+}
+
+.lookup .asking button {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.lookup .found {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px 28px 34px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.lookup section {
+  display: grid;
+  grid-template-columns: 8.4rem minmax(0, 1fr);
+  gap: 0 18px;
+  padding: 7px 0 8px;
+}
+
+.lookup section + section {
+  border-top: 1px solid var(--rule);
+}
+
+.lookup h2 {
+  padding-top: 3px;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+.lookup .hits {
+  display: grid;
+}
+
+.lookup .hit {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0 14px;
+  align-items: baseline;
+  padding: 1px 8px 2px;
+  text-decoration: none;
+}
+
+.lookup .hit .name {
+  overflow-wrap: anywhere;
+}
+
+.lookup .hit .line {
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink-2);
+}
+
+.lookup .long .hit,
+.lookup .hit.on {
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 5px;
+}
+
+.lookup .hit.active {
+  background: color-mix(in srgb, var(--ink) 11%, var(--sheet));
+}
+
+.lookup a.hit:hover .name,
+.lookup a.hit.on:hover .line {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.lookup .flow .hits {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.lookup .flow .hit {
+  display: block;
+}
+
+.lookup .reading {
+  min-height: 34px;
+  padding: 9px 34px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-2);
+}
+
 /* ---------------------------------------------------------------------------------------------------- time --- */
 
 .time {
@@ -715,6 +985,31 @@ button:hover:not([disabled]) {
 
 .spans .now .track i {
   background: var(--accent);
+}
+
+/* Two things side by side. */
+.beside {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.beside th,
+.beside td {
+  padding: 5px 14px 6px 0;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+}
+
+.beside tbody th {
+  width: 6.4rem;
+  color: var(--ink-2);
+}
+
+.beside + p {
+  margin-top: 12px;
 }
 
 /* Kin: three rows and the lines that join them. */
@@ -981,6 +1276,25 @@ button:hover:not([disabled]) {
   }
   .sheet .opening {
     margin-top: 10px;
+  }
+  .lookup {
+    bottom: 0;
+  }
+  .lookup .asking {
+    margin: 14px 18px 0;
+  }
+  .lookup .found {
+    padding: 8px 10px 20px 18px;
+  }
+  .lookup section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lookup .hit {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 2px 0 6px;
+  }
+  .lookup .reading {
+    padding: 9px 18px;
   }
   .prologue {
     left: 18px;

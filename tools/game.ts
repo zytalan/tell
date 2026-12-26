@@ -7,7 +7,7 @@ import { cached } from './world.ts';
 
 export function loadTable(seed: string): Table {
   const world = World.of(loadScripts(seed));
-  const chosen = cached<Chosen>(`table-${seed}`, ['kernel', 'planet', 'history', 'tongue', 'script', 'text', 'ruin'], () => makeTable(world).chosen);
+  const chosen = cached<Chosen>(`table-${seed}`, ['kernel', 'planet', 'history', 'tongue', 'script', 'text', 'ruin', 'speaker'], () => makeTable(world).chosen);
   return makeTable(world, { chosen });
 }
 

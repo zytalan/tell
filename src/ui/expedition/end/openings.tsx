@@ -14,6 +14,7 @@ import { desk, lookAtDesk } from '../play.ts';
 import { count, named, nameOf, Sentence, taken, typeset, upper } from '../words.tsx';
 import { hundred } from './chances.ts';
 import { Curves } from './curve.tsx';
+import { Heart } from './heart.tsx';
 import { Length } from './line.tsx';
 import { chart, dugMost, gave, misplaced, turns, type Turn } from './truth.ts';
 import { Where } from './where.tsx';
@@ -92,6 +93,8 @@ function Spread({ v, r, of, turn }: Page & { of: Turn; turn: (question: number) 
       return <Country v={v} r={r} />;
     case 'The story':
       return <Story r={r} />;
+    case 'By heart':
+      return <Heart key={of.rhyme} v={v} r={r} no={of.rhyme!} />;
     case 'The papers':
       return <Papers v={v} r={r} />;
     case 'The house':

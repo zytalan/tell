@@ -1,4 +1,4 @@
-import type { HEvent, Person, PersonId, Reign } from '../../../history/types.ts';
+import type { HEvent, Person, PersonId, PolityId, Reign } from '../../../history/types.ts';
 import { nameCase } from '../../../tongue/phon/index.ts';
 import { annals } from '../events.ts';
 import { an, upper } from '../prose.ts';
@@ -23,6 +23,21 @@ function temper(p: Person): string {
 
 const DIED: Partial<Record<Reign['end'] | 'natural', string>> = { assassinated: 'was murdered', killed: 'was killed', battle: 'fell in battle', plague: 'died of the sickness' };
 
+/** Every time somebody ruled, the longest first. */
+const reignsOf = (t: Teller, id: PersonId): { s: PolityId; r: Reign }[] =>
+  t.world.history.polities.flatMap((s) => s.reigns.filter((r) => r.person === id).map((r) => ({ s: s.id, r }))).sort((a, b) => b.r.to - b.r.from - (a.r.to - a.r.from));
+
+/** What somebody was first of all: a ruler, or whatever office lasted longest. */
+export function whatOf(t: Teller, p: Person): Rich {
+  const w = t.world;
+  const reign = p.roles.some((r) => r.role === 'ruler') ? reignsOf(t, p.id)[0] : undefined;
+  if (reign) return rich`${upper(crown(w, reign.s, reign.r.from, p.sex))} of ${t.state(reign.s)} from ${reign.r.from} to ${reign.r.to}`;
+  const o = p.roles.filter((r) => r.role !== 'ruler' && r.role !== 'consort').sort((a, b) => b.to - b.from - (a.to - a.from))[0];
+  if (o) return rich`${upper(office(o.role, p.sex))}${o.at >= 0 ? rich`${o.role === 'governor' ? ' of ' : ' at '}${t.town(o.at)}` : ''}${o.polity >= 0 ? rich` in the state of ${t.state(o.polity)}` : ''}${o.to > o.from ? ` from ${o.from} to ${o.to}` : ` in ${o.from}`}`;
+  const spouse = p.spouses[0];
+  return spouse !== undefined ? rich`${p.sex === 'f' ? 'Wife' : 'Husband'} of ${t.person(spouse)}` : rich`${upper(an(p.sex === 'f' ? 'woman' : 'man'))} of the ${t.people(p.comm)}`;
+}
+
 export function personSheet(t: Teller, id: PersonId): SheetModel {
   const w = t.world;
   const h = w.history;
@@ -31,25 +46,11 @@ export function personSheet(t: Teller, id: PersonId): SheetModel {
   const form = t.personForm(id);
   const he = p.sex === 'f' ? 'She' : 'He';
   const events = c.eventsOfPerson(id);
-  const reigns = h.polities.flatMap((s) => s.reigns.filter((r) => r.person === id).map((r) => ({ s: s.id, r })));
-
-  // What somebody was first of all: a ruler, or whatever office lasted longest.
-  const offices = p.roles.filter((r) => r.role !== 'ruler' && r.role !== 'consort').sort((a, b) => b.to - b.from - (a.to - a.from));
-  let what: Rich;
-  const reign = reigns.sort((a, b) => b.r.to - b.r.from - (a.r.to - a.r.from))[0];
+  const reigns = reignsOf(t, id);
+  const offices = p.roles.filter((r) => r.role !== 'ruler' && r.role !== 'consort');
+  const reign = reigns[0];
   const child = parents(t, p);
-  if (reign) {
-    const title = crown(w, reign.s, reign.r.from, p.sex);
-    const nth = c.state(reign.s).reigns.findIndex((r) => r === reign.r) + 1;
-    what = rich`${upper(title)} of ${t.state(reign.s)} from ${reign.r.from} to ${reign.r.to}, the ${ordinal(nth)} to rule there`;
-  } else if (offices[0]) {
-    const o = offices[0];
-    const title = office(o.role, p.sex);
-    what = rich`${upper(title)}${o.at >= 0 ? rich`${o.role === 'governor' ? ' of ' : ' at '}${t.town(o.at)}` : ''}${o.polity >= 0 ? rich` in the state of ${t.state(o.polity)}` : ''}${o.to > o.from ? ` from ${o.from} to ${o.to}` : ` in ${o.from}`}`;
-  } else {
-    const spouse = p.spouses[0];
-    what = spouse !== undefined ? rich`${p.sex === 'f' ? 'Wife' : 'Husband'} of ${t.person(spouse)}` : rich`${upper(an(p.sex === 'f' ? 'woman' : 'man'))} of the ${t.people(p.comm)}`;
-  }
+  const what = reign ? glue(whatOf(t, p), `, the ${ordinal(c.state(reign.s).reigns.findIndex((r) => r === reign.r) + 1)} to rule there`) : whatOf(t, p);
   const nick = epithetOf(p);
   const like = temper(p);
   const death = events.findLast((e): e is Extract<HEvent, { t: 'death' }> => e.t === 'death' && e.person === id);
@@ -86,6 +87,8 @@ export function personSheet(t: Teller, id: PersonId): SheetModel {
   const reigned = reigns.flatMap(({ s, r }) => c.eventsOfState(s).filter((e) => e.year >= r.from && e.year <= r.to && !mine.has(e.id) && e.t !== 'accession' && e.t !== 'death' && e.weight > 0.3));
   const all = [...events, ...reigned].sort((a, b) => a.year - b.year || a.id - b.id);
   if (all.length > 0) parts.push(annals(t, reigns.length > 0 ? `${p.sex === 'f' ? 'Her' : 'His'} life and rule` : `${p.sex === 'f' ? 'Her' : 'His'} life`, all, 10));
+
+  if (p.roles.length > 0 && h.traditions.some((x) => x.year <= p.died || p.died < 0)) parts.push({ t: 'later', head: `In ${p.sex === 'f' ? 'her' : 'his'} own name`, ask: { query: 'voices', args: { about: 'person', id } } });
 
   const home = reign ? c.capitalOf(reign.s, reign.r.from) : (p.roles.find((r) => r.at >= 0)?.at ?? -1);
   const place = home >= 0 ? marked(w, [c.town(home).cell], 1400) : undefined;

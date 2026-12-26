@@ -230,3 +230,24 @@
     height: min(calc(var(--high) * 1.12), calc(100vh - var(--ruler) - 190px));
   }
 }
+
+/* Voices: what somebody wrote, and under it whose it is, as on the label in a case. */
+.voices li + li {
+  margin-top: 20px;
+}
+
+.voices p:first-child {
+  font-size: 19px;
+  line-height: 29px;
+}
+
+.voices p + p.whose {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink-2);
+}
+
+.voices + p {
+  margin-top: 18px;
+}

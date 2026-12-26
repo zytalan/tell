@@ -153,7 +153,7 @@ export function adoption(p: Page, s: Scene, old: [Small, Small], young: Small, w
   p.say(will('give', he(young), and(c('bread'), c('beer'), c('oil')), r(they), while_(does('live', they))));
   p.say(both(will('bury', he(young), they, when(does('die', they))), will('weep', he(young), about(they))));
   p.say(will('inherit', he(young), of('house', they), 'then'));
-  p.say(will('leave', he(young), the('house'), emptyHands, if_(does('say', he(young), that(is(you, c('father', { of: pro(1) }), not))))));
+  p.say(will('leave', he(young), the('house'), emptyHands, if_(does('say', he(young), r(of('father', he(young))), that(is(you, c('father', { of: pro(1) }), not))))));
   sealed(p, s, and(named(old[0]), named(old[1])), ws, { oath: true });
 }
 
@@ -200,7 +200,7 @@ export function judgement(p: Page, s: Scene, q: Quarrel, judges: readonly Small[
   ];
   p.say(...s.f.one('case', opening)());
   p.say(did('say', A, that(q.charge)));
-  p.say(s.rng.chance(0.5) ? did('say', B, that(does('lie', A))) : did('laugh', B));
+  p.say(s.rng.chance(0.5) ? did('say', B, that(does('to-lie', A))) : did('laugh', B));
   p.say(did('send', thepl('judge'), he(q.accused), to(the('temple', { of: g })), soThat(may('swear', he(q.accused)))));
   if (q.guilty) p.say(both(did('see', he(q.accused), of('image', g)), did('to-fear', he(q.accused), it)), did('return', he(q.accused), from(the('door')))).true('authority', {}, `${s.call(B)} was guilty.`);
   else p.say(did('swear', he(q.accused), by(g))).true('authority', {}, `${s.call(B)} was innocent.`);

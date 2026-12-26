@@ -132,7 +132,7 @@ const REPORTS: { [K in Reported]: (pen: Pen<Writer>, x: Post, e: Of<K>) => void 
   },
   // Written some weeks before.
   rebellion: (pen, x, e) => {
-    pen.say(is(the('town'), 'quiet')).p.claim('event', 'false', `It was not. ${pen.s.tell(e)}`, { event: e.id, settlement: x.town });
+    pen.say(is(the('town'), 'quiet')).p.claim('event', 'false', `${e.year > pen.s.year ? 'It was not. In the next year:' : 'It was not.'} ${pen.s.tell(e)}`, { event: e.id, settlement: x.town });
     pen.some(2, 'quiet', [
       [does('to-love', the('people'), the('king'))],
       [does('stand', pl('man'), at(the('market')), on(the('evening'))), does('say', they, that(does('speak', they, about(the('harvest')))))],
@@ -194,7 +194,7 @@ const CARES: readonly Matter[] = [
   {
     about: 'about an overseer',
     write: (pen, x) => {
-      const thief = pen.s.folk.officer(`${x.town}/palace`, 'overseer', x.town, pen.s.comm, x.year);
+      const thief = pen.s.folk.officer(`${x.town}/palace`, 'overseer', x.town, x.year);
       pen.say(does('steal', named(thief, { appos: [the('overseer', { of: the('granary') })] }), lords_grain));
       pen.some(2, 'theft', [
         [does('wear', of('wife', man), some(number(pen, 'rings', 3, 9), 'bracelet'))],
@@ -278,7 +278,7 @@ const ORDERS: Record<string, Matter> = {
       const [sex, trade] = pen.s.rng.fork('who').pick([['f', 'widow'], ['f', 'widow'], ['m', 'old-man'], ['m', 'shepherd'], ['f', 'orphan'], ['m', 'potter']] as const);
       const poor = folk.make({ id: `${x.key}/poor`, comm, town: x.town, sex, trade, born: x.year - (trade === 'orphan' ? 15 : number(pen, 'age', 30, 60)), lives: 70 });
       const what = pen.s.rng.fork('what').pick(['field', 'field', 'ox', 'house', 'donkey', 'garden'] as const);
-      const other = folk.officer(`${x.town}/palace`, 'overseer', x.town, comm, x.year);
+      const other = folk.officer(`${x.town}/palace`, 'overseer', x.town, x.year);
       const it_ = he(poor);
       pen.say(did('come', named(poor, { appos: [a(trade)] }), before(I)), did('say', it_, that(has('take', named(other, { appos: [the('overseer')] }), of(what, it_)))));
       pen.some(1, 'widow', [
@@ -301,7 +301,7 @@ const ORDERS: Record<string, Matter> = {
   audit: {
     about: 'about an inspection',
     write: (pen, x) => {
-      const scribe = pen.s.folk.officer(`${x.seat}/palace`, 'scribe', x.seat, pen.s.comm, x.year);
+      const scribe = pen.s.folk.officer(`${x.seat}/palace`, 'scribe', x.seat, x.year);
       pen.say(will('come', named(scribe, { appos: [my('scribe')] }), to(townName(x.town))));
       pen.some(2, 'audit', [[will('to-count', man, c('thing', { count: 'every' }))], [do_('to-count', it, ere(does('to-count', man, it)))], [dont('give', c('wine'), r(man))], [does('eat', man, much_fish), does('believe', man, some('no', 'word'))]]);
     },
@@ -363,7 +363,7 @@ function posts(d: Desk, town: SettlementId): Post[] {
     const seat = polity < 0 ? -1 : ch.capitalOf(polity, year);
     const king = lore.ruler(polity, year);
     if (seat < 0 || seat === town || !king || ch.stateOf(seat, year) !== polity || d.tradition(year, seat) < 0 || d.tradition(year, town) < 0) return false;
-    const governor = folk.officer(`${town}/palace`, 'governor', town, ch.peopleOf(town, year), year);
+    const governor = folk.officer(`${town}/palace`, 'governor', town, year);
     out.push({ key: `o${town}/${key}`, up, governor, king, polity, town, seat, year, day, nth: x.nth ?? 0, events: x.events ?? [], about: m.about, write: m.write });
     return true;
   };
@@ -374,7 +374,7 @@ function posts(d: Desk, town: SettlementId): Post[] {
     const x = rng.fork('event', e.id);
     const [chance, a_, b] = TOLD[kind];
     if (!x.chance(chance) || (e.t === 'building' && (e.by < 0 || kingOfYear(e.year) !== e.by))) continue;
-    post(`${kind[0]}${e.id}`, true, e.year, lore.dayOf(e) + x.fork('wait').between(a_, b), { about: kind === 'rebellion' ? 'about nothing in particular' : `about ${kind === 'eclipse' ? 'an' : 'a'} ${kind === 'quake' ? 'earthquake' : kind}`, write: (pen, y) => (REPORTS[kind] as (pen: Pen<Writer>, y: Post, e: HEvent) => void)(pen, y, e) }, { events: [e.id] });
+    post(`${kind[0]}${e.id}`, true, e.year, lore.dayOf(e) + x.fork('wait').between(a_, b), { about: kind === 'rebellion' ? 'about nothing in particular' : `about ${kind === 'eclipse' || kind === 'quake' ? 'an' : 'a'} ${kind === 'quake' ? 'earthquake' : kind}`, write: (pen, y) => (REPORTS[kind] as (pen: Pen<Writer>, y: Post, e: HEvent) => void)(pen, y, e) }, { events: [e.id] });
   }
   for (const span of lore.spans(town))
     for (let y = span.from; y < span.to; y++) {

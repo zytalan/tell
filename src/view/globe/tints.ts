@@ -37,7 +37,8 @@ export function at<T extends { from: number }>(list: readonly T[], year: number)
 }
 
 export class Tints {
-  private readonly film: FilmModel;
+  /** The world they were mixed for. */
+  readonly film: FilmModel;
   private readonly terrain: Terrain;
   private night = false;
   private readonly familyPigment: Map<number, number>;
@@ -137,10 +138,8 @@ export class Tints {
     switch (layer) {
       case 'families':
         return this.mix(this.familyPigment.get(label) ?? 10);
-      case 'languages': {
-        const n = this.shade[label] ?? 0;
-        return this.mix(this.familyPigment.get(this.film.peoples[label]?.family[0]?.id ?? -1) ?? 10, ((n * 0.382) % 1) * 0.15 - 0.075, ((n * 0.618) % 1) * 30 - 15);
-      }
+      case 'languages':
+        return this.tongue(label, this.film.peoples[label]?.family[0]?.id ?? -1);
       case 'states':
         return this.mix(this.states().get(label) ?? 10, ((label * 0.382) % 1) * 0.08 - 0.04);
       case 'writing':
@@ -152,6 +151,12 @@ export class Tints {
       default:
         return [0, 0, 0];
     }
+  }
+
+  /** The language of a people: the pigment of the family it belongs to, in the shade of the people that speaks it. */
+  tongue(people: number, family: number): [number, number, number] {
+    const n = this.shade[people] ?? 0;
+    return this.mix(this.familyPigment.get(family) ?? 10, ((n * 0.382) % 1) * 0.15 - 0.075, ((n * 0.618) % 1) * 30 - 15);
   }
 
   /** Colours for all labels of a layer, and the groups inside which borders are fine. */

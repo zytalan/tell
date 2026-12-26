@@ -115,6 +115,12 @@ function apart(t: Text): boolean {
   return words.length >= 5 && words.filter((w) => w.types.length === 1).length >= 0.75 * words.length;
 }
 
+/** The texts that say something: without rows of signs, whose signs stand side by side and are no words. */
+export function withoutRows(texts: readonly Text[], rows: readonly Row[]): Text[] {
+  const inRow = new Set(rows.flatMap((r) => r.from.map((f) => `${f.piece}/${f.block}`)));
+  return texts.filter((t) => !inRow.has(`${t.piece}/${t.block}`) && !apart(t));
+}
+
 const looks = new WeakMap<Glyph, Look>();
 const lookOf = (g: Glyph): Look => looks.get(g) ?? (looks.set(g, describe(g)), looks.get(g)!);
 

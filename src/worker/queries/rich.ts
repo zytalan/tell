@@ -118,6 +118,14 @@ export type Part =
   | { t: 'words'; head: string; doc: number; versions: { language: Ref; script: Ref; signs: Record<number, Drawn>; lines: TextWord[][] }[] }
   /** Texts in a list, by what they are and when they were written. */
   | { t: 'papers'; head: string; town: number; year: number; text: Rich[]; genres: { genre: string; name: string; count: number }[]; rows: Paper[] }
+  /** Several things side by side, a column for each. */
+  | { t: 'table'; head: string; columns: Rich[]; rows: { label: string; cells: Rich[] }[]; note?: Rich }
+  /** What people wrote at the time: a few sentences out of the middle of a text, and below them whose they are. */
+  | { t: 'voices'; head: string; text: Rich[]; rows: Voice[] }
+  /** Signs in the order in which children learnt them, line by line, with what was said for each. */
+  | { t: 'row'; head: string; text: Rich[]; lines: SungSign[][]; show: number }
+  /** Something that is still said and no longer understood: every piece as it was when somebody last knew what it was, and what is left of it. */
+  | { t: 'rhyme'; head: string; text: Rich[]; was: string; now: string; lines: Beat[][]; today: { words: { text: string; means?: Ref }[]; say: string[] }[]; after: Rich[] }
   /** Something that takes longer to find out: asked for by itself as soon as the sheet is there. */
   | { t: 'later'; head: string; ask: Later };
 
@@ -156,7 +164,43 @@ export type Later =
   | { query: 'grammar'; args: { lect: number; year: number } }
   | { query: 'signs'; args: { script: number; year: number } }
   | { query: 'papers'; args: { town: number; year: number } }
-  | { query: 'standsIn'; args: { sign: number } };
+  | { query: 'standsIn'; args: { sign: number } }
+  | { query: 'voices'; args: { about: 'event' | 'war' | 'god' | 'person'; id: number } }
+  | { query: 'relics'; args: { script?: number } };
+
+export interface Voice {
+  says: Rich;
+  ref: Ref;
+  year: number;
+  /** "Clay tablet, Tufiure" */
+  what: Rich;
+}
+
+export interface SungSign {
+  ref: Ref;
+  glyph: Drawn;
+  /** Its name, where signs have names, or its sound, as it was said by then. */
+  text: string;
+  say: string;
+}
+
+/** One piece of a rhyme. Where several have grown together they stand side by side in `first`. */
+export interface Beat {
+  first: {
+    /** For a sign. */
+    ref?: Ref;
+    glyph?: Drawn;
+    /** For a number or a word: what it meant. */
+    means?: string;
+    text: string;
+    say: string;
+  }[];
+  now?: { text: string; say: string };
+  /** What children hear in it, and since when. */
+  word?: { ref: Ref; since: number };
+  /** The century by the end of which nobody said it any more. */
+  lost?: number;
+}
 
 export interface SaidLine {
   text: Rich;

@@ -9,7 +9,7 @@ import type { AskedFor } from '../src/game/types.ts';
 import type { Line, Portrait } from '../src/speaker/types.ts';
 import { even, hundred, notesAbout, placesOf, pull, verdict } from '../src/ui/expedition/end/chances.ts';
 import { curve, dugMost, misplaced, planOf, spokeIn, turns } from '../src/ui/expedition/end/truth.ts';
-import { inShort, noted, sentence, winters } from '../src/ui/expedition/house/asking.ts';
+import { askedBefore, heartOf, inShort, noted, sentence, winters } from '../src/ui/expedition/house/asking.ts';
 import { pagesOf } from '../src/ui/expedition/house/book.tsx';
 import { further, lasts, rowsOf, upTo, type Part } from '../src/ui/expedition/house/scene.ts';
 import { headOf, howSure, inPrint, pile, SURE } from '../src/ui/expedition/letters/letters.ts';
@@ -70,6 +70,41 @@ describe('the rhythm of an evening', () => {
     const long = rows.findIndex((r) => r.breaths.length > 1);
     expect(further(rows, upTo(rows, long) - 1)).toBe(upTo(rows, long));
     expect(further(rows, all)).toBe(all);
+  });
+});
+
+describe('what is said by heart in an evening', () => {
+  const lines = [['aba', 'ke', 'to'], ['ra', 'ra']];
+  const evening = [
+    line('speaker', 'Everybody said it: {0}. {1}. And on like that, and faster.', ...lines),
+    line('you', 'The one for the rope?'),
+    line('speaker', '{0}.', lines[0]!),
+    line('speaker', '{0}.', lines[1]!),
+    line('speaker', '{0}. That one has corners.', ['aba', 'ra']),
+  ];
+  const rows = rowsOf({ lines: evening, told: { rhymes: [{ which: 'row', lines, says: 'What one jumps to.' }] } });
+
+  it('is set line by line, a word for each beat, and nothing is taken for its meaning', () => {
+    expect(rows.map((r) => r.kind)).toEqual(['prose', 'rhyme', 'rhyme', 'prose', 'prose', 'rhyme', 'rhyme', 'verse']);
+    expect(rows.filter((r) => r.kind === 'rhyme').every((r) => r.breaths.length === 1)).toBe(true);
+    expect(plain(rows[3]!.breaths[0]!.parts)).toBe('And on like that, and faster.');
+    // What else is said in the language still has its meaning under it.
+    expect(rows.at(-1)!.breaths).toHaveLength(2);
+  });
+
+  it('keeps its beat: as long as it has beats, and a breath between two lines', () => {
+    const [a, b] = rows.filter((r) => r.kind === 'rhyme');
+    expect(a!.breaths[0]!.takes).toBeGreaterThan(b!.breaths[0]!.takes);
+    expect(b!.breaths[0]!.quiet).toBeLessThan(500);
+  });
+
+  it('can be asked for again by the name they gave it', () => {
+    const who = { sex: 'm' } as Portrait;
+    const again: AskedFor = { t: 'again', which: 'row' };
+    const s = sentence(again, who, { story: 0, heart: heartOf({ rhymes: [{ which: 'row', lines, says: 'What one jumps to.' }] }, 'row') });
+    expect(`${s.begins} ${s.ends}${s.stop}`).toBe('Tonight you ask to hear what one jumps to again.');
+    expect(inShort(again, 0, 'what one jumps to')).toBe('what one jumps to, again');
+    expect(askedBefore([{ when: { year: 1, evening: 0 }, asked: again, scene: { lines: [], told: { words: [], names: [] } } }] as never).again).toEqual(new Set(['row']));
   });
 });
 

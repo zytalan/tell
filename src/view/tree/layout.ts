@@ -26,6 +26,8 @@ export interface Laid {
   beds: Bed[];
   /** All languages from the top to the bottom. */
   order: number[];
+  /** Where a family died out long before the end: the middle of the bed that stays empty behind its last language, from point to point. */
+  wakes: Map<number, Float64Array>;
   breadth: number;
   /** Units for a million speakers. */
   scale: number;
@@ -37,8 +39,29 @@ const STEP = 50;
 /** Years in which a daughter comes away from her mother, and in which a line grows broad where counting begins and thin where it ends. */
 const APART = 170;
 const FADE = 160;
+/** How much of the whole breadth the fullest year may take. The rest is there so that lines can give way to each other gently. */
+const FULL = 0.88;
+
+/** Where a family died out early its bed stays empty for some years, broad enough for a line that says so. */
+const WAKE = 1500;
+const EPITAPH = 15;
 
 const smooth = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+
+/** A row of numbers without its small jerks: every one becomes the mean of those around it, three times over. */
+function even(xs: readonly number[], reach: number): number[] {
+  let out = [...xs];
+  for (let turn = 0; turn < 3; turn++)
+    out = out.map((_, j) => {
+      let [sum, n] = [0, 0];
+      for (let k = Math.max(0, j - reach); k <= Math.min(out.length - 1, j + reach); k++) [sum, n] = [sum + out[k]!, n + 1];
+      return sum / n;
+    });
+  return out;
+}
+
+/** The greatest of all numbers within a reach, at every place. */
+const crest = (xs: readonly number[], reach: number): number[] => xs.map((_, j) => Math.max(...xs.slice(Math.max(0, j - reach), j + reach + 1)));
 
 /** Families from north to south, and in each the languages so that nothing has to cross. */
 export function orderOf(m: Pick<TreeModel, 'lects'>): number[] {
@@ -84,10 +107,13 @@ export function layOut(m: TreeModel, breadth: number, hair = 0.9): Laid {
   order.forEach((id, i) => (place[id] = i));
 
   const known = (year: number): number => smooth((year + FADE) / FADE) * smooth((m.counted + FADE - year) / FADE);
+  const heard = new Map<number, number>();
+  for (const l of m.lects) heard.set(l.family, Math.max(heard.get(l.family) ?? -Infinity, l.died));
   const heads = m.lects.map((l) => {
     const a = Math.max(0, Math.ceil((l.born - m.dawn) / STEP));
-    const b = Math.max(a, Math.min(n - 1, Math.floor((l.died - m.dawn) / STEP)));
-    return { a, b, n: Float64Array.from({ length: b - a + 1 }, (_, k) => (speakers(l, m.step, yearAt(a + k)) / 1e6) * known(yearAt(a + k))) };
+    const end = Math.max(a, Math.min(n - 1, Math.floor((l.died - m.dawn) / STEP)));
+    const b = l.died === heard.get(l.family) && l.died < m.present - WAKE ? end + Math.floor(WAKE / STEP) - 1 : end;
+    return { a, b, end, n: Float64Array.from({ length: b - a + 1 }, (_, k) => (a + k > end ? 0 : (speakers(l, m.step, yearAt(a + k)) / 1e6) * known(yearAt(a + k)))) };
   });
   // Who is there at each point of the grid, from the top to the bottom.
   const there: number[][] = Array.from({ length: n }, () => []);
@@ -95,26 +121,32 @@ export function layOut(m: TreeModel, breadth: number, hair = 0.9): Laid {
 
   // The gaps are as small as eyes can tell apart; what they leave is for the speakers.
   const most = Math.max(...there.map((x) => x.length));
-  const gap = Math.max(1.6, Math.min(9, (0.5 * breadth) / most));
-  const between = 3.2 * gap;
+  const gap = Math.max(1.4, Math.min(9, (0.3 * breadth) / most));
+  const between = 5 * gap;
   const apart = (up: number, down: number, year: number): number => {
     const [a, b] = [m.lects[up]!, m.lects[down]!];
     if (a.family !== b.family) return between;
     const young = Math.max(a.born, b.born);
     return gap * (0.12 + 0.88 * smooth((year - young) / APART));
   };
+  // A line holds the room that it needs in its best year for some time before and after: else its neighbours would start aside
+  // for one count and fall back for the next.
+  const room = heads.map((h) => even(crest([...h.n], 4), 1));
+  const gaps = there.map((ids, j) => ids.reduce((sum, id, i) => sum + (i > 0 ? apart(ids[i - 1]!, id, yearAt(j)) : 0) + (j > heads[id]!.end ? EPITAPH : 0), 0));
+  const people = there.map((ids, j) => ids.reduce((sum, id) => sum + room[id]![j - heads[id]!.a]!, 0));
   let scale = Infinity;
   there.forEach((ids, j) => {
-    let gaps = 0, sum = 0;
-    ids.forEach((id, i) => {
-      if (i > 0) gaps += apart(ids[i - 1]!, id, yearAt(j));
-      sum += heads[id]!.n[j - heads[id]!.a]!;
-    });
-    if (sum > 0) scale = Math.min(scale, (breadth - gaps - ids.length * hair) / sum);
+    if (people[j]! > 0) scale = Math.min(scale, (breadth * FULL - gaps[j]! - ids.length * hair) / people[j]!);
   });
   scale = Math.max(0.2, scale);
 
+  // How broad the whole is: always a little more than it needs, and never in a hurry, so that a bad year of one people does
+  // not make all the others start aside.
+  const need = there.map((ids, j) => gaps[j]! + ids.length * hair + people[j]! * scale);
+  const wide = even(crest(need, 5), 6).map((x) => Math.min(breadth, x * 1.06));
+
   const beds: Bed[] = heads.map(({ a, b, n: h }, id) => ({ id, a, b, y: new Float64Array(b - a + 1), w: Float64Array.from(h, (x) => hair + x * scale) }));
+  const claim = (id: number, j: number): number => hair + room[id]![j - beds[id]!.a]! * scale + (j > heads[id]!.end ? EPITAPH : 0);
 
   /** Puts all that are there at one point as near as they can lie to where they would like to, in their order: isotonic regression. */
   const settle = (j: number, want: (id: number) => number): void => {
@@ -123,11 +155,9 @@ export function layOut(m: TreeModel, breadth: number, hair = 0.9): Laid {
     const year = yearAt(j);
     const off = new Float64Array(ids.length);
     for (let i = 1; i < ids.length; i++) {
-      const [u, d] = [beds[ids[i - 1]!]!, beds[ids[i]!]!];
-      off[i] = off[i - 1]! + (u.w[j - u.a]! + d.w[j - d.a]!) / 2 + apart(u.id, d.id, year);
+      off[i] = off[i - 1]! + (claim(ids[i - 1]!, j) + claim(ids[i]!, j)) / 2 + apart(ids[i - 1]!, ids[i]!, year);
     }
-    const first = beds[ids[0]!]!, last = beds[ids.at(-1)!]!;
-    const [lo, hi] = [first.w[j - first.a]! / 2, breadth - off[ids.length - 1]! - last.w[j - last.a]! / 2];
+    const [lo, hi] = [claim(ids[0]!, j) / 2, breadth - off[ids.length - 1]! - claim(ids.at(-1)!, j) / 2];
     // Blocks of lines that push against each other move as one.
     const block: { sum: number; weight: number; n: number }[] = [];
     ids.forEach((id, i) => {
@@ -150,14 +180,15 @@ export function layOut(m: TreeModel, breadth: number, hair = 0.9): Laid {
     }
   };
 
-  // At first every line lies where those above it leave it, the whole of them in the middle.
+  // At first every line lies where those above it leave it, the whole of them in the middle and with all its room between them.
   for (let j = 0; j < n; j++) {
     const ids = there[j]!;
+    const loose = gaps[j]! > 0 ? Math.max(1, (wide[j]! - need[j]! + gaps[j]!) / gaps[j]!) : 1;
     let total = 0;
     const at: number[] = [];
     ids.forEach((id, i) => {
-      const w = beds[id]!.w[j - beds[id]!.a]!;
-      if (i > 0) total += apart(ids[i - 1]!, id, yearAt(j));
+      const w = claim(id, j);
+      if (i > 0) total += apart(ids[i - 1]!, id, yearAt(j)) * loose;
       at.push(total + w / 2);
       total += w;
     });
@@ -181,7 +212,14 @@ export function layOut(m: TreeModel, breadth: number, hair = 0.9): Laid {
     }
     for (let j = 0; j < n; j++) settle(j, (id) => wish[id]![j - beds[id]!.a]!);
   }
-  return { step: STEP, from: m.dawn, beds, order, breadth, scale, hair };
+  const wakes = new Map<number, Float64Array>();
+  beds.forEach((bed, id) => {
+    const { a, end } = heads[id]!;
+    if (bed.b === end) return;
+    wakes.set(id, bed.y.slice(end - a));
+    beds[id] = { id, a, b: end, y: bed.y.slice(0, end - a + 1), w: bed.w.slice(0, end - a + 1) };
+  });
+  return { step: STEP, from: m.dawn, beds, order, wakes, breadth, scale, hair };
 }
 
 /** The line that stays near to the points and turns as little as it can: a band of springs, solved in one go. `start` holds its first point. */
@@ -201,13 +239,4 @@ function straighten(y: Float64Array, out: Float64Array, stiff: number, start: nu
   }
   out[n - 1] = d[n - 1]!;
   for (let i = n - 2; i >= 0; i--) out[i] = d[i]! - c[i]! * out[i + 1]!;
-}
-
-/** Middle and breadth of a language in a year, for the hand and for lettering. */
-export function lieAt(laid: Laid, id: number, year: number): { y: number; w: number } {
-  const bed = laid.beds[id]!;
-  const x = Math.max(0, Math.min(bed.y.length - 1, (year - laid.from) / laid.step - bed.a));
-  const i = Math.floor(x);
-  const k = Math.min(bed.y.length - 1, i + 1);
-  return { y: bed.y[i]! + (bed.y[k]! - bed.y[i]!) * (x - i), w: bed.w[i]! + (bed.w[k]! - bed.w[i]!) * (x - i) };
 }

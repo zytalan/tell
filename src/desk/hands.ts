@@ -5,8 +5,8 @@
  */
 import { lexis, type Entry } from './lexis.ts';
 import { inOne, joinHands, type Hand, type Pairing } from './pairs.ts';
-import { wordsShown, type PictureSign, type Shown } from './pictures.ts';
-import { rowsOf, type FullRow } from './rows.ts';
+import { sightOf, wordsShown, type PictureSign, type Shown } from './pictures.ts';
+import { rowsOf, withoutRows, type FullRow } from './rows.ts';
 import { layoutOf, textsOf } from './texts.ts';
 import type { Evidence, SignList, Text, TypeId } from './types.ts';
 
@@ -19,6 +19,8 @@ export interface Whole {
   /** All types of a sign, by the one that stands for it. */
   types: Map<TypeId, TypeId[]>;
   texts: Text[];
+  /** Those of them that say something, and the words in them. */
+  running: Text[];
   entries: Entry[];
   /** Words that stand beside pictures, and what the pictures seem to be. */
   shown: Map<string, Shown>;
@@ -51,8 +53,9 @@ export function wholeOf(e: Evidence, list: SignList, script: number, o: { read?:
   const types = new Map<TypeId, TypeId[]>();
   for (const [a, b] of as) (types.get(b) ?? types.set(b, [b]).get(b)!).push(a);
   for (const [t, p] of [...pictures]) if (as.has(t) && !pictures.has(as.get(t)!)) pictures.set(as.get(t)!, p);
+  const rows = rowsOf(e, texts, script), running = withoutRows(texts, rows);
   return {
-    scripts, pairings, as, types, texts, entries: lexis(texts), shown: wordsShown(texts, pictures),
-    keys: new Map([...keys].map(([k, v]) => [k, [...v]])), rows: rowsOf(e, texts, script),
+    scripts, pairings, as, types, texts, running, entries: lexis(running), shown: wordsShown(running, pictures, (t) => sightOf(e, list, t, 1, true)),
+    keys: new Map([...keys].map(([k, v]) => [k, [...v]])), rows,
   };
 }

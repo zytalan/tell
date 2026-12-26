@@ -365,7 +365,7 @@ export function walls(d: Desk): void {
   const day = (key: string): number => d.rng('wallday', key).int(lore.yearDays);
   const add = (key: string, year: number, support: Support, write: Note['write'], x: Partial<Note> = {}): void => d.add({ key, genre: 'graffito', year, day: day(key), place: 'open', support, write, ...x });
   const someone = (id: string, trade: ConceptId, year: number, x: { town?: SettlementId; comm?: number; age?: number } = {}): Small =>
-    folk.make({ id, town: x.town ?? town, comm: x.comm ?? ch.peopleOf(x.town ?? town, year), sex: 'm', born: year - (x.age ?? 20 + d.rng('age', id).int(25)), trade });
+    folk.make({ id: `${town}/${id}`, town: x.town ?? town, comm: x.comm ?? ch.peopleOf(x.town ?? town, year), sex: 'm', born: year - (x.age ?? 20 + d.rng('age', id).int(25)), trade });
   const by = (w: Small, year: number): Partial<Note> => ({ voice: w, comm: w.comm, scribe: d.hand(w, year) });
 
   for (const h of folk.houses(town)) {
@@ -472,14 +472,14 @@ function lastNotes(d: Desk): void {
       const seat = d.isSeat(e.year - 1);
       kind.watch = (_, days, year) => {
         void days;
-        const w = folk.officer(`${town}/gate`, 'commander', town, d.chancery(year), year);
+        const w = folk.officer(`${town}/gate`, 'commander', town, year);
         const king = lore.ruler(ch.stateOf(town, year), year);
         return { place: 'gate', voice: w, ...(king ? { to: king } : {}), write: (p, s) => watch(p, s, e, w) };
       };
       kind.bronze = () => ({ place: seat ? 'palace' : 'temple', write: (p, s) => bronze(p, s, h) });
       kind.patrol = () => ({ place: 'gate', write: patrol });
       kind.order = () => ({ place: seat ? 'palace' : 'gate', write: order });
-      kind.lesson = (key, _, year) => ({ place: 'school', scribe: d.hand(folk.make({ id: `${key}/pupil`, town, comm: d.chancery(year), sex: 'm', born: year - 11, trade: 'pupil' }), year), write: lastLesson });
+      kind.lesson = (key, _, year) => ({ place: 'school', scribe: d.hand(folk.make({ id: `${town}/${key}/pupil`, town, comm: d.chancery(year), sex: 'm', born: year - 11, trade: 'pupil' }), year), write: lastLesson });
       if (h) {
         const own = { place: 'house', comm: h.comm, voice: h.head, scribe: d.hand(h.head, e.year) } as const;
         kind.letter = (_, days) => ({ ...own, to: h.brother, write: (p, s) => unsent(p, s, h, e, days) });

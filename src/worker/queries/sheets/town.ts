@@ -81,7 +81,7 @@ const why = (events: readonly HEvent[]): string => {
 const MARK: Partial<Record<HEvent['t'], string>> = { sack: 'sacked', plague: 'sickness', famine: 'hunger', quake: 'earthquake', eruption: 'eruption' };
 
 /** "burned 2310 and 2544, rebuilt 2560" */
-function fate(history: { year: number; what: string }[]): string {
+export function fate(history: { year: number; what: string }[]): string {
   const by = new Map<string, number[]>();
   for (const h of history) by.set(h.what, [...(by.get(h.what) ?? []), h.year]);
   return [...by]

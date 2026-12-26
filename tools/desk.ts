@@ -14,6 +14,8 @@ import { makeConcession } from '../src/ruin/concession.ts';
 import { makeRuins, type Ruins } from '../src/ruin/index.ts';
 import { makeNotebooks } from '../src/ruin/notebooks.ts';
 import type { FieldNotebook } from '../src/ruin/types.ts';
+import { relicsOf } from '../src/speaker/index.ts';
+import { World } from '../src/world.ts';
 import { loadScripts } from './scripts.ts';
 import { cached } from './world.ts';
 
@@ -107,10 +109,10 @@ export interface Ground extends DeskWorld {
 export function loadGround(seed: string): Ground {
   const w = loadDesk(seed);
   const ruins = makeRuins(w.planet, w.history, w.corpus, w.scripts);
-  const { sites, notebooks } = cached(`ground-${seed}`, ['kernel', 'planet', 'history', 'tongue', 'script', 'text', 'ruin'], () => {
+  const { sites, notebooks } = cached(`ground-${seed}`, ['kernel', 'planet', 'history', 'tongue', 'script', 'text', 'ruin', 'speaker'], () => {
     const a = new Assay(w.planet, w.history, w.tongues, w.scripts, w.corpus, ruins);
     const found = makeNotebooks(a);
-    return { sites: makeConcession(a, found).sites, notebooks: found };
+    return { sites: makeConcession(a, found, relicsOf(World.of(w))).sites, notebooks: found };
   });
   return { ...w, ruins, sites, notebooks };
 }

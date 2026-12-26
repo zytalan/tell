@@ -1,4 +1,4 @@
-import { EPOCH_YEARS, type HEvent, type PolityId, type Reign } from '../../../history/types.ts';
+import { EPOCH_YEARS, type HEvent, type Polity, type PolityId, type Reign } from '../../../history/types.ts';
 import { annals } from '../events.ts';
 import { an, count, heads, inWords, upper } from '../prose.ts';
 import { glue, listed, rich, type Part, type Rich, type SheetModel } from '../rich.ts';
@@ -7,6 +7,12 @@ import { crown, placeOf, sortOfState } from './places.ts';
 
 const CAME: Record<Reign['how'], string> = { inherited: '', elected: 'chosen', usurped: 'seized the throne', installed: 'put there by the masters of the state', founded: 'the founder', regency: 'for an heir who was still a child' };
 const WENT: Record<Reign['end'], string> = { died: '', killed: 'killed', deposed: 'driven out', abdicated: 'gave up the throne', battle: 'fell in battle', plague: 'died of the sickness', assassinated: 'murdered', 'end-of-state': 'the last' };
+
+/** The greatest it ever was: a kingdom that was a chiefdom once is a kingdom. */
+export function kindOf(s: Polity): string {
+  const kinds = [...new Set(s.kind.map((k) => k.what))];
+  return ORDER.findLast((k) => kinds.includes(k)) ?? s.kind[0]!.what;
+}
 
 export function stateSheet(t: Teller, id: PolityId): SheetModel {
   const w = t.world;
@@ -23,8 +29,7 @@ export function stateSheet(t: Teller, id: PolityId): SheetModel {
   for (let y = s.founded; y < last; y += EPOCH_YEARS) sizes.push(c.townsOf(id, y).length);
   const most = Math.max(1, ...sizes);
   const best = s.founded + sizes.indexOf(most) * EPOCH_YEARS;
-  const kinds = [...new Set(s.kind.map((k) => k.what))];
-  const greatest = ORDER.findLast((k) => kinds.includes(k)) ?? s.kind[0]!.what;
+  const greatest = kindOf(s);
 
   const born = events.find((e): e is Extract<HEvent, { t: 'state' }> => e.t === 'state' && e.polity === id);
   const founder = born && born.person >= 0 ? born.person : s.reigns[0]?.person;

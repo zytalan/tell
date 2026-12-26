@@ -290,7 +290,7 @@ export function signs(d: Desk): void {
   const { ch } = lore;
   const add = (n: Omit<Note, 'genre'>): void => d.add({ genre: 'omen', ...n });
   const learned = (year: number): boolean => d.allows('omen', year) && (d.isSeat(year) || ch.populationOf(town, year) > 5000 || lore.tradition(d.tradition(year)).purpose === 'ritual');
-  const diviner = (year: number): Small => d.folk.officer(`${town}/temple`, 'diviner', town, d.chancery(year), year);
+  const diviner = (year: number): Small => d.folk.officer(`${town}/temple`, 'diviner', town, year);
 
   for (const span of d.spans) {
     for (let year = span.from; year < span.to; year++) {

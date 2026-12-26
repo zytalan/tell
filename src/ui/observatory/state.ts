@@ -20,6 +20,12 @@ export const heading = signal('');
 /** What the open sheet has to say about time: when its thing was there, and the years of its greatest events. */
 export const lit = signal<{ life: readonly [number, number]; years: readonly number[] } | undefined>(undefined);
 
+/** What the ruler shows where it lies under the river: the years at two places of the page. Otherwise it shows all of them. */
+export const stretch = signal<{ from: number; to: number; left: number; right: number } | undefined>(undefined);
+
+/** While only a part of the river is in sight: the way back to the whole of it. */
+export const back = signal<(() => void) | undefined>(undefined);
+
 export const EPOCH = 25;
 
 /** Languages spoken in a year. */

@@ -334,7 +334,7 @@ function thanks(pen: Pen<King>, x: Mail, old: Reign): void {
 
 /** To a king who does not eat. The physician will come too late, which nobody knows yet. */
 function physician(pen: Pen<King>, x: Mail, folk: Folk): void {
-  const who_ = folk.officer(`${x.from}/palace`, 'physician', x.from, pen.s.comm, x.year);
+  const who_ = folk.officer(`${x.from}/palace`, 'physician', x.from, x.year);
   begin(pen, x, 'brother', 'sending a physician');
   pen.say(did('hear', I, that(is(you, 'sick'))), does('send', I, named(who_, { appos: [the('physician')] }), r(you)));
   pen.some(2, 'physician', [
@@ -858,7 +858,7 @@ export function courts(d: Desk): void {
 }
 
 function clerkOf(d: Desk, m: Mail): ReturnType<Desk['clerk']> {
-  const who_ = d.folk.officer(`${m.from}/palace`, 'scribe', m.from, d.chancery(m.year, m.from), m.year);
+  const who_ = d.folk.officer(`${m.from}/palace`, 'scribe', m.from, m.year);
   const rng: Rng = d.lore.rng.fork('hand', who_.ref.id);
   return { training: rng.range(0.6, 0.98), care: rng.range(0.35, 0.9), hand: who_.ref.id };
 }

@@ -5,7 +5,7 @@
 import { Rng, clamp, clamp01 } from '../kernel/index.ts';
 import { BIOMES, type CellId, type Landmark, type LandmarkKind, type Planet } from '../planet/types.ts';
 import { Chronicle } from '../history/query.ts';
-import type { CommId, Community, DeityId, Good, HEvent, History, Person, PersonId, PersonRole, PolityId, SettlementId, Tech, WritingTradition } from '../history/types.ts';
+import type { CommId, Community, Deity, DeityId, Good, HEvent, History, Person, PersonId, PersonRole, PolityId, SettlementId, Tech, WritingTradition } from '../history/types.ts';
 import type { God } from './gods.ts';
 import type { Named } from './say.ts';
 import type { Support } from './types.ts';
@@ -22,6 +22,14 @@ export interface Span {
 export type Medium = 'clay' | 'papyrus' | 'skin' | 'wood' | 'leaf';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+
+const SHE = new Set<string>(['mother', 'lady', 'bride', 'sister']);
+const HE = new Set<string>(['father', 'lord', 'king', 'bull']);
+/** Whether people say "she" or "he" of a god. Nobody says "he" of a god who is called Mother. */
+export function sexOf(d: Deity): 'f' | 'm' {
+  const said = d.name.motive.t === 'epithet' || d.name.motive.t === 'describe' ? d.name.motive.concepts : [];
+  return said.some((x) => SHE.has(x)) ? 'f' : said.some((x) => HE.has(x)) ? 'm' : d.sex === 'f' ? 'f' : 'm';
+}
 
 export class Lore {
   readonly planet: Planet;
@@ -150,11 +158,19 @@ export class Lore {
     return share;
   }
 
+  /** The people whose language the clerks of a town write: in a capital, and all over an empire, that of the rulers. */
+  chancery(town: SettlementId, year: number): CommId {
+    const { ch } = this;
+    const p = ch.stateOf(town, year);
+    if (p < 0) return ch.peopleOf(town, year);
+    return ch.capitalOf(p, year) === town || ch.kindOf(p, year) === 'empire' ? ch.rulingPeopleOf(p, year) : ch.peopleOf(town, year);
+  }
+
   // -- Gods -----------------------------------------------------------------------------------------------------------
 
   god(id: DeityId, rank = 1): God {
     const deity = this.h.deities[id]!;
-    return { ref: { t: 'deity', id }, sex: deity.sex === 'f' ? 'f' : 'm', deity, domain: deity.domains[0]!, rank };
+    return { ref: { t: 'deity', id }, sex: sexOf(deity), deity, domain: deity.domains[0]!, rank };
   }
 
   /** Gods of a people in order of rank. A people without a pantheon of its own has its forebears'. */

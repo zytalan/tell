@@ -12,8 +12,9 @@ import { format, type Digging } from '../../router.ts';
 import { evening as dusk } from '../../settings.ts';
 import type { PlaceProps } from '../index.tsx';
 import { act, desk, lookAtDesk } from '../play.ts';
-import { typeset } from '../words.tsx';
-import { noted, sentence, winters } from './asking.ts';
+import { ByHeart, HearAll } from '../heart.tsx';
+import { byHeart, typeset, upper } from '../words.tsx';
+import { heartOf, noted, sentence, winters } from './asking.ts';
 import { Book, type Entry } from './book.tsx';
 import { Choosing, pieceIn } from './choosing.tsx';
 import { havePassed, haveRead, learnt, unread } from './read.ts';
@@ -160,7 +161,7 @@ function Evening({ v, index, still, onEnd, onNext }: { v: View; index: number; s
   const drawn = useDrawn(v, asked);
   const [over, setOver] = useState(still === true);
   const stories = evenings.slice(0, index).filter((e) => e.asked.t === 'story').length;
-  const s = sentence(asked, who, { story: stories, when: still ? 'then' : 'tonight', ...(asked.t === 'reading' ? { piece: pieceIn(v, asked.piece) } : {}) });
+  const s = sentence(asked, who, { story: stories, when: still ? 'then' : 'tonight', ...(asked.t === 'reading' ? { piece: pieceIn(v, asked.piece) } : asked.t === 'again' ? { heart: heartOf(v.speaker, asked.which) } : {}) });
   return (
     <article>
       {still && (
@@ -205,15 +206,28 @@ function Written({ of }: { of: Scene }) {
 /** What was told, at the edge of the page: the word, and what it means. */
 function Noted({ of, who: v }: { of: Scene; who: View }) {
   const words = noted(of.told);
-  if (words.length === 0) return null;
+  const { who } = v.speaker;
   return (
-    <ul class="noted" aria-label="What was told">
-      {words.map((w, i) => (
-        <li key={i}>
-          <Spoken words={[w.form]} id={`noted/${i}/${w.form}`} who={v.speaker.who} /> <span>{w.means}</span>
-        </li>
+    <>
+      {words.length > 0 && (
+        <ul class="noted" aria-label="What was told">
+          {words.map((w, i) => (
+            <li key={i}>
+              <Spoken words={[w.form]} id={`noted/${i}/${w.form}`} who={who} /> <span>{w.means}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(of.told.rhymes ?? []).map((r) => (
+        <section key={r.which} class={`by-rote${words.length === 0 ? ' alone' : ''}`}>
+          <p>{upper(byHeart(r.says))}</p>
+          <ByHeart lines={r.lines} id={`noted/${r.which}`} who={who} />
+          <p>
+            <HearAll lines={r.lines} id={`noted/${r.which}`} who={who} />
+          </p>
+        </section>
       ))}
-    </ul>
+    </>
   );
 }
 

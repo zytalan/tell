@@ -216,7 +216,7 @@ function kinglist(p: Page, s: Scene, x: ListPlan): void {
   tally(p, s, (n) => some(n, 'year'), years);
   // The scribe signs for his work.
   if (rng.fork('colophon').chance(0.6)) {
-    const scribe = s.folk.officer(`${x.at}/palace`, 'scribe', x.at, s.comm, x.year);
+    const scribe = s.folk.officer(`${x.at}/palace`, 'scribe', x.at, x.year);
     p.say(both(did('write', named(scribe), this_), did('forget', he(scribe), some('no', 'king'))));
     if (left.length > 0) p.claim('reign', 'false', `Missing: ${left.map((e) => s.call(named(lore.great(e.who)))).join(', ')}.`, { polity: x.polity });
   } else for (const e of left.slice(0, 2)) p.claim('reign', 'omits', `Between the others reigned ${s.call(named(lore.great(e.who)))}, for ${count(e.years)}.`, { person: e.who, polity: x.polity });
@@ -245,7 +245,7 @@ function heirs(p: Page, s: Scene, x: ListPlan, entry: (e: Entry, last: boolean) 
         () => [did('leave', named(lore.patron(fallen)), seat), did('come', the('throne'), heir)],
       ])(),
     );
-    const end = ch.eventsOfState(q).find((e) => e.t === 'state-end' && e.polity === q);
+    const end = ch.eventsOfState(q).find((e) => e.t === 'state-end' && e.polity === q && e.year <= x.year);
     p.claim('event', end ? 'true' : 'false', end ? undefined : `${s.call(stateName(q))} was still there.`, { ...(end ? { event: end.id } : {}), polity: q });
   }
 }
@@ -268,7 +268,7 @@ function remark(p: Page, s: Scene, e: Entry, chance: number): void {
   const big = ch
     .eventsOfState(e.polity)
     .filter((y) => y.year >= e.reign.from && y.year < e.reign.from + Math.max(1, e.years) && ['conquest', 'sack', 'reform', 'battle'].includes(y.t) && luckOf(lore, y, e.polity) >= 0)
-    .concat(ch.eventsOfPerson(e.who).filter((y) => y.t === 'building'))
+    .concat(ch.eventsOfPerson(e.who).filter((y) => y.t === 'building' && y.year <= s.year))
     .sort((p_, q) => q.weight - p_.weight || p_.id - q.id)[0];
   const t = big && tale(lore, big, { him: e.who, ours: e.polity, rng: x });
   if (t) p.say(t[0]).true('event', { event: big.id, person: e.who });

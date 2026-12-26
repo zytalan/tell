@@ -4,19 +4,23 @@
  *
  *  - The name of a town stands in the texts found there. On maps of today the same mounds still have names, worn down by the
  *    same mouths, and a name is long: nothing else says so much about so many signs at once.
- *  - Beside a figure stand the number in words, the measure, the day, the month and the year.
+ *  - Pupils copied rows of numbers and lists of wares, a word in each line with its figure or its picture (`lessons.ts`).
  *  - Beside a picture stands the word for what it shows (`pictures.ts`).
+ *  - Words that every archive has are known by their company: the day, the year, the sum, to and from (`roles.ts`).
  *
  * Words come in several spellings: with endings, with a slip, with a sign that the sorting has parted in two. They are taken
  * together first, for five spellings of one name are one clue and not five.
  */
 import { clamp01, dexp, dlog } from '../kernel/index.ts';
-import { commonness, isCounted } from './common.ts';
+import { commonness, drawn, isCounted, MEASURES } from './common.ts';
 import type { Entry } from './lexis.ts';
-import { alike, type Shown } from './pictures.ts';
-import type { MoundId, Notebook, Text, TypeId } from './types.ts';
+import type { Lesson, NumberWord } from './lessons.ts';
+import { agreed, alike, type Shown } from './pictures.ts';
+import { rolesOf } from './roles.ts';
+import { ROLES } from './roles-table.ts';
+import type { Evidence, MoundId, Notebook, Text, TypeId } from './types.ts';
 
-export type ClueKind = 'mound' | 'number' | 'date' | 'measure' | 'total' | 'picture' | 'title' | 'notebook';
+export type ClueKind = 'mound' | 'number' | 'ware' | 'picture' | 'company' | 'notebook';
 
 /** One word in all its spellings. */
 export interface Clan {
@@ -103,6 +107,7 @@ export function classSigns(entries: readonly Entry[]): Map<TypeId, number> {
 }
 
 export interface Pool {
+  e: Evidence;
   entries: readonly Entry[];
   texts: readonly Text[];
   shown: ReadonlyMap<string, Shown>;
@@ -110,6 +115,9 @@ export interface Pool {
   named: ReadonlySet<MoundId>;
   /** Values of the figure signs, as far as they are known. */
   figures: ReadonlyMap<TypeId, number>;
+  /** What pupils copied, and the words for numbers in it. */
+  numbers: readonly NumberWord[];
+  wares: readonly Lesson[];
   notebook?: Notebook;
 }
 
@@ -173,77 +181,52 @@ function townNames(all: readonly Clan[], p: Pool, classes: ReadonlyMap<TypeId, n
   return out;
 }
 
-/** Words beside figures: number, measure, total, day, month, year. What each of these stands beside is known from archives everywhere. */
-function besideFigures(all: readonly Clan[], p: Pool): Map<Clan, Hint[]> {
-  const clanOf = new Map<string, Clan>(all.flatMap((c) => c.members.map((x) => [x.key, c] as const)));
-  interface Use { n: number | undefined; side: -1 | 1; piece: number; between: boolean; last: boolean; pictured: boolean }
-  const uses = new Map<Clan, Use[]>();
-  for (const { words, piece } of p.texts) {
-    const figures = words.flatMap((w, i) => (w.figure ? [i] : []));
-    words.forEach((w, i) => {
-      if (w.figure || w.picture || w.types.includes(-1)) return;
-      const c = clanOf.get(w.types.join('-'));
-      if (!c) return;
-      for (const side of [1, -1] as const) {
-        const f = words[i + side];
-        if (!f?.figure || Math.abs(f.line - w.line) > 1) continue;
-        const n = f.types.reduce<number | undefined>((a, t) => (a === undefined || !p.figures.has(t) ? undefined : a + p.figures.get(t)!), 0);
-        const before = words[i - side];
-        (uses.get(c) ?? uses.set(c, []).get(c)!).push({ n, side, piece, between: before !== undefined && !before.figure, last: i + side === figures.at(-1), pictured: before?.picture === true });
-        break;
-      }
-    });
-  }
-  const out = new Map<Clan, Hint[]>();
-  for (const [c, us] of uses) {
-    const pieces = new Set(us.map((u) => u.piece)).size;
-    const rate = us.length / Math.max(1, c.count);
-    if (pieces < 2 || rate < 0.2) continue;
-    const hints: Hint[] = [];
-    const known = us.flatMap((u) => (u.n === undefined || u.n <= 0 ? [] : [u.n]));
-    const different = new Set(known).size;
-    // The same number every time: the number itself in words.
-    if (known.length >= 2 && different === 1 && known[0]! <= 20) hints.push({ kind: 'number', means: new Map([[NUMBERS[known[0]!]!, clamp01(0.5 + 0.15 * known.length)]]), why: `stands beside the figure ${known[0]} ${known.length} times and beside no other` });
-    // What stands beside figures of every size, on many pieces: words of dates, measures, the sum.
-    const wide = clamp01((pieces - 1) / 5) * clamp01(rate * 1.6);
-    const most = known.length > 0 ? Math.max(...known) : undefined;
-    const small = (limit: number): number => (most === undefined ? 0.6 : most > limit ? 0.03 : clamp01(0.4 + 0.1 * known.length));
-    const last = us.filter((u) => u.last).length / us.length;
-    const weight = new Map<string, number>([
-      ['year', 21 * (most !== undefined && most <= 30 && known.length > 6 ? 0.4 : 1)], ['day', 13 * small(30)], ['month', 7 * small(13)],
-      ['measure', 25 * us.filter((u) => u.between).length / us.length], ['pound', 5], ['ounce', 3.5], ['f:total', 7 * (0.3 + 2 * last)], ['f:adp:in-time', 6], ['f:ord', 4],
-    ]);
-    const all_ = [...weight.values()].reduce((a, b) => a + b, 0) + 22;
-    const means = new Map<string, number>();
-    for (const [m, w] of weight) if ((w / all_) * wide > 0.02) means.set(m, (w / all_) * wide);
-    if (means.size > 0) hints.push({ kind: 'date', means, why: `stands beside figures in ${pieces} texts` });
-    if (hints.length > 0) out.set(c, hints);
-  }
-  return out;
-}
+/** Numbers that have a word of their own in lists of words. */
+const NUMBERS = new Map<number, string>([[1, 'one'], [2, 'two'], [3, 'three'], [4, 'four'], [5, 'five'], [6, 'six'], [7, 'seven'], [8, 'eight'], [9, 'nine'], [10, 'ten'], [20, 'twenty'], [100, 'hundred'], [1000, 'thousand']]);
+/** The key of a number in the dictionary of meanings; larger numbers are told in figures. */
+export const numberKey = (n: number): string => NUMBERS.get(n) ?? `#${n}`;
 
-const NUMBERS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', '', '', '', '', '', '', '', '', '', 'twenty'];
+/** What a word of this class may mean, each meaning by how common it is. */
+const within = (is: string): Map<string, number> => {
+  if (is !== 'measure') return new Map(is.includes(':') && !is.startsWith('f:') || is === 'goods' || is === 'other' || is === 'small word' || is === 'number' ? [] : [[is, 1]]);
+  const all = [...MEASURES].reduce((a, m) => a + drawn(m), 0);
+  return new Map([...MEASURES].map((m) => [m, drawn(m) / all]));
+};
+
+/** The class to which a meaning belongs in the table of roles. */
+const classOf = (means: string): string => (MEASURES.has(means) ? 'measure' : ROLES.classes.includes(means) ? means : isCounted(means) ? 'goods' : 'other');
 
 /** All that is known of words before anything can be read. */
-export function gather(p: Pool): { clues: Clue[]; clans: Clan[]; classes: Map<TypeId, number> } {
+export function gather(p: Pool): { clues: Clue[]; clans: Clan[]; classes: Map<TypeId, number>; roles: ReadonlyMap<Clan, readonly { is: string; sure: number }[]> } {
   const all = clans(p.entries);
   const classes = classSigns(p.entries);
   const hints = new Map<Clan, Hint[]>();
   const add = (c: Clan, h: Hint): void => void (hints.get(c) ?? hints.set(c, []).get(c)!).push(h);
   for (const [c, h] of townNames(all, p, classes)) add(c, h);
-  for (const [c, hs] of besideFigures(all, p)) for (const h of hs) add(c, h);
+  const clanOf = new Map(all.flatMap((c) => c.members.map((x) => [x.key, c] as const)));
+  for (const w of p.numbers) {
+    const c = clanOf.get(w.types.join('-'));
+    // The neighbours write with the same signs and speak otherwise: what a word means it means where the list was written.
+    if (c) add(c, { kind: 'number', means: new Map([[numberKey(w.n), (w.sure * ((c.mounds.get(w.text.mound) ?? 0) + 0.5)) / (c.count + 0.5)]]), why: w.part ? `is what is left of a larger number without its tens, in a row of numbers` : `stands beside the figure ${w.n} in a row of numbers` });
+  }
+  const roles = rolesOf(p.e, p.texts, all, p.figures, ROLES);
   for (const c of all) {
-    const means = new Map<string, number>();
-    let uses = 0;
-    for (const x of c.members) {
-      const s = p.shown.get(x.key);
-      if (!s) continue;
-      const n = s.beside.reduce((a, b) => a + b.n, 0);
-      for (const [m, q] of s.means) means.set(m, (means.get(m) ?? 0) + q * n);
-      uses += n;
+    const drawings = c.members.flatMap((x) => p.shown.get(x.key)?.each ?? []);
+    const uses = drawings.reduce((a, d) => a + d.n, 0);
+    const role = roles.get(c)!;
+    const by = new Map(role.map((r) => [r.is, r.sure] as const));
+    if (uses > 0) {
+      // What the picture shows, held against what a word in such company is.
+      const seen = agreed(drawings);
+      const means = new Map([...seen].map(([m, q]) => [m, q * (0.08 + (by.get(classOf(m)) ?? 0))] as const));
+      const none = Math.max(0.02, 1 - [...seen.values()].reduce((a, b) => a + b, 0)) * (0.08 + role.reduce((a, r) => a + (r.is === 'goods' || r.is === 'measure' ? 0 : r.sure), 0));
+      const sum = [...means.values()].reduce((a, b) => a + b, none);
+      for (const [m, q] of means) means.set(m, q / sum);
+      add(c, { kind: 'picture', means, why: `stands before the same picture ${uses === 1 ? 'once' : `${uses} times`}` });
     }
-    for (const [m, q] of means) means.set(m, (0.85 * q) / uses);
-    if (uses > 0) add(c, { kind: 'picture', means, why: `stands before the same picture ${uses === 1 ? 'once' : `${uses} times`}` });
+    const means = new Map<string, number>();
+    for (const r of role) for (const [m, q] of within(r.is)) means.set(m, (means.get(m) ?? 0) + q * r.sure);
+    if ([...means.values()].some((x) => x > 0.05)) add(c, { kind: 'company', means, why: 'keeps the company that such a word keeps in all archives' });
     for (const x of c.members) {
       const said = p.notebook?.meanings.get(x.key);
       if (said) add(c, { kind: 'notebook', means: new Map([[said.means, said.hand === 'ink' ? 0.95 : 0.6]]), why: 'the notebook says so' });
@@ -265,7 +248,7 @@ export function gather(p: Pool): { clues: Clue[]; clans: Clan[]; classes: Map<Ty
   }
   const worth = (c: Clue): number => [...c.means.values(), ...c.names.values()].reduce((a, b) => Math.max(a, b), 0) * c.clan.types.length;
   clues.sort((a, b) => worth(b) - worth(a) || (a.clan.key < b.clan.key ? -1 : 1));
-  return { clues, clans: all, classes };
+  return { clues, clans: all, classes, roles };
 }
 
 const strength = (h: Hint): number => [...(h.means?.values() ?? []), ...(h.names?.values() ?? [])].reduce((a, b) => a + b, 0);

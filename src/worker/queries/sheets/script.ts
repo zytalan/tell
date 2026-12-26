@@ -40,6 +40,7 @@ export function scriptSheet(t: Teller, id: number): SheetModel {
     rows: users.map((u) => ({ left: `${u.from}\u2013${inUse(s, w) && u.to >= s.died - 40 ? '' : u.to}`, text: rich`${t.language(u.lect)}${share(u.years, users)}` })),
   });
   parts.push({ t: 'prose', head: inUse(s, w) ? 'Today' : 'How it ended', text: [ending(t, s)] });
+  if (s.kind.some((k) => k.kind !== 'proto')) parts.push({ t: 'later', head: 'Whether its row is still said', ask: { query: 'relics', args: { script: id } } });
   const place = around(t, s);
   return { kind: 'script', id, title: upper(own.text), opening: opening(t, s), parts, ...(place ? { place } : {}), life: [s.born, s.died] };
 }

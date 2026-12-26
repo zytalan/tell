@@ -4,7 +4,7 @@ import type { NameTopic, Portrait, Relic, SentenceChange } from '../../../speake
 import type { Text, TypeId } from '../../../desk/types.ts';
 import { TOPICS } from '../../../tongue/concepts/lists.ts';
 import { SENTENCES } from '../../../tongue/sentences.ts';
-import { typeset } from '../words.tsx';
+import { byHeart, typeset } from '../words.tsx';
 
 export const she = (who: Portrait): string => (who.sex === 'f' ? 'she' : 'he');
 export const her = (who: Portrait): string => (who.sex === 'f' ? 'her' : 'him');
@@ -30,7 +30,11 @@ export const CHANGES: readonly [SentenceChange, string][] = [
   ['we', 'we'],
 ];
 
-const RHYMES: Record<Relic, string> = { row: 'the rhyme', count: 'how the sheep are counted', door: 'what is said at the door' };
+/** What they call a thing they say by heart, once it has come up. */
+export const heartOf = (v: Pick<SpeakerView, 'rhymes'>, which: Relic): string => {
+  const r = v.rhymes?.find((x) => x.which === which);
+  return r ? byHeart(r.says) : 'what was said by heart';
+};
 
 export const topicOf = (id: string): string => TOPICS.find((t) => t.id === id)?.title ?? id;
 export const sentenceOf = (n: number): string => typeset(SENTENCES[n]?.en ?? '');
@@ -40,7 +44,7 @@ const listed = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') :
 export const changesOf = (xs: readonly SentenceChange[]): string => listed(CHANGES.filter(([c]) => xs.includes(c)).map(([, name]) => name));
 
 /** The sentence of the evening, finished: `begins` stands there already when one chooses, `ends` is what was chosen. */
-export function sentence(asked: AskedFor, who: Portrait, told: { story: number; piece?: string; when?: 'tonight' | 'then' } = { story: 0 }): { begins: string; ends: string; stop: string } {
+export function sentence(asked: AskedFor, who: Portrait, told: { story: number; piece?: string; heart?: string; when?: 'tonight' | 'then' } = { story: 0 }): { begins: string; ends: string; stop: string } {
   const then = told.when === 'then';
   const ask = then ? 'You asked' : 'Tonight you ask';
   const you = then ? 'You' : 'Tonight you';
@@ -66,14 +70,14 @@ export function sentence(asked: AskedFor, who: Portrait, told: { story: number; 
     case 'book':
       return { begins: `${verb('leave', 'left')} ${her(who)}`, ends: 'a notebook and a pencil', stop: '.' };
     case 'again':
-      return { begins: `${ask} to hear`, ends: RHYMES[asked.which], stop: ' again.' };
+      return { begins: `${ask} to hear`, ends: told.heart ?? 'that', stop: ' again.' };
     case 'sit':
       return { begins: `${verb('ask', 'asked')} for`, ends: 'nothing', stop: then ? '. You sat.' : '. You sit.' };
   }
 }
 
 /** The same evening in the list of winters: as short as it can be said. */
-export function inShort(asked: AskedFor, nth: number): string {
+export function inShort(asked: AskedFor, nth: number, heart = ''): string {
   switch (asked.t) {
     case 'words':
       return topicOf(asked.topic);
@@ -92,7 +96,7 @@ export function inShort(asked: AskedFor, nth: number): string {
     case 'book':
       return 'the notebook';
     case 'again':
-      return `${RHYMES[asked.which]} again`;
+      return `${heart}, again`;
     case 'sit':
       return 'nothing';
   }
@@ -105,6 +109,7 @@ export interface Before {
   names: ReadonlySet<NameTopic>;
   texts: ReadonlySet<string>;
   shown: ReadonlySet<TypeId>;
+  again: ReadonlySet<Relic>;
   book: boolean;
 }
 
@@ -118,6 +123,7 @@ export function askedBefore(evenings: SpeakerView['evenings']): Before {
     names: new Set(asked.flatMap((a) => (a.t === 'names' ? [a.of] : []))),
     texts: new Set(asked.flatMap((a) => (a.t === 'reading' ? [textKey(a)] : []))),
     shown: new Set(asked.flatMap((a) => (a.t === 'show' ? a.types : []))),
+    again: new Set(asked.flatMap((a) => (a.t === 'again' ? [a.which] : []))),
     book: asked.some((a) => a.t === 'book'),
   };
 }
@@ -215,7 +221,7 @@ export function winters(v: Pick<View, 'speaker'>): { year: number; evenings: { i
   v.speaker.evenings.forEach((e, index) => {
     let w = out.at(-1);
     if (w?.year !== e.when.year) out.push((w = { year: e.when.year, evenings: [] }));
-    w.evenings.push({ index, evening: e.when.evening, short: inShort(e.asked, e.asked.t === 'story' ? stories++ : 0) });
+    w.evenings.push({ index, evening: e.when.evening, short: inShort(e.asked, e.asked.t === 'story' ? stories++ : 0, e.asked.t === 'again' ? heartOf(v.speaker, e.asked.which) : undefined) });
   });
   return out;
 }

@@ -11,6 +11,7 @@ import { FIELD, indexOf } from '../../tongue/tables.ts';
 import type { World } from '../../world.ts';
 import { count, grouped, inWords } from './prose.ts';
 import { query } from './query.ts';
+import { rowOf } from './relics.ts';
 import { listed, rich, type Part, type Rich, type SignCell } from './rich.ts';
 import { gloss, Teller } from './teller.ts';
 import { ancestry, forebears, inForce, isAlive, readAs, shows, signIn, soundsFor, speaks, strokesOf, TOOL, toolIn, wordsFor } from './writing.ts';
@@ -196,5 +197,6 @@ export const signs = query('scripts', (w: World, { script, year }: { script: num
   const s = w.scripts.scripts[script]!;
   const when = Math.max(s.born, Math.min(year, s.died - 1));
   const numbers = figures(t, s, when);
-  return [shapes(t, s), table(t, s, when), ...(numbers ? [numbers] : [])];
+  const row = rowOf(t, s, when);
+  return [shapes(t, s), ...(row ? [row] : []), table(t, s, when), ...(numbers ? [numbers] : [])];
 });

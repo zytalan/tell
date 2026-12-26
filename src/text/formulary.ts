@@ -133,7 +133,9 @@ export class Formulary {
     const d = this.date(year, 0).year;
     if (d.t === 'era') return c('year', { ord: d.n });
     if (d.t === 'event') {
-      const x = tale(lore, lore.ch.event(d.event), { rng: lore.rng.fork('yearname', d.event) });
+      // The year in which he became king is the one before; this is his first.
+      const e = lore.ch.event(d.event);
+      const x = e.t === 'accession' ? undefined : tale(lore, e, { rng: lore.rng.fork('yearname', d.event) });
       if (x) return yearWhen(x[0]);
     }
     // Where no king rules, years are not counted by kings.
@@ -186,7 +188,7 @@ export class Formulary {
       () => [s(does('say', from_, 'thus', r(to_)))],
       () => [item(the('letter', { of: from_ }), to(to_))],
       () => [voc(to_), s(do_('hear', the('word', { of: from_ })))],
-      () => [s(does('greet', from_, to_))],
+      () => [line(from(from_)), s(does('greet', I, to_))],
       () => [item(the('word', { of: from_ }), to(to_))],
     ];
     p.say(...this.one('address', xs)());

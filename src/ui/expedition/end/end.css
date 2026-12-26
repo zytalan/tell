@@ -839,6 +839,100 @@
   text-wrap: pretty;
 }
 
+/* What is said by heart: line against line, and a thread from each to where it comes from. */
+
+.then-now {
+  display: grid;
+  grid-template-columns: max-content var(--between) minmax(0, 1fr);
+  margin-top: 26px;
+}
+
+.then-now ol {
+  font: 400 20px/var(--high) var(--sound);
+}
+
+.then-now.single ol {
+  font-size: 25px;
+}
+
+.then-now li,
+.then-now li button {
+  height: var(--high);
+  white-space: nowrap;
+}
+
+.then-now li button {
+  display: flex;
+  gap: 0.62em;
+}
+
+.then-now li button:hover {
+  text-decoration: none;
+  color: var(--accent);
+}
+
+.then-now .missed,
+.then-now .lost {
+  color: var(--ink-3);
+}
+
+.then-now .on {
+  color: var(--accent);
+}
+
+.then-now svg {
+  display: block;
+}
+
+.then-now path {
+  fill: none;
+  stroke: var(--hair);
+  stroke-width: 1;
+}
+
+.then-now path.on {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.then-now .hear-it {
+  margin-top: 12px;
+  font-size: 17px;
+  color: var(--ink-2);
+}
+
+.then-now .hear-it .link {
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.never {
+  margin-top: 22px;
+  font-size: 17px;
+  line-height: 26px;
+  color: var(--ink-3);
+}
+
+.way-down li {
+  display: grid;
+  grid-template-columns: 6.2rem minmax(0, 1fr);
+  padding: 13px 0 15px;
+  border-top: 1px solid var(--rule);
+  font-size: 19px;
+  line-height: 29px;
+}
+
+.way-down .years {
+  color: var(--ink-2);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.way-down p {
+  text-wrap: pretty;
+}
+
 .fates {
   padding-top: 8px;
 }
@@ -1069,5 +1163,19 @@
   .years-of li {
     grid-template-columns: 3.2rem 5.9rem minmax(0, 1fr);
     font-size: 16px;
+  }
+  .then-now ol {
+    font-size: 17px;
+  }
+  .then-now.single ol {
+    font-size: 20px;
+  }
+  .way-down li {
+    grid-template-columns: minmax(0, 1fr);
+    font-size: 18px;
+    line-height: 27px;
+  }
+  .way-down .years:empty {
+    display: none;
   }
 }

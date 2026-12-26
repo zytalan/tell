@@ -1,21 +1,23 @@
 /**
- * The Observatory: the globe, the years under it, and one sheet of paper at a time about whatever was asked for. The same
+ * The Observatory: the globe or the river of languages, the years under it, and one sheet of paper at a time about whatever was asked for. The same
  * globe is there while the world is being made.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { GlobeView, type Spot } from '../../view/globe/view.ts';
 import type { SheetModel } from '../../worker/queries/rich.ts';
 import { ask, knows, opening, openWorld, ready } from '../client.ts';
-import { address, amend, format, go, LAYERS, type Layer } from '../router.ts';
+import { address, amend, format, go, LAYERS, toSheet, type Layer } from '../router.ts';
 import { accentOf } from '../accent.ts';
 import { spaced, yearText } from '../numbers.ts';
 import { night, rememberSeed } from '../settings.ts';
 import { PaperSwitch } from '../title.tsx';
 import { Key } from './key.tsx';
+import { looking, LookUp } from './lookup.tsx';
 import { Prologue } from './prologue.tsx';
+import { Meaning, River } from './river.tsx';
 import { SheetView } from './sheet.tsx';
 import { useTints } from './swatches.ts';
-import { clock, film, followAddress, heading, layer, sheet, spokenAt, year } from './state.ts';
+import { back, clock, film, followAddress, heading, layer, sheet, spokenAt, year } from './state.ts';
 import { Time } from './time.tsx';
 
 const LAYER_NAMES: Record<Layer, string> = {
@@ -24,19 +26,46 @@ const LAYER_NAMES: Record<Layer, string> = {
 
 export function Observatory({ seed }: { seed: string }) {
   const host = useRef<HTMLDivElement>(null);
-  const globe = useRef<GlobeView | undefined>(undefined);
+  const [globe, setGlobe] = useState<GlobeView | undefined>();
   const [shown, setShown] = useState(false);
   const [close, setClose] = useState(false);
   const [blind, setBlind] = useState('');
   const [under, setUnder] = useState<Spot | undefined>();
+  /** What the open sheet is about, for a globe that is drawn later than the sheet. */
+  const about = useRef<SheetModel | undefined>(undefined);
 
-  // The world and its globe.
+  // The world and its years.
   useEffect(() => {
     film.value = undefined;
     openWorld(seed);
     rememberSeed(seed);
+    let here = true;
+    void ask('film', {}).then((f) => {
+      if (here) film.value = f;
+    });
+    const stop = [followAddress(), clock()];
+    return () => {
+      here = false;
+      stop.forEach((s) => s());
+    };
+  }, [seed]);
+
+  const a = address.value;
+  const f = film.value;
+  const y = year.value;
+  const show = layer.value;
+  const open = sheet.value;
+  const done = ready();
+  const century = Math.floor(y / 100) * 100;
+  const dark = night();
+  const river = a.page === 'observe' && a.on === 'river';
+
+  // The globe takes a moment to draw: whoever goes straight to the river does not wait for it. Once it is there it stays.
+  const wanted = useRef(false);
+  wanted.current ||= !river || (!done && (opening.value?.fresh ?? false));
+  useEffect(() => {
+    if (!wanted.current) return undefined;
     const view = new GlobeView(host.current!);
-    globe.current = view;
     if (import.meta.env.DEV) Object.assign(window, { globe: view });
     let here = true;
     view.onshown = () => here && setShown(true);
@@ -51,72 +80,66 @@ export function Observatory({ seed }: { seed: string }) {
       } catch (e) {
         setBlind(e instanceof Error ? e.message : String(e));
       }
+      setGlobe(view);
     });
-    void ask('film', {}).then((f) => {
-      if (!here) return;
-      view.setFilm(f);
-      useTints(view.colours!);
-      const begin = f.firstWriting && view.placeOf(f.towns[f.firstWriting.town]!.cell);
-      if (begin) view.look(begin, undefined, false);
-      film.value = f;
-    });
-    const stop = [followAddress(), clock()];
     return () => {
       here = false;
-      stop.forEach((s) => s());
+      setGlobe(undefined);
+      setShown(false);
       view.dispose();
-      globe.current = undefined;
     };
-  }, [seed]);
+  }, [seed, wanted.current]);
 
-  const a = address.value;
-  const f = film.value;
-  const y = year.value;
-  const show = layer.value;
-  const open = sheet.value;
-  const done = ready();
-  const century = Math.floor(y / 100) * 100;
-  const dark = night();
-
-  useEffect(() => globe.current?.setYear(y), [y, f]);
-  useEffect(() => globe.current?.setLayer(show), [show]);
+  useEffect(() => {
+    if (!globe || !f) return;
+    globe.setFilm(f);
+    useTints(globe.colours!);
+    const begin = f.firstWriting && globe.placeOf(f.towns[f.firstWriting.town]!.cell);
+    if (begin) globe.look(begin, undefined, false);
+  }, [globe, f]);
+  useEffect(() => globe?.setYear(y), [globe, y, f]);
+  useEffect(() => globe?.setLayer(show), [globe, show]);
   useEffect(() => {
     const accent = accentOf(f?.pigment);
     document.documentElement.style.setProperty('--accent', dark ? accent.night : accent.day);
-    globe.current?.setNight(dark, accent.rgb);
-  }, [dark, f]);
+    globe?.setNight(dark, accent.rgb);
+  }, [globe, dark, f]);
   useEffect(() => {
     if (!open) {
-      globe.current?.setSpots([]);
-      globe.current?.setJourneys([]);
+      globe?.setSpots([]);
+      globe?.setJourneys([]);
     }
-    globe.current?.setChosen(open && (open.kind === 'people' || open.kind === 'town' || open.kind === 'state' || open.kind === 'landmark') ? { kind: open.kind, id: open.id } : undefined);
-  }, [open?.kind, open?.id, f]);
+    globe?.setChosen(open && (open.kind === 'people' || open.kind === 'town' || open.kind === 'state' || open.kind === 'landmark') ? { kind: open.kind, id: open.id } : undefined);
+  }, [globe, open?.kind, open?.id, f]);
+  useEffect(() => {
+    const m = about.current;
+    if (globe && f && !river && m && open?.kind === m.kind && open.id === m.id) turn(m);
+  }, [globe, f, river]);
 
   // Names come from the worker, by the century.
   useEffect(() => {
-    if (!f || !knows('tongues')) return undefined;
+    if (!globe || !f || river || !knows('tongues')) return undefined;
     let here = true;
-    void ask('names', { year: century }).then((n) => here && globe.current?.setNames(n));
+    void ask('names', { year: century }).then((n) => here && globe.setNames(n));
     return () => {
       here = false;
     };
-  }, [century, f, done]);
+  }, [globe, century, f, done, river]);
   useEffect(() => {
-    if (!f || show !== 'trade') return undefined;
+    if (!globe || !f || show !== 'trade') return undefined;
     let here = true;
-    void ask('routes', { year: Math.floor(y / 25) * 25 }).then((r) => here && globe.current?.setRoutes(r));
+    void ask('routes', { year: Math.floor(y / 25) * 25 }).then((r) => here && globe.setRoutes(r));
     return () => {
       here = false;
     };
-  }, [Math.floor(y / 25), show, f]);
+  }, [globe, Math.floor(y / 25), show, f]);
 
   // The sheet and the ruler cover a part of the map: the globe moves to the middle of what is left.
   useEffect(() => {
     const measure = (): void => {
       const small = window.innerWidth <= 760;
       const wide = window.innerWidth <= 1100 ? 440 : 520;
-      globe.current?.setInset(
+      globe?.setInset(
         small
           ? { left: 0, right: 0, top: open && done ? 62 : 112, bottom: open && done ? window.innerHeight * 0.46 - 10 : 34 }
           // With a sheet beside it the globe would run under the list of layers and the links.
@@ -129,16 +152,32 @@ export function Observatory({ seed }: { seed: string }) {
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [open !== undefined, done]);
+  }, [globe, open !== undefined, done]);
 
   useEffect(() => {
-    document.title = `${heading.value || (f && done ? `${seed}, ${yearText(y)}` : seed)} · Tell`;
-  }, [seed, y, done, heading.value]);
+    document.title = `${heading.value || (river ? `The languages of ${seed}` : f && done ? `${seed}, ${yearText(y)}` : seed)} · Tell`;
+  }, [seed, y, done, heading.value, river]);
+
+  // One key opens the register from everywhere, unless somebody is writing in a field.
+  const at = done && f !== undefined;
+  useEffect(() => {
+    if (!at) return undefined;
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.('input, textarea, select')) return;
+      e.preventDefault();
+      looking.value = true;
+    };
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('keydown', key);
+      looking.value = false;
+    };
+  }, [at]);
 
   function pick(spot: Spot | undefined): void {
     const now = address.peek();
     if (now.page !== 'observe' || !ready()) return;
-    const to = (kind: 'town' | 'people' | 'state' | 'landmark', id: number): void => go({ ...now, year: year.peek(), sheet: { kind, id } });
+    const to = (kind: 'town' | 'people' | 'state' | 'landmark', id: number): void => go(toSheet(now, kind, id, year.peek()));
     if (!spot) return;
     const { hit } = spot;
     if (hit && (hit.kind === 'town' || hit.kind === 'people' || hit.kind === 'state' || hit.kind === 'landmark')) to(hit.kind, hit.id);
@@ -147,18 +186,21 @@ export function Observatory({ seed }: { seed: string }) {
   }
 
   /** The globe turns to what a sheet is about, unless it is in sight already. */
-  function turn({ place, outline }: SheetModel): void {
-    globe.current?.setSpots(place?.marks ?? []);
-    globe.current?.setJourneys(place?.ways ?? []);
-    if (outline !== undefined) globe.current?.setChosen({ kind: 'people', id: outline });
-    if (place && !globe.current?.sees(place.at)) globe.current?.look(place.at);
+  function turn(m: SheetModel): void {
+    about.current = m;
+    const { place, outline } = m;
+    globe?.setSpots(place?.marks ?? []);
+    globe?.setJourneys(place?.ways ?? []);
+    if (outline !== undefined) globe?.setChosen({ kind: 'people', id: outline });
+    if (place && globe && !globe.sees(place.at)) globe.look(place.at);
   }
 
   const broken = opening.value?.broken;
+  const here = at;
   return (
-    <main class={`observatory${open && done ? ' with-sheet' : ''}${close ? ' close' : ''}`}>
-      <div ref={host} class={`globe${shown ? ' shown' : ''}`} tabIndex={0} role="application" aria-label="The globe. Arrow keys turn it, plus and minus bring it closer." />
-      {blind && <p style={{ position: 'absolute', left: '34px', top: '45%' }}>{blind} The sheets can be read all the same.</p>}
+    <main class={`observatory${open && here ? ' with-sheet' : ''}${close && !river ? ' close' : ''}${river && here ? ' on-river' : ''}`}>
+      <div ref={host} class={`globe${shown ? ' shown' : ''}`} inert={river && here} tabIndex={0} role="application" aria-label="The globe. Arrow keys turn it, plus and minus bring it closer." />
+      {blind && !river && <p style={{ position: 'absolute', left: '34px', top: '45%' }}>{blind} The sheets can be read all the same.</p>}
       {broken ? (
         <div class="prologue">
           <p>This world could not be made.</p>
@@ -167,37 +209,55 @@ export function Observatory({ seed }: { seed: string }) {
             <a href="#/">Back to the beginning</a>
           </p>
         </div>
-      ) : !done || !f ? (
+      ) : !here ? (
         <Prologue />
       ) : (
         <>
+          {river && <River film={f} sheeted={open !== undefined} />}
           <header class="corner">
             <h1>Year {yearText(y)}</h1>
             <p class="count">Languages spoken: {spokenAt(f, y)}</p>
-            <div class="layers" role="radiogroup" aria-label="What the map shows">
-              {LAYERS.map((l) => (
-                <button key={l} type="button" role="radio" aria-checked={l === show} onClick={() => amend({ show: l })}>
-                  {LAYER_NAMES[l]}
-                </button>
-              ))}
-            </div>
+            {river ? (
+              <Meaning />
+            ) : (
+              <div class="layers" role="radiogroup" aria-label="What the map shows">
+                {LAYERS.map((l) => (
+                  <button key={l} type="button" role="radio" aria-checked={l === show} onClick={() => amend({ show: l })}>
+                    {LAYER_NAMES[l]}
+                  </button>
+                ))}
+              </div>
+            )}
           </header>
-          <Key film={f} year={y} layer={show} />
+          {!river && <Key film={f} year={y} layer={show} />}
           <nav class="hands">
-            {a.page === 'observe' && open?.kind !== 'world' && <a href={format({ ...a, sheet: { kind: 'world', id: 0 } })}>About this world</a>}
-            <button type="button" onClick={() => globe.current?.whole()}>
-              Whole globe
+            <button type="button" aria-keyshortcuts="/" title="Key: /" onClick={() => (looking.value = true)}>
+              Look up
             </button>
+            {a.page === 'observe' && <a href={format(river ? { page: 'observe', seed, year: y } : { page: 'observe', seed, on: 'river', year: y })}>{river ? 'The globe' : 'The river of languages'}</a>}
+            {a.page === 'observe' && open?.kind !== 'world' && <a href={format(toSheet(a, 'world', 0))}>About this world</a>}
+            {river ? (
+              back.value && (
+                <button type="button" onClick={back.value}>
+                  Whole river
+                </button>
+              )
+            ) : (
+              <button type="button" onClick={() => globe?.whole()}>
+                Whole globe
+              </button>
+            )}
             <PaperSwitch />
             <a href="#/">Leave</a>
           </nav>
-          <Under spot={under} hint={!open} />
+          {!river && <Under spot={under} hint={!open} />}
           <Time film={f} />
+          {looking.value && a.page === 'observe' && <LookUp />}
           {open && a.page === 'observe' && <SheetView key="sheet" kind={open.kind} id={open.id} onplace={turn} />}
         </>
       )}
       <p class="unseen" role="status">
-        {f && done ? `Languages spoken in ${y}: ${spaced(spokenAt(f, y))}` : ''}
+        {here ? `Languages spoken in ${y}: ${spaced(spokenAt(f, y))}` : ''}
       </p>
     </main>
   );

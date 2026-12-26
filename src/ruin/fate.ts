@@ -12,7 +12,7 @@ import type { SchoolHouse } from '../text/schoolhouse.ts';
 import type { DocId, DocPlan, Support, Writers } from '../text/types.ts';
 import type { Mound } from './mound.ts';
 import { bodyOutline, breakUp, partsOf, written, type Outline } from './pieces.ts';
-import { atYear, levelOf, schoolSquare } from './schoolroom.ts';
+import { atYear, levelOf, restsIn, schoolSquare } from './schoolroom.ts';
 import type { Displacement, Fate, Find, QuarterKind, Square } from './types.ts';
 
 export interface End {
@@ -32,6 +32,12 @@ interface Here {
   square: Square;
   year: number;
   day: number;
+  /** Metres from the corner of the square, if it is known where in the house it was kept. */
+  spot?: Spot;
+}
+interface Spot {
+  x: number;
+  y: number;
 }
 
 /** Share of the small things just under the topsoil that something has brought up into it since. */
@@ -98,7 +104,14 @@ export class Papers {
     if (school) {
       const s = levelOf(m, p.year);
       const square = schoolSquare(m, school.key, s);
-      if (square !== undefined) return this.use({ m, square, year: p.year, day: p.day }, p, r, undefined, () => this.swept(m, s, square, p, r, p.year === school.to));
+      if (square !== undefined) {
+        // The box is emptied under the next floor: only that of the last class was still full.
+        const c = r.fork('rest');
+        const x = c.float();
+        const where = p.year < school.to ? (x < 0.55 ? 'bench' : 'floor') : x < 0.3 ? 'box' : x < 0.45 ? 'bench' : 'floor';
+        const spot = restsIn(m, school.key, where, c);
+        return this.use({ m, square, year: p.year, day: p.day, spot }, p, r, undefined, () => this.swept(m, s, square, p, r, where === 'bench', spot));
+      }
     }
     const square = seat(m, p, r, atYear(m, p.year, this.doomed(m, p)));
     if (square < 0) return this.outside(m, p, r);
@@ -136,7 +149,7 @@ export class Papers {
       const c = r.fork('blow', x.from, x.cause);
       const k = s * n + square;
       const met = site.thickness[k]! > 0 || m.gone[k]! > 0;
-      const down = { stratum: s, square, year: x.from, open: monument ? x.from - p.year : 0, hard: true, ...(x.event !== undefined ? { event: x.event } : {}) };
+      const down = { stratum: s, square, year: x.from, open: monument ? x.from - p.year : 0, hard: true, ...(x.event !== undefined ? { event: x.event } : {}), ...(at.spot ? { spot: at.spot } : {}) };
       if (x.kind === 'destruction' && x.cause === 'sack' && e?.t === 'sack' && booty === undefined && e.by >= 0) {
         // What a king is proud to show at home goes home with him; metal goes anyway.
         if (c.chance(worthTaking(p))) return this.booty(m, p, r, e.id, e.by, x.from);
@@ -166,10 +179,10 @@ export class Papers {
    * What pupils have written lies in the box beside the door, in the benches and under foot, until the next floor is laid over
    * it. What was wetted and used again has not been planned at all, so little of the rest is lost.
    */
-  private swept(m: Mound, s: number, square: Square, p: DocPlan, r: Rng, last: boolean): End {
+  private swept(m: Mound, s: number, square: Square, p: DocPlan, r: Rng, packed: boolean, spot: Spot): End {
     const c = r.fork('floor');
     const { year } = p;
-    const lay = (how: Displacement, q: Square, open = 0): End => this.lay(m, p, r, { stratum: s, square: q, how, burnt: false, year, open, hard: c.chance(0.45) });
+    const lay = (how: Displacement, q: Square, open = 0): End => this.lay(m, p, r, { stratum: s, square: q, how, burnt: false, year, open, hard: c.chance(0.45), ...(open > 0 ? {} : { spot }) });
     const rough = p.support === 'potsherd' || p.support === 'bone';
     if (ROTS.has(p.support) && c.chance(0.5)) return gone(p, 'burnt', year, m);
     const x = c.float();
@@ -177,7 +190,7 @@ export class Papers {
     if (x < (rough ? 0.06 : 0.1)) return gone(p, p.support === 'tablet' ? 'remade' : 'thrown away', year, m);
     if (x < (rough ? 0.32 : 0.18)) return lay('dump', pickOf(m.squaresOf(s, 'dump'), c) ?? square, 1);
     if (x < (rough ? 0.4 : 0.2)) return lay('no', pickOf(m.squaresOf(s, 'street', 'open'), c) ?? square, 1);
-    return lay(c.chance(last ? 0.15 : 0.55) ? 'fill' : 'no', square);
+    return lay(packed ? 'fill' : 'no', square);
   }
 
   /** People went away. They took what they cared for and could carry. */
@@ -289,7 +302,7 @@ export class Papers {
     m: Mound,
     p: DocPlan,
     r: Rng,
-    at: { stratum: number; square: Square; how: Displacement; burnt: boolean; year: number; open: number; hard: boolean; event?: EventId },
+    at: { stratum: number; square: Square; how: Displacement; burnt: boolean; year: number; open: number; hard: boolean; event?: EventId; spot?: Spot },
   ): End {
     const { site, country } = m;
     const { w, h } = site.plan;
@@ -329,8 +342,7 @@ export class Papers {
     const b = r.fork('break');
     const parts = SMALL.has(p.support) ? 1 : partsOf(p.support, at.hard, b.fork('parts'));
     const shapes = breakUp(bodyOutline(p.support, b), parts, p.support, b);
-    const x0 = c.range(1.5, 18.5);
-    const y0 = c.range(1.5, 18.5);
+    const { x: x0, y: y0 } = how === at.how && at.spot ? at.spot : { x: c.range(1.5, 18.5), y: c.range(1.5, 18.5) };
     // Rain and lamplight, feet and frost: what lay open or shallow has lost most of its skin.
     const shallow = clamp01(1 - depth / 1.2);
     const weather = STONE.has(p.support) && !SMALL.has(p.support) ? clamp01(at.open / (900 + 900 * (1 - country.damp))) : at.open > 0 ? 0.12 : 0;

@@ -3,7 +3,7 @@ import type { Good, HEvent, PersonId, PolityId, SettlementId, Tech, TreatyTerm, 
 import type { CellId } from '../../planet/types.ts';
 import type { World } from '../../world.ts';
 import { about, an, count, inWords, toward, upper, WORKS } from './prose.ts';
-import { capital, glue, isRef, listed, rich, type Part, type Rich } from './rich.ts';
+import { capital, glue, isRef, listed, rich, type Link, type Part, type Rich } from './rich.ts';
 import type { Teller } from './teller.ts';
 import { gloss } from './teller.ts';
 
@@ -333,9 +333,9 @@ export function annals(t: Teller, head: string, events: readonly HEvent[], show:
 }
 
 /** For each event the later ones it led to. */
-const effects = new WeakMap<object, Map<number, number[]>>();
+const followers = new WeakMap<object, Map<number, number[]>>();
 export function effectsOf(w: World, id: number): HEvent[] {
-  let index = effects.get(w.history.events);
+  let index = followers.get(w.history.events);
   if (!index) {
     index = new Map();
     for (const e of w.history.events)
@@ -344,7 +344,41 @@ export function effectsOf(w: World, id: number): HEvent[] {
         if (l) l.push(e.id);
         else index.set(c, [e.id]);
       }
-    effects.set(w.history.events, index);
+    followers.set(w.history.events, index);
   }
   return (index.get(id) ?? []).map((x) => w.history.events[x]!);
 }
+
+const link = (t: Teller, x: HEvent, depth: number): Link => ({ year: x.year, event: x.id, text: sentence(t, x), depth });
+
+/** What led to it: its own causes first, then what lay behind them. */
+export function causes(t: Teller, e: HEvent): Part {
+  const c = t.world.chronicle;
+  const own = new Set(e.causes);
+  const depth = new Map<number, number>();
+  let edge = [...e.causes];
+  for (let k = 1; k <= 3 && edge.length > 0; k++) {
+    const next: number[] = [];
+    for (const x of edge)
+      if (!depth.has(x)) {
+        depth.set(x, k);
+        next.push(...c.event(x).causes);
+      }
+    edge = next;
+  }
+  const behind = [...depth].map(([x, d]) => ({ x: c.event(x), d })).sort((a, b) => (own.has(b.x.id) ? 1 : 0) - (own.has(a.x.id) ? 1 : 0) || b.x.weight - a.x.weight).slice(0, 9);
+  if (behind.length === 0) return { t: 'prose', head: 'What led to it', text: [[UNCAUSED[e.t] ?? 'Nothing that a chronicle would name.']] };
+  return { t: 'chain', head: 'What led to it', links: behind.sort((a, b) => a.x.year - b.x.year || a.x.id - b.x.id).map(({ x, d }) => link(t, x, d)) };
+}
+
+/** What came of it, or the weightiest of that; `told` is what the sheet has said already. */
+export function effects(t: Teller, e: HEvent, told: readonly HEvent[] = []): Part {
+  const after = effectsOf(t.world, e.id).filter((x) => !told.includes(x));
+  if (after.length === 0) return { t: 'prose', head: 'What came of it', text: [['Nothing further that anybody could have pointed to.']] };
+  const chosen = [...after].sort((a, b) => b.weight - a.weight || a.id - b.id).slice(0, 10).sort((a, b) => a.year - b.year || a.id - b.id);
+  return { t: 'chain', head: after.length > chosen.length ? `What came of it, the ${chosen.length} weightiest of ${after.length}` : 'What came of it', links: chosen.map((x) => link(t, x, 1)) };
+}
+
+const UNCAUSED: Partial<Record<HEvent['t'], string>> = {
+  quake: 'Nothing anybody did. The ground is restless there.', eruption: 'Nothing anybody did.', eclipse: 'Nothing anybody did: the moon and the sun keep their own time.', comet: 'Nothing anybody did.', newstar: 'Nothing anybody did.', death: 'Age, or a sickness that no chronicle names.',
+};

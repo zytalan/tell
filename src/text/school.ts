@@ -155,6 +155,9 @@ function stuff(d: Desk, year: number, grade: number, rng: Rng): Support {
 /** Signs a child gets onto it: a tablet as large as a palm, a sherd as it has broken. */
 const room = (on: Support, rng: Rng): number => (on === 'potsherd' ? rng.between(12, 38) : on === 'bone' ? rng.between(8, 18) : rng.between(22, 72));
 
+/** Whatever has broken off a pot or a cow: whole texts have no room on it. */
+const small = (on: Support): boolean => on === 'potsherd' || on === 'bone';
+
 /** Another way of writing that somebody here has to know as well: that of the last generation, or that of the merchants from abroad. */
 function otherWriting(d: Desk, year: number): number | undefined {
   const { lore, town } = d;
@@ -229,35 +232,35 @@ function classroom(d: Desk, house: SchoolHouse, key: string, year: number, n: nu
           break;
         case 'wares': {
           const kind = q.fork('kind').pickWeighted(WARE_KINDS, ([, w]) => w)![0];
-          set(id, g, hands, (on, x) => (p, s) => wareList(p, s, kind, part, on === 'bone' ? 3 : on === 'potsherd' ? x.between(3, 6) : x.between(6, 11)));
+          set(id, g, hands, (on, x) => (p, s) => wareList(p, s, kind, part, on === 'bone' ? 3 : on === 'potsherd' ? x.fork('n').between(3, 6) : x.fork('n').between(6, 11)));
           break;
         }
         case 'words': {
           const field = q.fork('field').pick(FIELDS);
           const two = signs && old !== undefined && q.fork('two').chance(0.25);
-          set(id, two ? 2 : g, hands, (on, x) => (p, s) => wordList(p, s, field, part, on === 'bone' ? 4 : on === 'potsherd' ? x.between(4, 8) : x.between(8, 14), two), two ? { also: [old!] } : {});
+          set(id, two ? 2 : g, hands, (on, x) => (p, s) => wordList(p, s, field, part, on === 'bone' ? 4 : on === 'potsherd' ? x.fork('n').between(4, 8) : x.fork('n').between(8, 14), two), two ? { also: [old!] } : {});
           break;
         }
         case 'gods':
-          set(id, g, hands, () => godList);
+          set(id, g, hands, (on) => (p, s) => godList(p, s, small(on) ? 4 : 9));
           break;
         case 'roads':
-          if (lore.ch.partnersOf(town, year).length > 2) set(id, g, hands, () => roads);
+          if (lore.ch.partnersOf(town, year).length > 2) set(id, g, hands, (on) => (p, s) => roads(p, s, small(on) ? 3 : 8));
           break;
         case 'sums':
-          set(id, g, hands, () => (p, s) => table(p, s, q.fork('care').range(0.1, 0.6)));
+          set(id, g, hands, (on) => (p, s) => table(p, s, q.fork('care').range(0.1, 0.6), small(on) ? 6 : 11));
           break;
         case 'line':
-          for (let k = 0; k < hands; k++) set(`${id}/${k}`, g, 1, () => (p, s) => exercise(p, s, named(pupils[size - 1]!), named(teacher)));
+          for (let k = 0; k < hands; k++) set(`${id}/${k}`, g, 1, (on) => (p, s) => exercise(p, s, named(pupils[size - 1]!), named(teacher), small(on) ? 3 : 5));
           break;
         case 'sayings':
-          set(id, g, hands, (on, x) => (p, s) => copied(p, s, part, on === 'tablet' ? x.between(4, 7) : 3));
+          set(id, g, hands, (on, x) => (p, s) => copied(p, s, part, on === 'tablet' ? x.fork('n').between(4, 7) : 3));
           break;
         case 'riddles':
-          set(id, g, hands, () => (p, s) => riddles(p, s, part));
+          set(id, g, hands, (on) => (p, s) => riddles(p, s, part, small(on) ? 2 : 4));
           break;
         case 'old':
-          oldKings(d, year, q, (write, x) => set(id, g, hands, () => write, { own: true, ...x }));
+          oldKings(d, year, q, (write, x) => set(id, g, hands, (on) => write(small(on) ? 3 : 9), { own: true, ...x }));
           break;
       }
     }
@@ -271,16 +274,16 @@ function pen(d: Desk, w: Small, year: number, grade: number): Note['scribe'] {
 }
 
 /** The words of dead kings are good practice, and the king cannot see the mistakes. */
-function oldKings(d: Desk, year: number, rng: Rng, set: (write: Note['write'], x: Partial<Note>) => void): void {
+function oldKings(d: Desk, year: number, rng: Rng, set: (write: (most: number) => Note['write'], x: Partial<Note>) => void): void {
   const stone = rng.fork('stone').shuffle(d.notes.filter((x) => x.year < year - 25 && !x.copy && (x.genre === 'royal-inscription' || x.genre === 'letter-royal' || x.genre === 'king-list' || x.genre === 'law' || x.genre === 'hymn')))[0];
   if (!stone) return;
   const lines = rng.fork('lines').between(4, 9);
-  const write: Note['write'] = (p, s) => {
+  const write = (most: number): Note['write'] => (p, s) => {
     stone.write(p, s);
-    cut(p, lines);
+    cut(p, Math.min(most, lines));
     p.title = `School copy. ${p.title}`;
   };
-  set(write, { copy: { at: d.town, key: stone.key }, model: { at: d.town, year: stone.year, day: stone.day }, comm: stone.comm ?? d.chancery(stone.year), asOf: stone.asOf ?? stone.year, events: stone.events ?? [] });
+  set(write, { copy: { at: d.town, key: stone.key }, model: { at: stone.from ?? d.town, year: stone.year, day: stone.day }, comm: stone.comm ?? d.chancery(stone.year, stone.from ?? d.town), asOf: stone.asOf ?? stone.year, events: stone.events ?? [] });
 }
 
 /** A school and everything of it that was not kneaded again: most is of the last class, the rest from under older floors. */
@@ -328,7 +331,7 @@ export function school(d: Desk): void {
     const day = rng.fork('day').int(lore.yearDays);
     if (capital !== town && capital >= 0) d.add({ key: `${h.key}/pupil`, genre: 'school', year, day, place: 'house', from: capital, voice: kid, to: h.head, comm: h.comm, scribe: d.hand({ ...kid, trade: 'pupil' }, year), care: 0.25, write: (p, s) => homeLetter(p, s, h, kid, capital) });
     else if (d.isSeat(year)) {
-      const teacher = d.folk.officer(`${town}/school`, 'teacher', town, d.chancery(year), year);
+      const teacher = d.folk.officer(`${town}/school`, 'teacher', town, year);
       d.add({ key: `${h.key}/report`, genre: 'school', year, day, place: 'house', voice: teacher, to: h.head, comm: h.comm, scribe: d.hand({ ...teacher, trade: 'scribe' }, year), care: 0.5, write: (p, s) => schoolReport(p, s, h, kid, teacher) });
     }
   }

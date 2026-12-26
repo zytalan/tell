@@ -32,6 +32,13 @@ Order: `docs/spec/ui-house.md`. This file says what stands where, why, and what 
 - **The clock.** 50 ms a letter and 430 ms a word of the language, at least 420; before a line of the room 1.3 s, after it 1.5 s;
   after a question 0.85 s. An evening takes 60 to 100 s untouched. A press completes the line or brings the next, two presses bring
   all, as Escape does. Without motion (system setting) nothing comes by itself.
+- **What is said by heart** (`Row.kind` `rhyme`): a sentence of the scene that is one of the lines in `told.rhymes`. A line for a line,
+  upright and largest of all, its beats at equal distances across the column (`--beats` is the longest line of the evening), so that they stand
+  under each other like the strokes of a drum. As it is said the beats come one after the other, 415 ms each, which is the pace at which the
+  old voice chants them (`onTheBeat`, `chant` in `voice.ts`; `BEAT`, `BREATH`, `beatsOf` in `scene.ts`). Nothing that follows is set
+  under it as its meaning: it has none. At the edge of the page it is found again whole (`ByHeart` in `src/ui/expedition/heart.tsx`, also on the desk
+  under *Told* and at the end), and once it has come up "to hear ... again" stands among the choices. Its name is what they call it
+  themselves (`says`), never "the rhyme".
 - **Nobody says beforehand that nobody will open.** The engine sets `speaker.here` right after the evening before. `learnt(v)` in
   `read.ts` is when the player knows it; everything that shows it (the line above, the page between two seasons) asks that and not
   `here`. The door is the same page with only lines of the room; what is in the box stands where otherwise somebody would talk,

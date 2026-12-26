@@ -9,13 +9,16 @@ import { clamp01, dlog, quantile, Rng } from '../kernel/index.ts';
 import { scholar } from '../tongue/phon/index.ts';
 import type { Form } from '../tongue/types.ts';
 import type { Pool } from './clues.ts';
+import { figureValues } from './figures.ts';
 import { askFor, whatFollows, type Following, type Ground, type Trial } from './follow.ts';
 import { wholeOf, type Whole } from './hands.ts';
+import { lessonsOf, numberWords } from './lessons.ts';
 import { layOut, lexis, type Entry, type Laid, type PuzzleOptions } from './lexis.ts';
-import { wordsShown, type Shown } from './pictures.ts';
+import { sightOf, wordsShown, type Shown } from './pictures.ts';
 import type { Told } from './names.ts';
 import { readScript } from './read.ts';
 import { rowHeard } from './rhyme.ts';
+import { rowsOf, withoutRows } from './rows.ts';
 import { solve, type ScriptGuess, type Solution, type SolveOptions } from './solve.ts';
 import { layoutOf, textsOf, type Layout } from './texts.ts';
 import { addsUp } from './weigh.ts';
@@ -59,8 +62,10 @@ export class Student {
     this.temper = temper;
     this.layout = layoutOf(e, list, script);
     this.texts = textsOf(e, list, script, this.layout).filter((t) => this.looksAt(t));
-    this.entries = lexis(this.texts);
-    this.shown = wordsShown(this.texts, this.layout.pictures ?? new Map());
+    // A row of signs is a text and has no words.
+    const running = withoutRows(this.texts, rowsOf(e, this.texts, script));
+    this.entries = lexis(running);
+    this.shown = wordsShown(running, this.layout.pictures ?? new Map(), (t) => sightOf(e, list, t, 1, true));
   }
 
   private looksAt(t: Text): boolean {
@@ -264,9 +269,11 @@ export class Student {
   }
 
   /** What clues are looked for in (`clues.ts`): the texts of this script, or of all its hands. */
-  pool(n?: Notebook, all: Pick<Whole, 'entries' | 'texts' | 'shown'> = this): Pool {
+  pool(n?: Notebook, all: Whole = this.whole(n)): Pool {
+    const { values } = figureValues(all.texts, (t) => this.e.specimens[this.list.types[t]!.best]!.glyph.strokes.length);
+    const lessons = lessonsOf(this.e, this.list, all.running, values);
     return {
-      entries: all.entries, texts: all.texts, shown: all.shown, figures: this.numbers(all.texts).data.values,
+      e: this.e, entries: all.entries, texts: all.running, shown: all.shown, figures: values, numbers: numberWords(lessons), wares: lessons.filter((l) => l.kind === 'wares'),
       named: new Set(this.e.mounds.flatMap((m) => (m.name === undefined ? [] : [m.id]))), ...(n ? { notebook: n } : {}),
     };
   }

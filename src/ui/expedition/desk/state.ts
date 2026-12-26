@@ -5,6 +5,7 @@
  */
 import { batch, computed, signal } from '@preact/signals';
 import type { Trial } from '../../../desk/follow.ts';
+import type { FullRow } from '../../../desk/rows.ts';
 import type { Hand, KnownId, MoundId, Notebook, PieceId, SpecimenId, TypeId, Value, Weight } from '../../../desk/types.ts';
 import type { Action, DeskView, ScriptView } from '../../../game/types.ts';
 import { bare } from '../../../tongue/phon/ipa.ts';
@@ -13,7 +14,8 @@ import { address, go, point, type Digging } from '../../router.ts';
 import { act, desk, lookAtDesk, undo } from '../play.ts';
 import { corpusOf, figureOf, keyOf, sumsOf, typesOf, type Corpus, type Sum } from './corpus.ts';
 import { believed, notebookOf, shownIn, type Tried } from './reading.ts';
-import type { FromScales, Near, Seen, ToScales } from './scales.worker.ts';
+import type { Appearing } from './ear.ts';
+import type { FromScales, Likes, Near, Seen, ToScales } from './scales.worker.ts';
 import { soundsIn } from './typed.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -167,6 +169,9 @@ export function openScript(no: number): void {
   });
 }
 
+/** Lays a piece under the lamp and leaves in the middle what lies there. */
+export const underLamp = (id: PieceId): void => void (lamp.value = id);
+
 /** Up to this width things lie under each other, and the card is a drawer. */
 export const NARROW = 760;
 /** How wide the window is. */
@@ -187,6 +192,8 @@ export const lit = computed((): Lit => {
   const c = card.value;
   return c?.t === 'sign' ? { type: c.type } : c ? { word: c.word } : {};
 });
+/** The sign the voice has come to, while something is said that lies along the row. */
+export const sung = signal<TypeId | undefined>(undefined);
 /** The place in the text the keys are on. */
 export interface Spot {
   piece: PieceId;
@@ -296,6 +303,12 @@ function ask<T extends FromScales>(m: Question extends infer Q ? (Q extends Ques
 const withoutTexts = (n: Notebook): Notebook => ({ ...n, joins: [] });
 export const weigh = (script: number, n: Notebook): Promise<Weight[] | undefined> => ask<{ id: number; weights: Weight[] }>({ t: 'weigh', script, notebook: withoutTexts(n) }).then((x) => x?.weights);
 export const tryOut = (script: number, n: Notebook): Promise<Weight | undefined> => ask<{ id: number; weight: Weight }>({ t: 'try', script, notebook: withoutTexts(n) }).then((x) => x?.weight);
+/** The rows of a script, put together from all its pieces. */
+export const rowsFor = (script: number): Promise<FullRow[] | undefined> => ask<{ id: number; rows: FullRow[] }>({ t: 'rows', script }).then((x) => x?.rows);
+/** Which words one knows would appear if signs said something new. */
+export const soundOut = (script: number, had: ReadonlyMap<TypeId, Form>, gets: ReadonlyMap<TypeId, Form>): Promise<Appearing | undefined> => ask<{ id: number; appearing: Appearing }>({ t: 'sound', script, had, gets }).then((x) => x?.appearing);
+/** Which signs of two scripts look alike, pair by pair. */
+export const likesOf = (pairs: [TypeId, TypeId][]): Promise<Likes | undefined> => ask<{ id: number; likes: Likes }>({ t: 'likes', pairs }).then((x) => x?.likes);
 export const lookAlikes = (type: TypeId): Promise<Near | undefined> => ask<{ id: number; near: Near }>({ t: 'alike', type }).then((x) => x?.near);
 /** Signs the student is looking at. */
 export const looking = signal<ReadonlySet<TypeId>>(new Set());
@@ -319,7 +332,7 @@ export function withTried(n: Notebook, t: Tried): Notebook {
 // Writing
 // ---------------------------------------------------------------------------------------------------------------
 
-type Lists = Pick<DeskView, 'values' | 'meanings' | 'endings' | 'equations' | 'laws' | 'facts'>;
+type Lists = Pick<DeskView, 'values' | 'meanings' | 'endings' | 'equations' | 'laws' | 'facts' | 'pairs'>;
 interface Step {
   what: string;
   /** The lists as they were. Without them the engine has to say how the desk looks. */
@@ -332,13 +345,38 @@ export const past = signal<readonly Step[]>([]);
 /** Why the last thing could not be done. */
 export const refused = signal('');
 
+/** A sign and all that stand beside it in other scripts: a value holds for all of them. */
+export function fellowsOf(d: Pick<DeskView, 'pairs'>, type: TypeId): TypeId[] {
+  const out = [type];
+  for (const x of out) for (const [a, b] of d.pairs ?? []) for (const y of a === x ? [b] : b === x ? [a] : []) if (!out.includes(y)) out.push(y);
+  return out;
+}
+function valued(d: Pick<DeskView, 'pairs' | 'values'>, type: TypeId, v: { value: Value; hand: Hand } | undefined): DeskView['values'] {
+  const all = fellowsOf(d, type);
+  return [...d.values.filter((x) => !all.includes(x.type)), ...(v ? all.map((t) => ({ type: t, value: v.value, hand: v.hand })) : [])];
+}
+
 /** What a line does to the lists of the desk. Undefined: only the engine knows. */
 export function noted(d: DeskView, a: Action): DeskView | undefined {
   switch (a.t) {
-    case 'value': {
-      const rest = d.values.filter((v) => v.type !== a.type);
-      return { ...d, values: a.value ? [...rest, { type: a.type, value: a.value, hand: a.hand ?? 'ink' }] : rest };
+    case 'value':
+      return { ...d, values: valued(d, a.type, a.value && { value: a.value, hand: a.hand ?? 'ink' }) };
+    case 'pair': {
+      // As the engine does it: what is laid beside a sign now takes the place of what lay there from the same script, and of two
+      // values the one in ink holds, else that of the first.
+      const from = (t: TypeId): number | undefined => d.signs.types[t]?.script;
+      const anew = new Set(a.pairs.flatMap(([x, y]) => [`${x} ${from(y)}`, `${y} ${from(x)}`]));
+      let next: DeskView = { ...d, pairs: (d.pairs ?? []).filter(([x, y]) => !anew.has(`${x} ${from(y)}`) && !anew.has(`${y} ${from(x)}`)) };
+      for (const [x, y] of a.pairs) {
+        const [p, q] = [next.values.find((v) => v.type === x), next.values.find((v) => v.type === y)];
+        next = { ...next, pairs: [...next.pairs!, [x, y]] };
+        const holds = p && (p.hand === 'ink' || q?.hand !== 'ink') ? p : q;
+        if (holds) next = { ...next, values: valued(next, x, holds) };
+      }
+      return next;
     }
+    case 'unpair':
+      return { ...d, pairs: (d.pairs ?? []).filter((p) => !p.includes(a.type)) };
     case 'meaning': {
       const rest = d.meanings.filter((m) => m.word !== a.word);
       return { ...d, meanings: a.means === undefined ? rest : [...rest, { word: a.word, means: a.means }] };
@@ -377,8 +415,8 @@ export function write(what: string, actions: readonly Action[]): Promise<boolean
   refused.value = '';
   let next: DeskView | undefined = d;
   for (const a of actions) next = next && noted(next, a);
-  const { values, meanings, endings, equations, laws, facts } = d;
-  const step: Step = { what, actions: 0, ...(next ? { before: { values, meanings, endings, equations, laws, facts } } : {}) };
+  const { values, meanings, endings, equations, laws, facts, pairs = [] } = d;
+  const step: Step = { what, actions: 0, ...(next ? { before: { values, meanings, endings, equations, laws, facts, pairs } } : {}) };
   batch(() => {
     if (next) desk.value = next;
     trial.value = undefined;

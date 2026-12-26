@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { makeHistory, type HEvent } from '../src/history/index.ts';
 import { makePlanet } from '../src/planet/index.ts';
 import { makeScripts } from '../src/script/index.ts';
@@ -6,15 +6,19 @@ import { makeTongues } from '../src/tongue/index.ts';
 import { sentence, titleOf } from '../src/worker/queries/events.ts';
 import { QUERIES } from '../src/worker/queries/index.ts';
 import { isRef, plainText, type Kind, type Later, type Part, type Rich, type SheetModel } from '../src/worker/queries/rich.ts';
+import { fold, type FoundModel, type Shelf } from '../src/worker/queries/find.ts';
 import { change, lettersOf } from '../src/worker/queries/letters.ts';
 import { grow, sources } from '../src/worker/queries/descent.ts';
 import { hasDocument } from '../src/worker/queries/sheets/document.ts';
 import { hasWord } from '../src/worker/queries/sheets/word.ts';
 import { roman, Teller, wordId, wordOf } from '../src/worker/queries/teller.ts';
 import { ipa } from '../src/tongue/phon/index.ts';
-import { CORE_INDEX } from '../src/tongue/tables.ts';
+import { CORE_INDEX, indexOf } from '../src/tongue/tables.ts';
 import { weave } from '../src/ui/parts/weave.ts';
 import { World } from '../src/world.ts';
+
+// Some of these read hundreds of sheets, on a machine that others use as well.
+vi.setConfig({ testTimeout: 60_000 });
 
 const planet = makePlanet('small', { freq: 24 });
 const history = makeHistory(planet, { endYear: 3400, presentYear: 3900, founders: 9 });
@@ -23,7 +27,7 @@ const w = World.of({ planet, history, tongues, scripts: makeScripts(planet, hist
 const YEAR = 2600;
 
 const many: Partial<Record<Kind, number>> = {
-  world: 1, people: history.communities.length, town: history.settlements.length, state: history.polities.length, person: history.persons.length, event: history.events.length, landmark: planet.landmarks.length, god: history.deities.length,
+  world: 1, war: 1 + Math.max(...history.events.map((e) => (e.t === 'war' ? e.war : -1))), people: history.communities.length, town: history.settlements.length, state: history.polities.length, person: history.persons.length, event: history.events.length, landmark: planet.landmarks.length, god: history.deities.length,
   language: tongues.lects.length, script: w.scripts.scripts.length,
 };
 const there = (r: { to: Kind; id: number }): boolean => {
@@ -59,6 +63,10 @@ function asks(l: Later): boolean {
       return there({ to: 'town', id: l.args.town });
     case 'standsIn':
       return there({ to: 'sign', id: l.args.sign });
+    case 'voices':
+      return there({ to: l.args.about, id: l.args.id });
+    case 'relics':
+      return l.args.script === undefined || there({ to: 'script', id: l.args.script });
   }
 }
 
@@ -120,6 +128,14 @@ function flaws(m: SheetModel): string[] {
         return p.versions.flatMap((v) => [flaw([v.language], false), flaw([v.script], false), ...v.lines.flatMap((l) => l.map((x) => (x.signs.every((g) => v.signs[g]) ? undefined : 'has a word with a sign that is not drawn')))]);
       case 'papers':
         return [...p.text.map((t) => flaw(t)), ...p.rows.map((r) => flaw([r.ref], false))];
+      case 'table':
+        return [...p.columns.map((c) => flaw(c, false)), ...p.rows.flatMap((r) => [r.cells.length === p.columns.length ? undefined : 'has a crooked table', ...r.cells.map((c) => flaw(c, false))]), p.note && flaw(p.note)];
+      case 'voices':
+        return [...p.text.map((t) => flaw(t)), p.rows.length > 0 ? undefined : 'has nobody who speaks', ...p.rows.flatMap((r) => [flaw(r.says, false), flaw([r.ref], false), flaw(r.what, false)])];
+      case 'row':
+        return [...p.text.map((t) => flaw(t)), ...p.lines.flatMap((l) => (l.length === 0 ? ['has an empty line'] : l.map((x) => (x.glyph.d && x.text ? flaw([x.ref], false) : 'has a sign that says nothing'))))];
+      case 'rhyme':
+        return [...p.text.map((t) => flaw(t)), ...p.after.map((t) => flaw(t)), ...p.lines.flatMap((l) => l.map((b) => (b.first.length > 0 && (b.now === undefined) !== (b.lost === undefined) ? undefined : 'has a piece that is neither there nor lost')))];
       case 'later':
         return [asks(p.ask) ? undefined : 'asks for nothing'];
     }
@@ -147,10 +163,10 @@ describe('what happened', () => {
 
 describe('sheets', () => {
   const sample = (n: number, all: number): number[] => Array.from({ length: Math.min(n, all) }, (_, i) => Math.floor((i * all) / Math.min(n, all)));
-  for (const kind of ['world', 'people', 'town', 'state', 'person', 'event', 'landmark'] as const)
+  for (const kind of ['world', 'people', 'town', 'state', 'person', 'war', 'god', 'event', 'landmark'] as const)
     it(`about a ${kind} say true things in good order, before its time, in it and after`, () => {
       const wrong: string[] = [];
-      for (const id of sample(40, many[kind]!)) for (const year of kind === 'person' || kind === 'event' ? [YEAR] : [-200, 900, YEAR, 3700]) wrong.push(...flaws(about(kind, id, year)).map((x) => `${x} (${year})`));
+      for (const id of sample(40, many[kind]!)) for (const year of kind === 'person' || kind === 'event' || kind === 'war' ? [YEAR] : [-200, 900, YEAR, 3700]) wrong.push(...flaws(about(kind, id, year)).map((x) => `${x} (${year})`));
       expect(wrong.slice(0, 5)).toEqual([]);
     });
 
@@ -161,6 +177,30 @@ describe('sheets', () => {
     for (const id of scripts) wrong.push(...flaws(about('script', id)), ...flaws({ kind: 'script', id, title: 'x', opening: [], parts: QUERIES.signs.run(w, { script: id, year: YEAR }) }));
     for (const id of signs) wrong.push(...flaws(about('sign', id)));
     expect(wrong.slice(0, 5)).toEqual([]);
+  });
+
+  it('let people speak for themselves, and say so when nobody wrote', () => {
+    const wrong: string[] = [];
+    let heard = 0;
+    for (const [about, n] of [['war', 25], ['god', 25], ['event', 60], ['person', 40]] as const)
+      for (const id of sample(n, many[about]!)) {
+        const parts = QUERIES.voices.run(w, { about, id });
+        for (const p of parts) if (p.t === 'voices') heard += p.rows.length;
+        wrong.push(...flaws({ kind: about, id, title: 'x', opening: [], parts }));
+      }
+    expect(wrong.slice(0, 5)).toEqual([]);
+    expect(heard).toBeGreaterThan(10);
+  });
+
+  it('follow what is still said and no longer understood back to those who knew what it was', () => {
+    const parts = QUERIES.relics.run(w, {});
+    expect(flaws({ kind: 'language', id: 0, title: 'x', opening: [], parts })).toEqual([]);
+    for (const p of parts) {
+      if (p.t !== 'rhyme') throw new Error('something else');
+      // What is said today is what is left in the table, piece by piece.
+      const left = p.lines.flat().flatMap((b) => (b.now ? [b.now.text] : []));
+      expect(p.today.flatMap((l) => l.words.map((x) => x.text)).sort()).toEqual([...left].sort());
+    }
   });
 
   it('about a language say true things in good order, before its time, in it and after', () => {
@@ -243,7 +283,7 @@ describe('sheets', () => {
   it('about nothing are empty', () => {
     expect(QUERIES.sheet.run(w, { kind: 'town', id: 99_999, year: 0 })).toBeNull();
     expect(QUERIES.sheet.run(w, { kind: 'sign', id: 99_999_999, year: 0 })).toBeNull();
-    expect(QUERIES.sheet.run(w, { kind: 'war', id: 0, year: 0 })).toBeNull();
+    expect(QUERIES.sheet.run(w, { kind: 'war', id: 99_999, year: 0 })).toBeNull();
   });
 
   it('tell the causes that the history knows, and nothing else', () => {
@@ -253,6 +293,94 @@ describe('sheets', () => {
     const direct = chain.links.filter((l) => l.depth === 1).map((l) => l.event);
     expect(new Set(direct)).toEqual(new Set(e.causes.filter((x) => direct.includes(x))));
     for (const l of chain.links) expect(l.year).toBeLessThanOrEqual(e.year);
+  });
+});
+
+describe('the river of languages', () => {
+  const m = QUERIES.tree.run(w, {});
+  it('knows all of them, mothers before daughters, and counts everybody once', () => {
+    expect(m.lects.map((l) => l.id)).toEqual(tongues.lects.map((l) => l.id));
+    for (const l of m.lects) {
+      expect(l.parent).toBeLessThan(l.id);
+      expect(l.died).toBeGreaterThanOrEqual(l.born);
+      expect(l.name).not.toBe('');
+      for (const [from, to] of l.written) expect(to).toBeGreaterThanOrEqual(from);
+    }
+    const year = 2500;
+    const counted = history.snapshots.find((s) => s.year === year)!;
+    const people = [...counted.pop].reduce((sum, n, i) => sum + (counted.comm[i]! >= 0 ? n : 0), 0) * 10;
+    expect(m.lects.reduce((sum, l) => sum + (l.heads[(year - l.first) / m.step] ?? 0), 0) / people).toBeCloseTo(1, 5);
+  });
+  it('lets words flow between languages that met', () => {
+    for (const x of m.loans) {
+      expect(x.from).not.toBe(x.to);
+      expect(x.until).toBeGreaterThanOrEqual(x.since);
+    }
+  });
+  it('says one thing in every one of them, from its first year on', () => {
+    expect(m.core.length).toBe(CORE_INDEX.length);
+    expect(m.core.every((c) => c.text !== '')).toBe(true);
+    const { forms } = QUERIES.said.run(w, { concept: 'water' });
+    m.lects.forEach((l) => {
+      const said = forms[l.id]!;
+      expect(said[0]?.[0], `${l.name} from ${l.born}`).toBe(l.born);
+      said.slice(1).forEach(([year, form], i) => {
+        expect(year).toBeGreaterThanOrEqual(said[i]![0]);
+        expect(form).not.toBe('');
+      });
+    });
+    expect(QUERIES.said.run(w, { concept: 'nothing of the kind' }).forms.every((f) => f.length === 0)).toBe(true);
+  });
+});
+
+describe('looking up', () => {
+  const look = (text: string, steps = 0, open?: Shelf): FoundModel => QUERIES.find.run(w, { text, year: YEAR, steps, ...(open ? { open } : {}) });
+  const on = (m: FoundModel, shelf: Shelf) => m.groups.find((g) => g.shelf === shelf);
+  const t = new Teller(w, YEAR);
+
+  it('reads letters as one types them', () => {
+    expect(fold('Šŋəḍé ʼAḫu')).toBe('snede ahu');
+    expect(fold('  “King’s”  ROAD ')).toBe('kings road');
+  });
+
+  it('knows more with every question, and says what it does not know yet', () => {
+    expect(look('', 1).missing).toBe('names');
+    const missing = new Set<string>();
+    for (let i = 0; i < 20_000; i++) {
+      const m = look('', 5).missing;
+      if (!m) break;
+      missing.add(m.replace(/[\d\u2009]+/g, 'n'));
+    }
+    expect(look('').missing).toBeUndefined();
+    expect([...missing].slice(0, 2)).toEqual(['names', 'words']);
+    expect(missing.size).toBeGreaterThan(2);
+  });
+
+  it('finds whatever has a name, under the name that it has now', () => {
+    for (const lect of tongues.lects.filter((l) => l.born <= YEAR && l.died >= YEAR)) expect(on(look(t.language(lect.id).text, 0, 'language'), 'language')!.hits.map((h) => h.ref.id)).toContain(lect.id);
+    for (const id of w.chronicle.townsAt(YEAR).slice(0, 20)) expect(on(look(t.town(id).text, 0, 'town'), 'town')!.hits.map((h) => h.ref.id)).toContain(id);
+    for (const d of history.deities.slice(0, 10)) expect(on(look(t.god(d.id).text, 0, 'god'), 'god')!.hits.map((h) => h.ref.id)).toContain(d.id);
+  });
+
+  it('gives all words of one meaning, each in a language that is spoken', () => {
+    const g = on(look('to die', 0, 'words'), 'words')!;
+    expect(g.concept).toBe('die');
+    expect(g.hits.length).toBe(g.all);
+    const lects = g.hits.map((h) => wordOf(h.ref.id).lect);
+    expect(new Set(lects).size).toBe(lects.length);
+    for (const h of g.hits) expect(tongues.annals.wordAt(wordOf(h.ref.id).lect, indexOf('die'), YEAR)).toBe(wordOf(h.ref.id).lexeme);
+  });
+
+  it('leads to things there are, and says what they were', () => {
+    for (const text of ['a', 'ka', 'wat', 'king', 'war', 'hymn', 'letter', '2412', '3000', 'zzzzzz'])
+      for (const g of look(text).groups) {
+        expect(g.all).toBeGreaterThanOrEqual(g.hits.length);
+        for (const h of g.hits) {
+          if (g.shelf === 'meanings') expect(on(look(h.ref.text), 'words')).toBeDefined();
+          else expect(there(h.ref), `${text}: ${h.ref.to} ${h.ref.id}`).toBe(true);
+          expect(/undefined|null|NaN|\[object| {2}|\.\.|^\s|\s$/.test(`${h.ref.text}|${h.line}|`), `${text}: ${h.ref.text}, ${h.line}`).toBe(false);
+        }
+      }
   });
 });
 

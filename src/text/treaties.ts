@@ -47,7 +47,7 @@ function terms(p: Page, s: Scene, x: Sides, t: TreatyTerm): void {
       const l = lore.planet.landmarks[t.landmark];
       if (!l) return;
       p.say(is(feature(l), the('boundary', { of: and(stateName(e.a), stateName(e.b)) }))).true('event', { event: e.id });
-      p.say(...s.f.one<() => Line[]>('treaty-border', [() => [will('cross', nobody, it, with_(pl('weapon')))], () => [will('march', of('army', A), not, over(it)), will('march', of('army', B), not, over(it))], () => [will('go', nobody, over(it), without(the('messenger')))]])());
+      p.say(...s.f.one<() => Line[]>('treaty-border', [() => [will('cross', nobody, it, with_(pl('weapon')))], () => [will('march', of('army', A), not, over(it)), will('march', of('army', B), not, over(it))], () => [will('go', nobody, over(it), without(a('messenger')))]])());
       return;
     }
     case 'tribute':

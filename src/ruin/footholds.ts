@@ -31,8 +31,6 @@ export interface Footholds {
   /** Different numbers and wares in the lists of pupils, whether anybody still says them or not. */
   numbers: number;
   wares: number;
-  /** Signs of the script for which the last speaker still has a sound in a rhyme. Missing when nobody has asked for one. */
-  sung?: number;
 }
 
 /** What the last speaker says without knowing what it is, as far as it matters here: `relicsOf` in `src/speaker` gives it. */
@@ -42,6 +40,12 @@ export interface Rhyme {
   whole: readonly { sign?: SignId }[];
   /** What is left of it: which places of `whole` are still heard. */
   lines: readonly (readonly { of: readonly number[] }[])[];
+}
+
+/** Rows from the ground beside the one that is still said: in which script, and how many of its signs have a sound in it. */
+export interface Sung {
+  script: ScriptId;
+  signs: number;
 }
 
 const COUNTING = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
@@ -71,6 +75,48 @@ function lineOf(a: Assay, sign: SignId): SignId[] {
   return out;
 }
 
+/** The signs in a version that are only set out in their row, those of a second script beside them included. */
+const recited = (d: Doc, v: DocVersion): SignId[] => [...byWord(v)].flatMap(([i, list]) => (d.utterances[v.words[i]!.utt]?.t === 'signs' ? list.filter((t) => t.reading.t === 'sound').map((t) => t.sign) : []));
+
+/**
+ * The row that children still say, as it can be laid beside rows from the ground. It is handed on with the signs, so a rhyme about
+ * the letters of the daughter tells of those of the mother as well, and the other way round.
+ */
+export class Song {
+  /** Signs that still have a sound in it. */
+  private readonly heard: ReadonlySet<SignId>;
+  /** Those from which they were made. */
+  private readonly older: ReadonlySet<SignId>;
+  /** Scripts whose row is this one, or what it was, or what became of it. */
+  readonly scripts: ReadonlySet<ScriptId>;
+
+  constructor(
+    private readonly a: Assay,
+    rhymes: readonly Rhyme[],
+  ) {
+    const signs = rhymes.filter((r) => r.which === 'row').flatMap((r) => r.lines.flat().flatMap((b) => b.of.flatMap((k) => r.whole[k]?.sign ?? [])));
+    this.heard = new Set(signs);
+    this.older = new Set(signs.flatMap((x) => lineOf(a, x)));
+    const own = new Set(signs.map((x) => a.scripts.sign(x).script));
+    const mothers = (id: ScriptId): ScriptId[] => (id < 0 ? [] : [id, ...mothers(a.scripts.scripts[id]!.parent)]);
+    const older = new Set([...own].flatMap(mothers));
+    this.scripts = new Set(a.scripts.scripts.map((s) => s.id).filter((id) => older.has(id) || mothers(id).some((x) => own.has(x))));
+  }
+
+  /** The script of whose rows in these texts it says most. */
+  in(docs: Iterable<Doc>): Sung | undefined {
+    const met = new Map<ScriptId, Set<SignId>>();
+    for (const d of docs)
+      for (const v of d.versions)
+        for (const x of recited(d, v)) {
+          const { script } = this.a.scripts.sign(x);
+          if (!met.has(script)) met.set(script, new Set());
+          if (this.older.has(x) || lineOf(this.a, x).some((y) => this.heard.has(y))) met.get(script)!.add(x);
+        }
+    return [...met].map(([script, signs]) => ({ script, signs: signs.size })).sort((x, y) => y.signs - x.signs || x.script - y.script)[0];
+  }
+}
+
 interface Sheet {
   texts: number;
   words: Map<string, HoldKind>;
@@ -82,7 +128,7 @@ interface Sheet {
 }
 
 /** What a heap of documents holds of this, script by script, the one with most of it first. */
-export function footholds(a: Assay, docs: Iterable<Doc>, mounds: ReadonlySet<SettlementId>, notebooks: readonly FieldNotebook[], rhymes?: readonly Rhyme[]): Footholds[] {
+export function footholds(a: Assay, docs: Iterable<Doc>, mounds: ReadonlySet<SettlementId>, notebooks: readonly FieldNotebook[]): Footholds[] {
   const lives = living(a, notebooks);
   const sheets = new Map<ScriptId, Sheet>();
   const sheetOf = (script: ScriptId): Sheet => {
@@ -96,7 +142,7 @@ export function footholds(a: Assay, docs: Iterable<Doc>, mounds: ReadonlySet<Set
       sheet.texts++;
       const signs = byWord(v);
       // A row may show the signs of another script beside its own.
-      const rows = new Set([...signs].flatMap(([i, list]) => (d.utterances[v.words[i]!.utt]?.t === 'signs' ? list.filter((t) => t.reading.t === 'sound').map((t) => t.sign) : [])));
+      const rows = new Set(recited(d, v));
       for (const script of new Set([...rows].map((x) => a.scripts.sign(x).script))) {
         const other = sheetOf(script);
         for (const line of a.scripts.row(script, v.lect, d.plan.year)) for (const x of line) other.taught.add(x.sign);
@@ -125,18 +171,12 @@ export function footholds(a: Assay, docs: Iterable<Doc>, mounds: ReadonlySet<Set
         if (unit) hold(unit.word, 'measure', unit.concept);
       }
     }
-  // The row is handed on with the signs, so a song about the letters of the grandmother tells of those of the daughter.
-  const heard = new Set((rhymes ?? []).filter((r) => r.which === 'row').flatMap((r) => r.lines.flat().flatMap((b) => b.of.flatMap((k) => (r.whole[k]?.sign === undefined ? [] : [r.whole[k].sign])))));
-  const older = new Set([...heard].flatMap((x) => lineOf(a, x)));
   return [...sheets]
     .filter(([, x]) => x.texts > 0)
     .map(([script, { texts, words, taught, row, numbers, wares }]) => {
       const by = new Map<HoldKind, number>();
       for (const kind of words.values()) by.set(kind, (by.get(kind) ?? 0) + 1);
-      return {
-        script, texts, by, all: words.size, row: taught.size === 0 ? 0 : [...row].filter((x) => taught.has(x)).length / taught.size, numbers: numbers.size, wares: wares.size,
-        ...(rhymes ? { sung: [...row].filter((x) => older.has(x) || lineOf(a, x).some((y) => heard.has(y))).length } : {}),
-      };
+      return { script, texts, by, all: words.size, row: taught.size === 0 ? 0 : [...row].filter((x) => taught.has(x)).length / taught.size, numbers: numbers.size, wares: wares.size };
     })
     .sort((x, y) => y.all - x.all || y.texts - x.texts || x.script - y.script);
 }

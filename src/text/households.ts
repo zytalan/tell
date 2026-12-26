@@ -180,7 +180,7 @@ const STORIES: Record<string, Story> = {
         const u = later(d, t, rng.between(100, 700));
         const charge = rng.pick([did('move', named(h.rival), the('boundary-stone')), did('to-plough', named(h.rival), of('field', named(head))), did('take', named(h.rival), of('water', named(head)), from(the('canal'))), did('build', named(h.rival), of('wall', he(h.rival)), at(of('garden', named(head))))]);
         const guilty = rng.chance(0.65);
-        x.deed(u, head, (p, s) => judgement(p, s, { plaintiff: head, accused: h.rival, charge, guilty, fine: rng.between(3, 12) }, x.witnesses(rng.fork('j'), u.year, [head, h.rival])));
+        x.deed(u, head, (p, s) => judgement(p, s, { plaintiff: head, accused: h.rival, charge, guilty, fine: rng.fork('fine').between(3, 12) }, x.witnesses(rng.fork('j'), u.year, [head, h.rival])));
       }
     },
   },
@@ -295,7 +295,7 @@ const STORIES: Record<string, Story> = {
       const t = x.moment(rng);
       const head = master(h, t.year);
       const office = rng.pick(['overseer', 'judge', 'governor']);
-      const to = d.folk.officer(`${h.town}/palace`, office === 'overseer' ? 'overseer' : office, h.town, d.chancery(t.year), t.year);
+      const to = d.folk.officer(`${h.town}/palace`, office === 'overseer' ? 'overseer' : office, h.town, t.year);
       const ox = rng.pick(['ox', 'donkey', 'field', 'boat'].filter((y) => y !== 'boat' || trade('sailor', 'fisherman')(x)));
       x.letter(t, head, (pen) => petition(pen, { to, office, thief: h.rival, ox, children: Math.max(1, h.sons.length + h.daughters.length) }), { to });
     },
@@ -384,8 +384,8 @@ const STORIES: Record<string, Story> = {
       x.deed(t, head, (p, s) => sale(p, s, seller, head, { what, id: 'slave', who: h.slave, worth: s.eco.worth(h.slave.sex === 'f' ? 'slave-woman' : 'slave', s.year) }, x.witnesses(rng.fork('w'), t.year, [head])), { goods: ['slave'] });
       const u = later(d, t, rng.between(200, 3000));
       if (rng.chance(0.4)) {
-        const friend = x.extra('friend', { sex: 'm', born: t.year - 36, trade: 'merchant', ...(x.abroad === undefined ? {} : { town: x.abroad }) });
-        x.letter(u, head, (pen) => runaway(pen, { to: friend, slave: h.slave, reward: rng.between(1, 4), from: nm({ t: 'people', id: h.slave.comm }) }), { to: friend });
+        const friend = x.extra('fellow', { sex: 'm', born: t.year - 36, trade: 'merchant', ...(x.abroad === undefined ? {} : { town: x.abroad }) });
+        x.letter(u, head, (pen) => runaway(pen, { to: friend, slave: h.slave, reward: rng.fork('reward').between(1, 4), from: nm({ t: 'people', id: h.slave.comm }) }), { to: friend });
       } else x.deed(u, head, (p, s) => release(p, s, head, h.slave, x.witnesses(rng.fork('w3'), u.year, [head])));
     },
   },
@@ -397,7 +397,7 @@ const STORIES: Record<string, Story> = {
       const other = rng.pick(h.circle.filter((w) => w.sex === 'm'));
       const { into } = d.eco.wares(t.year);
       const good = into.length > 0 ? rng.pick(into) : 'wool';
-      x.deed(t, h.head, (p, s) => partnership(p, s, { a: h.head, b: other, each: rng.between(8, 60), town: nm({ t: 'settlement', id: x.abroad! }), good }, x.witnesses(rng.fork('w'), t.year, [h.head, other])), { goods: [good as Good] });
+      x.deed(t, h.head, (p, s) => partnership(p, s, { a: h.head, b: other, each: rng.fork('each').between(8, 60), town: nm({ t: 'settlement', id: x.abroad! }), good }, x.witnesses(rng.fork('w'), t.year, [h.head, other])), { goods: [good as Good] });
     },
   },
   apprentice: {
@@ -407,7 +407,7 @@ const STORIES: Record<string, Story> = {
       const t = x.moment(rng);
       const parent = rng.pick(h.circle);
       const child = x.extra('pupil', { sex: rng.chance(0.7) ? 'm' : 'f', born: t.year - 11 });
-      x.deed(t, parent, (p, s) => apprentice(p, s, { parent, child, master: h.head, craft: 'craft', years: rng.between(2, 6) }, x.witnesses(rng.fork('w'), t.year, [parent])));
+      x.deed(t, parent, (p, s) => apprentice(p, s, { parent, child, master: h.head, craft: 'craft', years: rng.fork('years').between(2, 6) }, x.witnesses(rng.fork('w'), t.year, [parent])));
     },
   },
   tavern: {

@@ -4,6 +4,7 @@
  */
 import type { HEvent, PersonId, PolityId } from '../history/types.ts';
 import type { Desk, Scene } from './desk.ts';
+import { neat } from './economy.ts';
 import type { House, Small } from './folk.ts';
 import type { Line } from './letters.ts';
 import type { Lore } from './lore.ts';
@@ -40,11 +41,13 @@ interface Paragraph {
   then?(who: NP, x: Code): Clause;
   /** For what is not about one man's deed. */
   whole?(x: Code): Line[];
+  /** A people that never kept such a thing has no law about it. */
+  needs?: ConceptId;
 }
 
 const BANK: readonly Paragraph[] = [
-  { id: 'ox', deed: (w) => does('steal', w, a('ox')), then: (w, x) => will('pay', w, some(x.number('ox', 2, 10), 'ox')) },
-  { id: 'sheep', deed: (w) => does('steal', w, a('sheep')), then: (w, x) => will('pay', w, some(x.number('sheep', 2, 12), 'sheep')) },
+  { id: 'ox', deed: (w) => does('steal', w, a('ox')), then: (w, x) => will('pay', w, some(x.number('ox', 2, 10), 'ox')), needs: 'ox' },
+  { id: 'sheep', deed: (w) => does('steal', w, a('sheep')), then: (w, x) => will('pay', w, some(x.number('sheep', 2, 12), 'sheep')), needs: 'sheep' },
   { id: 'temple', deed: (w) => does('steal', w, a('thing'), from(the('temple'))), then: (w) => will('die', w) },
   { id: 'night', deed: (w) => does('enter', w, a('house'), on(c('night'))), then: (w) => can(the('owner'), 'kill', w) },
   { id: 'fugitive', deed: (w) => does('to-hide', w, a('slave', { rel: has('flee', gap()) })), then: (w, x) => will('pay', w, x.fine('fugitive', 20)) },
@@ -58,7 +61,7 @@ const BANK: readonly Paragraph[] = [
   { id: 'stone', deed: (w) => does('push', w, a('boundary-stone')), then: (w) => will('lose', w, his('field')) },
   { id: 'tree', deed: (w) => does('cut', w, a('tree'), at(neighbours('garden'))), then: (w, x) => will('pay', w, x.fine('tree', 8)) },
   { id: 'dog', deed: (w) => does('bite', of('dog', w), a('man')), then: (w, x) => will('pay', w, x.fine('dog', 5)) },
-  { id: 'horn', deed: (w) => does('kill', of('bull', w), a('man')), then: (w, x) => (x.harsh ? will('lose', w, the('bull')) : will('pay', w, x.fine('horn', 30))) },
+  { id: 'horn', deed: (w) => does('kill', of('bull', w), a('man')), then: (w, x) => (x.harsh ? will('lose', w, the('bull')) : will('pay', w, x.fine('horn', 30))), needs: 'bull' },
   { id: 'adultery', deed: (w) => does('lie-down', w, along(neighbours('wife'))), then: (w, x) => (x.harsh ? will('die', w) : will('pay', w, x.fine('adultery', 40), r(his('neighbour')))) },
   { id: 'divorce', deed: (w) => does('leave', w, his('wife')), then: (w) => will('give-back', w, the('dowry'), r(she)) },
   { id: 'weights', deed: (w) => does('have', w, pl('weight', { adj: ['false'] })), then: (w, x) => (x.harsh ? will('lose', w, his('hand')) : will('pay', w, x.fine('weights', 15))) },
@@ -70,12 +73,21 @@ const BANK: readonly Paragraph[] = [
   // Not about one man's deed.
   { id: 'builder', whole: () => [will('die', the('builder'), if_(does('kill', a('house'), of('owner', it))))] },
   { id: 'brewer', whole: () => [will('throw', the('people'), man, to(the('river')), if_(does('fill', a('brewer'), the('cup'), not)))] },
-  { id: 'beast', whole: ({ s }) => [will('lose', the('owner'), it, if_(does('kill', a(s.eco.beast), c('ox', { def: false, rel: has('hire', a('man'), gap()) }))))] },
+  { id: 'beast', whole: ({ s }) => [will('lose', the('owner'), it, if_(does('kill', a(s.eco.beast), c('ox', { def: false, rel: has('hire', a('man'), gap()) }))))], needs: 'ox' },
   { id: 'magic', whole: () => [will('leap', man, to(the('river')), if_(does('accuse', a('man'), other, about(c('magic'))))), is(man, 'innocent', if_(does('survive', man)))] },
   { id: 'judge', whole: () => [will('sit', a('judge', { rel: does('take', gap(), a('gift')) }), not, 'again', at(his('seat')))] },
   { id: 'interest', whole: (x) => [is(the('interest', { of: x.s.eco.amount(x.s.eco.staple, 10) }), some(x.number('interest', 2, 4), 'measure'))] },
-  { id: 'wage', whole: (x) => [will('receive', a('worker'), x.s.eco.amount(x.s.eco.staple, x.number('wage', 6, 14)), for_(some(1, 'month')))] },
-  { id: 'price', whole: (x) => [is(the('price', { of: x.s.eco.amount(x.s.eco.staple, 300) }), x.s.eco.pay(300 * x.s.eco.worth(x.s.eco.staple, x.s.year), x.s.year))] },
+  // A hired man gets what a man of the palace eats, or half as much again.
+  { id: 'wage', whole: (x) => [will('receive', a('worker'), x.s.eco.amount(x.s.eco.staple, neat((x.s.eco.rations()[0] * x.number('wage', 10, 16)) / 10, x.s.eco.base)), for_(some(1, 'month')))] },
+  {
+    id: 'price',
+    whole: ({ s }) => {
+      const { eco, year } = s;
+      // Where people pay with grain, grain has no price; an ox has.
+      if (eco.money(year) === 'grain') return [is(the('price', { of: a(eco.beasts(year).includes('ox') ? 'ox' : 'house') }), eco.pay(eco.worth(eco.beasts(year).includes('ox') ? 'ox' : 'house', year), year, true))];
+      return [is(the('price', { of: eco.amount(eco.staple, 300) }), eco.pay(300 * eco.worth(eco.staple, year), year))];
+    },
+  },
   { id: 'debt', whole: (x) => [will('serve', the('child'), the('master'), during(some(x.number('debt', 2, 6), 'year')), if_(does('give', a('man'), his('child'), for_(a('debt'))))), will('go', it, to(c('home')), on(c('year', { ord: x.number('debt', 2, 6) + 1, def: true })))] },
   { id: 'physician', whole: (x) => [will('receive', a('physician'), x.fine('physician', 6), if_(does('live', the_('sick')))), will('receive', man, some('no', 'thing'), if_(does('die', the_('sick'))))] },
   { id: 'guest', whole: () => [will('to-hurt', nobody, a('guest'))] },
@@ -121,7 +133,7 @@ function code(p: Page, s: Scene, king: PersonId, polity: PolityId, year: number)
   const x: Code = {
     s,
     harsh: people.fork('harsh').chance(0.45),
-    fine: (id, value) => s.eco.pay(value * people.fork('fine', id).range(0.4, 2.2), year),
+    fine: (id, value) => s.eco.pay(value * people.fork('fine', id).range(0.4, 2.2), year, true),
     number: (id, from_, to_) => people.fork('number', id).between(from_, to_),
   };
   const K = named(lore.great(king));
@@ -132,9 +144,10 @@ function code(p: Page, s: Scene, king: PersonId, polity: PolityId, year: number)
   const list = chosen(lore, root, polity, year).slice(0, 18);
   const form = s.f.one('law-form', [0, 1, 2, 0]);
   for (const y of list) {
+    if (y.needs && !s.eco.known(y.needs, year)) continue;
     if (y.whole) {
       p.say(...y.whole(x));
-      if (y.id === 'price') {
+      if (y.id === 'price' && s.eco.money(year) !== 'grain') {
         const usual = s.eco.dearth(year);
         if (usual > 0.3) p.claim('quantity', 'false', 'Nobody could buy it at that price that year.');
       }
@@ -173,7 +186,7 @@ function grant(p: Page, s: Scene, who: Small | undefined, king: PersonId): void 
   p.say(...s.f.one<() => Line[]>('grant', [() => [did('give', K, a('field'), r(to_))], () => [item(the('field', { of: to_ })), did('give', K, it)], () => [does('own', to_, this1('field')), did('give', K, it, r(who ? he(who) : it))]])()).true('ownership', { person: king });
   p.line(c('land', { count: rng.between(2, 40), unit: 'acre' })).true('quantity');
   const river = lore.river(s.town);
-  const farmer = (k: number): NP => named(s.folk.officer(`${s.town}/field${k}`, 'farmer', s.town, s.comm, s.year));
+  const farmer = (k: number): NP => named(s.folk.officer(`${s.town}/field${k}`, 'farmer', s.town, s.year));
   const sides: NP[] = rng.shuffle([of('field', farmer(1)), of('garden', farmer(2)), river ? feature(river) : the('road'), of('field', of('temple', named(s.gods[1] ?? s.gods[0]!))), the('canal'), the('hill'), of('field', farmer(3)), c(eco.fruit[0]!, { def: false, num: 'pl' })]);
   (['north', 'east', 'south', 'west'] as const).forEach((side, k) => p.line(sides[k]!, at(the(side))));
   s.f.curse(p, (w) => does('take', w, this1('field')), s.gods.slice(0, 5), s.rng.fork('curse'), rng.between(3, 6));
@@ -232,7 +245,7 @@ export function laws(d: Desk): void {
       const polity = ch.stateOf(town, y);
       const king = polity < 0 ? undefined : ch.reignAt(polity, y)?.person;
       if (king === undefined) continue;
-      const who = x.fork('god').chance(0.3) ? undefined : d.folk.officer(`${town}/${x.fork('place').pick(['palace', 'temple'])}`, x.fork('trade').pick(['scribe', 'physician', 'commander', 'priest', 'overseer', 'singer']), town, ch.peopleOf(town, y), y);
+      const who = x.fork('god').chance(0.3) ? undefined : d.folk.officer(`${town}/${x.fork('place').pick(['palace', 'temple'])}`, x.fork('trade').pick(['scribe', 'physician', 'commander', 'priest', 'overseer', 'singer']), town, y);
       d.add({ key: `g${y}`, genre: 'boundary', year: y, day: x.fork('day').int(lore.yearDays), place: x.fork('where').chance(0.6) ? 'temple' : 'open', voice: lore.great(king), ...(who ? { to: who } : {}), support: 'stela', write: (p, s) => grant(p, s, who, king) });
     }
   for (const h of d.folk.houses(town)) {

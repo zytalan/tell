@@ -5,6 +5,7 @@
  */
 import type { Good, HEvent, SettlementId } from '../history/types.ts';
 import type { Desk } from './desk.ts';
+import { Economy } from './economy.ts';
 import { alive, type House, type Small } from './folk.ts';
 import { abroad, later } from './households.ts';
 import { Pen } from './letters.ts';
@@ -33,6 +34,8 @@ function dealings(d: Desk, h: House): Mail[] {
   if (there === undefined || h.trade !== 'merchant') return [];
   const { lore, folk } = d;
   const { ch } = lore;
+  // Reckoned at the house, whoever asks: the partner's town must find the same sums in its half of the mail.
+  const eco = h.town === d.town ? d.eco : new Economy(lore, h.town);
   const rng = lore.rng.fork('dealings', h.key);
   const out: Mail[] = [];
   const born = h.head.born + rng.between(-6, 8);
@@ -58,10 +61,10 @@ function dealings(d: Desk, h: House): Mail[] {
     if (good === 'slave') continue;
     const fate = k === n ? x.pick(trouble) : undefined;
     const t = fate ? { year: fate.year, day: Math.max(0, lore.dayOf(fate) - 20) } : { year: x.between(h.from, h.to), day: x.int(lore.yearDays) };
-    const lot = d.eco.lot(good, x.fork('lot'), 1 + h.wealth);
+    const lot = eco.lot(good, x.fork('lot'), 1 + h.wealth);
     const bad = x.fork('bad').chance(0.6) ? Math.max(1, Math.round(lot * x.range(0.1, 0.6))) : 0;
     const said = x.fork('said').chance(0.45) ? Math.max(bad + 1, Math.round(lot * x.range(0.5, 0.9))) : Math.max(1, bad);
-    const affair: Affair = { a: h.head, b: partner, carrier: x.pick(carriers), friend, good, n: lot, bad: Math.min(lot, bad), said: Math.min(lot, said), silver: Math.max(1, d.eco.worth(good, t.year) * lot * x.range(0.8, 1.2)), year: t.year };
+    const affair: Affair = { a: h.head, b: partner, carrier: x.pick(carriers), friend, good, n: lot, bad: Math.min(lot, bad), said: Math.min(lot, said), silver: Math.max(1, eco.worth(good, t.year) * lot * x.range(0.8, 1.2)), year: t.year };
     const go = (key: string, by: Small, to: Small, days: number, write: (pen: Pen) => void, more: { nth?: number; events?: number[] } = {}): void => post(`${k}/${key}`, by, to, later(d, t, days), write, { good, nth: more.nth ?? k, ...(more.events ? { events: more.events } : {}) });
     const kind = fate ? 1 : x.fork('kind').float();
     if (kind < 0.12) go('night', x.chance(0.5) ? h.head : partner, x.chance(0.5) ? partner : h.head, 0, (pen) => smuggling(pen, affair));

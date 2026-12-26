@@ -16,7 +16,7 @@ import { Echo } from './match.tsx';
 import { choose } from './object.tsx';
 import { english, findMeanings, opened, written } from './reading.ts';
 import type { Near } from './scales.worker.ts';
-import { askEye, corpus, eye, heard, lookAlikes, looking, merge, notebook, open, setValue, split, tried, typeName } from './state.ts';
+import { askEye, corpus, eye, fellowsOf, heard, lookAlikes, looking, merge, notebook, open, setValue, split, tried, typeName, write } from './state.ts';
 import { SignOf, Word } from './things.tsx';
 import { rareLetters, readTyped } from './typed.ts';
 
@@ -353,6 +353,28 @@ function Beside({ g }: { g: SignCard }) {
   );
 }
 
+/** Signs of other scripts that are written down as the same: what one of them says, all say. */
+function Fellows({ type, d }: { type: TypeId; d: DeskView }) {
+  const all = fellowsOf(d, type).slice(1);
+  if (all.length === 0) return null;
+  return (
+    <section class="fellows">
+      <h3>The same in {all.length === 1 ? 'another script' : 'other scripts'}</h3>
+      <ul>
+        {all.map((t) => (
+          <li key={t}>
+            <SignOf type={t} size={38} />
+            <span class="quiet">script {d.scripts.find((s) => s.script === d.signs.types[t]!.script)?.name}</span>
+            <button type="button" class="link" disabled={busy.value} title="What is written with them stays" onClick={() => void write('two signs parted', [{ t: 'unpair', type: t }])}>
+              not the same
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Drawings({ type, g, d, v }: { type: TypeId; g: SignCard; d: DeskView; v: View }) {
   const [out, setOut] = useState<ReadonlySet<SpecimenId> | undefined>();
   const [all, setAll] = useState(false);
@@ -502,6 +524,7 @@ export function SignPage({ type }: { type: TypeId }) {
           </div>
         </div>
         <ValueOf key={type} type={type} c={c} />
+        <Fellows type={type} d={d} />
         {beside.length > 0 && (
           <section>
             <h3>Words beside it</h3>

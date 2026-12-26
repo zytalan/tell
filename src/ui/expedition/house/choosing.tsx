@@ -7,8 +7,8 @@ import { TOPICS } from '../../../tongue/concepts/lists.ts';
 import { SENTENCES } from '../../../tongue/sentences.ts';
 import { Photograph } from '../photograph.tsx';
 import { busy } from '../play.ts';
-import { nameOf, pieceName, taken } from '../words.tsx';
-import { askedBefore, CHANGES, drawings, firstSentences, her, lessons, NAMED, readable, sentence, sentenceOf, textKey, type Before, type Readable } from './asking.ts';
+import { byHeart, nameOf, pieceName, taken } from '../words.tsx';
+import { askedBefore, CHANGES, drawings, firstSentences, heartOf, her, lessons, NAMED, readable, sentence, sentenceOf, textKey, type Before, type Readable } from './asking.ts';
 import { Beginning } from './aloud.tsx';
 import { Running } from './running.tsx';
 import { Drawn } from './signs.tsx';
@@ -83,6 +83,20 @@ export function Choosing({ v, d, why, onAsk }: Props) {
               {v.speaker.story === 0 ? 'for a story' : 'how the story goes on'}
             </button>
           </li>
+          {(v.speaker.rhymes ?? []).length > 0 && (
+            <li>
+              to hear{' '}
+              <Running
+                or="or"
+                of={v.speaker.rhymes!.map(({ which, says }) => (
+                  <button type="button" class={`end${before.again.has(which) ? ' had' : ''}`} onClick={() => take({ t: 'again', which })}>
+                    {byHeart(says)}
+                  </button>
+                ))}
+              />{' '}
+              again
+            </li>
+          )}
         </ul>
       </div>
       <div class="begun" role="group" aria-label="or you">
@@ -199,7 +213,7 @@ interface FinishedProps extends Props {
 /** The sentence stands there whole. What belongs to it can still be changed, and one can still think of something else. */
 function Finished({ v, d, why, onAsk, draft, setDraft, teach, pictures }: FinishedProps) {
   const { who } = v.speaker;
-  const s = sentence(draft, who, { story: v.speaker.story, ...(draft.t === 'reading' ? { piece: pieceIn(v, draft.piece) } : {}) });
+  const s = sentence(draft, who, { story: v.speaker.story, ...(draft.t === 'reading' ? { piece: pieceIn(v, draft.piece) } : draft.t === 'again' ? { heart: heartOf(v.speaker, draft.which) } : {}) });
   const go = useRef<HTMLButtonElement>(null);
   const empty = draft.t === 'show' && draft.types.length === 0;
   useEffect(() => go.current?.focus({ preventScroll: true }), []);

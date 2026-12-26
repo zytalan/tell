@@ -3,6 +3,7 @@
  * end sayings and the words of dead kings. They write badly and always the same things, and everything they write is there
  * to show somebody how writing works. Nobody else is of so much use to a decipherer.
  */
+import type { SettlementId } from '../history/types.ts';
 import type { SignRow } from '../tongue/meaning.ts';
 import { byField, type Field } from '../tongue/concepts/index.ts';
 import type { Scene } from './desk.ts';
@@ -69,7 +70,8 @@ function inOrder(s: Scene, list: string, ids: readonly ConceptId[]): ConceptId[]
 /** So many, so much of each: the word, its picture, its measure and a figure. */
 export function wareList(p: Page, s: Scene, kind: WareKind, part: number, n: number): void {
   const all = inOrder(s, `wares/${kind}`, WARES[kind]);
-  const start = Math.floor(part * Math.max(1, all.length - n + 1));
+  // Whoever has a large sherd gets further, but all of them begin where the teacher began.
+  const start = Math.floor(part * Math.max(1, all.length - 5));
   const way = s.rng.fork('figures').weighted([0.45, 0.2, 0.35]);
   p.title = `Exercise: wares with their pictures, ${kind}`;
   p.lesson = true;
@@ -82,36 +84,45 @@ export const FIELDS: readonly Field[] = ['beasts', 'herding', 'plants', 'trades'
 /** Words of one kind. Where words have signs of their own each stands beside the way it is said. */
 export function wordList(p: Page, s: Scene, field: Field, part: number, n: number, two: boolean): void {
   const words = inOrder(s, field, byField[field].filter((x) => x.pos === 'n').map((x) => x.id));
-  const start = Math.floor(part * Math.max(1, words.length - n));
+  const start = Math.floor(part * Math.max(1, words.length - 7));
   const mine = words.slice(start, start + n);
   p.title = `Word list${two ? ' in two languages' : ''}: ${field}, words ${start + 1} to ${start + mine.length} of ${words.length}`;
   p.lesson = true;
   for (const id of mine) p.line(c(id));
 }
 
-/** Gods in the order of their rank, with what they are called. A people's whole heaven on the palm of a hand. */
-export function godList(p: Page, s: Scene): void {
+/** Gods in the order of their rank, with what they are called. A people's whole heaven on the palm of a hand, or the front rows of it. */
+export function godList(p: Page, s: Scene, n: number): void {
   p.title = 'List of the gods';
   p.line(s.f.one<NP>('gods-title', [thepl('god'), of('name', thepl('god'), { num: 'pl' }), the('list', { of: thepl('god') })]));
-  for (const g of s.gods.slice(0, 9)) p.line(named(g, { appos: titles(g, s.lore.rng.fork('godlist', g.deity.id), 1) }));
+  for (const g of s.gods.slice(0, n)) p.line(named(g, { appos: titles(g, s.lore.rng.fork('godlist', g.deity.id), 1) }));
 }
 
 /** From here to there so many days: what a merchant's son has to know by heart. */
-export function roads(p: Page, s: Scene): void {
+export function roads(p: Page, s: Scene, n: number): void {
   const { ch } = s.lore;
   const here = s.lore.cell(s.town);
+  const said = new Set([s.call(townName(s.town))]);
+  // Colonists are fond of old names. Of two towns with one name a teacher takes the nearer.
+  const fresh = (id: SettlementId): boolean => {
+    const name = s.call(townName(id));
+    if (said.has(name)) return false;
+    said.add(name);
+    return true;
+  };
   const far = ch
     .partnersOf(s.town, s.year)
     .map((id) => ({ id, km: ch.km(here, s.lore.cell(id)) }))
     .sort((q, r_) => q.km - r_.km || q.id - r_.id)
-    .slice(0, 8);
+    .filter(({ id }) => fresh(id))
+    .slice(0, n);
   p.title = `List of roads from ${s.call(townName(s.town))}, with days`;
   p.line(s.f.one<NP>('roads-title', [thepl('road'), thepl('road', { of: thepl('merchant') }), the('list', { of: thepl('road') })]));
   for (const x of far) p.line(some(Math.max(1, Math.round(x.km / 26)), 'day'), from(townName(s.town)), to(townName(x.id))).true('quantity', { settlement: x.id });
 }
 
 /** So much for one man, so much for two. Whoever finds this can read numbers from then on. */
-export function table(p: Page, s: Scene, care: number): void {
+export function table(p: Page, s: Scene, care: number, most: number): void {
   const { rng, eco } = s;
   const each = rng.pick([3, 4, 6, 7, 8, 9, 12, 15]);
   const thing = rng.fork('thing').pick<ConceptId>([eco.staple, eco.staple, 'flour', 'oil', eco.known('beer', s.year) ? 'beer' : 'milk', 'wool']);
@@ -121,7 +132,7 @@ export function table(p: Page, s: Scene, care: number): void {
   // The slip comes late, when the pupil is tired, and what follows is built on it.
   const slip = rng.fork('slip').chance(0.55 - 0.4 * care) ? rng.fork('where').between(5, upto) : -1;
   const by_ = rng.fork('by').pick([-1, 1, 1, 10]);
-  for (let k = 1; k <= upto; k++) {
+  for (let k = 1; k <= Math.min(most, upto); k++) {
     const right = k * each;
     const n = slip > 0 && k >= slip ? right + by_ : right;
     p.line(much(n, unit, thing), for_(some(k, 'man')));
@@ -160,12 +171,12 @@ const MARGINS: readonly ((friend: NP, teacher: NP, n: number) => Line[])[] = [
   () => [did('strike', the('teacher'), I, 'today', not)],
 ];
 
-export function exercise(p: Page, s: Scene, friend: NP, teacher: NP): void {
+export function exercise(p: Page, s: Scene, friend: NP, teacher: NP, most: number): void {
   const { rng } = s;
   const known = sayings(s.lore, s.eco, s.comm, s.year);
   const line_ = rng.chance(0.5) ? rng.fork('model').pick(MODELS)() : rng.fork('saying').pick(known.slice(0, 12)).say();
   p.title = 'Exercise: one line, written again and again';
-  for (let k = rng.fork('times').between(3, 5); k > 0; k--) say(p, line_);
+  for (let k = Math.min(most, rng.fork('times').between(3, 5)); k > 0; k--) say(p, line_);
   if (rng.fork('margin').chance(0.7)) say(p, rng.fork('which').pick(MARGINS)(friend, teacher, rng.fork('bricks').between(140, 560)));
   else say(p, s.f.one<() => Line[]>('marked', [() => [is(this_, 'bad'), do_('write', it, 'again')], () => [is(this_, 'good')], () => [do_('erase', it), do_('write', it, 'again')]])());
 }
@@ -178,12 +189,12 @@ export function copied(p: Page, s: Scene, part: number, n: number): void {
   for (let k = 0; k < n; k++) say(p, all[(start + k) % all.length]!.say());
 }
 
-export function riddles(p: Page, s: Scene, part: number): void {
+export function riddles(p: Page, s: Scene, part: number, n: number): void {
   const { lore } = s;
   const clay = lore.medium(s.f.tradition, s.year, lore.rng.fork('riddle-medium')) === 'clay';
   const all = lore.rng.fork('riddles', lore.root(s.comm)).shuffle(RIDDLES.filter((x) => !x.need || clay));
   p.title = 'Riddles, with the answers';
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < n; k++) {
     const x = all[(Math.floor(part * all.length) + k) % all.length]!;
     say(p, s.f.one<() => Line[]>('riddle', [() => [did('see', I, a('thing'))], () => [{ t: 'clause', v: 'be', s: this_, mood: 'q', ask: 'what', tense: 'pres' }], () => [does('know', I, a('thing'))]])());
     say(p, x.say());

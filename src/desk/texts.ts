@@ -227,13 +227,18 @@ export function cutTexts(e: Evidence, list: SignList, script: number, layout: La
           if (word && word.signs.length > 0) words.push(word);
           word = undefined;
         };
+        // A mark that cannot be told, in the middle or at the end of a heap of strokes, is one of the heap.
+        const near = (i: number, k: number): boolean => {
+          const t = list.typeOf[line[k] ?? -1] ?? -1;
+          return figures.has(t) && gap(e.specimens[line[Math.min(i, k)]!]!, e.specimens[line[Math.max(i, k)]!]!, b.upright, height) <= space;
+        };
         for (let i = 0; i < line.length; i++) {
           const t = list.typeOf[line[i]!]!;
           if (dividers.has(t)) {
             close();
             continue;
           }
-          const figure = figures.has(t);
+          const figure = figures.has(t) || (t < 0 && (near(i, i - 1) || near(i, i + 1)));
           // Strokes that follow each other make one figure, however loosely they are heaped.
           if (i > 0 && word && (word.figure !== figure || gap(e.specimens[line[i - 1]!]!, e.specimens[line[i]!]!, b.upright, height) > (figure ? LOOSE : space))) close();
           word ??= { signs: [], types: [], line: n, figure };

@@ -50,6 +50,7 @@ export function languageSheet(t: Teller, id: LectId): SheetModel {
   parts.push(oneToTen(t, l, when));
   parts.push(...trade(t, l, when));
   parts.push(basics(t, id, when));
+  if (l.died < 0) parts.push({ t: 'later', head: 'What is said and no longer understood', ask: { query: 'relics', args: {} } });
   parts.push({ t: 'prose', head: l.died < 0 ? 'What became of it' : 'How it ended', text: ending(t, l, daughters) });
 
   const place = placeOf(w, cells, 2400);

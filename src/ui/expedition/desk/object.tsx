@@ -97,7 +97,7 @@ export function Object_() {
   };
   return (
     <div
-      class={`lamp-side${over ? ' over' : ''}`}
+      class={`lamp-side${over ? ' over' : ''}${whole.length > 1 ? ' in-parts' : ''}`}
       onDragOver={(e) => {
         if (!e.dataTransfer?.types.includes(PIECE)) return;
         e.preventDefault();
@@ -121,12 +121,16 @@ export function Object_() {
         </Plate>
       )}
       <p class="pulls">
-        {whole.length > 1 &&
-          whole.map((x, i) => (
-            <button key={x} type="button" aria-pressed={x === now} onClick={() => setPart(x)} title={`Piece ${x + 1}. It was laid together with the others.`}>
-              {['First', 'Second', 'Third', 'Fourth', 'Fifth'][i] ?? `${i + 1}th`} part
-            </button>
-          ))}
+        {whole.length > 1 && (
+          <span class="part-of">
+            Part
+            {whole.map((x, i) => (
+              <button key={x} type="button" aria-pressed={x === now} aria-label={`Part ${i + 1}`} onClick={() => setPart(x)} title={`Piece ${x + 1}. It was laid together with the others.`}>
+                {i + 1}
+              </button>
+            ))}
+          </span>
+        )}
         {whole.length > 1 && now !== id && (
           <button type="button" title="This part and the others are two pieces again" onClick={() => void write('parting two pieces', [{ t: 'part', a: now }])}>
             Take apart

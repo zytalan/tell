@@ -9,9 +9,9 @@ import type { Glyph } from '../../../script/types.ts';
 import { saying } from '../../parts/hear.tsx';
 import { calm } from '../../settings.ts';
 import { taken } from '../words.tsx';
-import { further, upTo, type Breath, type Part, type Row } from './scene.ts';
+import { BEAT, beatsOf, further, upTo, type Breath, type Part, type Row } from './scene.ts';
 import { Drawn } from './signs.tsx';
-import { aloud, speak } from './voice.ts';
+import { aloud, chant, speak } from './voice.ts';
 
 /** Milliseconds between two presses that mean: all of it. */
 const TWICE = 380;
@@ -65,6 +65,27 @@ function Parts({ of, id, who }: { of: readonly Part[]; id: string; who: Pick<Por
   return <>{of.map((p, i) => (typeof p === 'string' ? p : <Spoken key={i} words={p.words} id={n++ === 0 ? id : `${id}+${n}`} who={who} />))}</>;
 }
 
+/** A line of a rhyme: its beats at equal distances. As it is said they come one after the other. */
+function Beats({ words, id, who, comes }: { words: readonly Form[]; id: string; who: Pick<Portrait, 'sex' | 'age'>; comes: boolean }) {
+  const now = saying.value;
+  let t = 0;
+  return (
+    <>
+      {words.map((w, i) => {
+        const after = Math.round(t * BEAT);
+        t += beatsOf(w);
+        const key = `${id}:${i}`;
+        const on = now?.key === key || (now?.key === id && now.word === i);
+        return (
+          <button key={i} type="button" class={`word beat${on ? ' on' : ''}${comes ? ' comes' : ''}`} style={comes ? { animationDelay: `${after}ms` } : undefined} aria-label={`${taken(w)}, hear it`} onClick={() => void speak([w], key, who)}>
+            {taken(w)}
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
 interface Props {
   /** The evening, by a name of its own. */
   id: string;
@@ -111,7 +132,8 @@ export function Telling({ id, rows, who, still, mute, drawn, onRow, onEnd }: Pro
         const mine = rows[b.row]!.who === 'you' ? { sex: who.sex, age: 35 } : who;
         for (const [n, words] of spokenIn(b).entries()) {
           await nobodyTalks();
-          if (!off) await speak(words, n === 0 ? `${id}/${k}` : `${id}/${k}+${n + 1}`, mine);
+          const key = n === 0 ? `${id}/${k}` : `${id}/${k}+${n + 1}`;
+          if (!off) await (rows[b.row]!.kind === 'rhyme' ? chant([words], key, mine) : speak(words, key, mine));
         }
       }
     };
@@ -197,8 +219,10 @@ export function Telling({ id, rows, who, still, mute, drawn, onRow, onEnd }: Pro
   }, [rows]);
 
   let k = 0;
+  // As many beats as the longest line has: so far apart do all of them stand.
+  const beats = Math.max(3, ...rows.flatMap((r) => (r.kind === 'rhyme' ? spokenIn(r.breaths[0]!).map((w) => w.length) : [])));
   return (
-    <div class="telling" ref={box} role="log" aria-live={still ? 'off' : 'polite'}>
+    <div class="telling" ref={box} role="log" aria-live={still ? 'off' : 'polite'} style={{ '--beats': beats }}>
       {rows.map((r, n) => {
         const from = k;
         k += r.breaths.length;
@@ -214,7 +238,12 @@ export function Telling({ id, rows, who, still, mute, drawn, onRow, onEnd }: Pro
         return (
           <div key={n} data-row={n} class={`row ${r.who} ${r.kind}${r.first ? ' first' : ''}${sign ? ' shown' : ''}`}>
             {sign && <Drawn glyph={sign} size={52} />}
-            {r.kind === 'verse' ? (
+            {r.kind === 'rhyme' ? (
+              <p>
+                {names}
+                <Beats words={spokenIn(r.breaths[0]!)[0]!} id={`${id}/${from}`} who={who} comes={!still && !calm.matches && !leapt.current && from === come - 1} />
+              </p>
+            ) : r.kind === 'verse' ? (
               <>
                 <p class="tongue">
                   {names}

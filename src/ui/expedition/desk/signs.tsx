@@ -1,19 +1,21 @@
-/** All signs of a script: in the order in which they were found, by how often they stand, and laid out as a chart of sounds. */
+/** All signs of a script: in the order in which they were found, by how often they stand, as a chart of sounds, and as pupils learnt them. */
 import { signal } from '@preact/signals';
-import { useMemo } from 'preact/hooks';
+import { useEffect, useMemo } from 'preact/hooks';
 import type { TypeId } from '../../../desk/types.ts';
 import type { DeskView } from '../../../game/types.ts';
 import { scholar } from '../../../tongue/phon/index.ts';
 import { SEG_MASK, SEGMENTS } from '../../../tongue/phon/segments.ts';
 import type { Form } from '../../../tongue/types.ts';
 import { desk } from '../play.ts';
+import { count } from '../words.tsx';
+import { courseFor, layTogether, order, type Order } from './along.ts';
 import type { Corpus } from './corpus.ts';
 import { Sign } from './glyphs.tsx';
+import type { Course } from './laying.ts';
+import { RowSheet, Turns, Witnesses } from './rows.tsx';
 import { belief, corpus, open, script } from './state.ts';
 import { Under } from './text.tsx';
 
-type Order = 'found' | 'often' | 'chart';
-const order = signal<Order>('often');
 const only = signal(false);
 
 /** A choice written as words in a line, the chosen one marked. */
@@ -46,11 +48,16 @@ export function SignsSheet() {
   const s = script.value;
   const c = corpus.value;
   const b = belief.value;
+  const row = s && courseFor(s);
+  // The row is put together as soon as somebody looks at the signs, and those of the other scripts when one of them is before them.
+  const all = order.value === 'row' && d ? d.scripts : s ? [s] : [];
+  useEffect(() => all.forEach(layTogether), [d, s, order.value]);
   if (!d || !s || !c || !b) return null;
+  const now: Order = order.value === 'row' && row === null ? 'often' : order.value;
   const types = d.signs.types.filter((t) => t.script === s.script && t.members.length > 0);
-  const list = order.value === 'found' ? types : [...types].sort((x, y) => (c.signs.get(y.id)?.count ?? 0) - (c.signs.get(x.id)?.count ?? 0) || x.id - y.id);
+  const list = now === 'found' ? types : [...types].sort((x, y) => (c.signs.get(y.id)?.count ?? 0) - (c.signs.get(x.id)?.count ?? 0) || x.id - y.id);
   const valued = types.filter((t) => b.n.values.has(t.id)).length;
-  const shown = only.value && order.value !== 'chart' ? list.filter((t) => !b.n.values.has(t.id)) : list;
+  const shown = only.value && now !== 'chart' ? list.filter((t) => !b.n.values.has(t.id)) : list;
   return (
     <article class="signs-sheet">
       <header>
@@ -58,9 +65,20 @@ export function SignsSheet() {
         <p class="quiet">
           {types.length} different ones, {valued === 0 ? 'none with a value' : `${valued} with a value`}.
         </p>
-        <Choice label="Order" now={order.value} onpick={(x) => (order.value = x)} of={[['often', 'by how often they stand'], ['found', 'in the order they were found'], ['chart', 'as a chart of sounds']]} />
+        <Choice
+          label="Order"
+          now={now}
+          onpick={(x) => (order.value = x)}
+          of={[['often', 'by how often they stand'], ['found', 'as they were found'], ['chart', 'by their sounds'], ...(row || now === 'row' ? [['row', 'as pupils learnt them'] as const] : [])]}
+        />
       </header>
-      {order.value === 'chart' ? (
+      {now === 'row' ? (
+        row ? (
+          <Row c={row} />
+        ) : (
+          <p class="sorting">The pieces are being laid together.</p>
+        )
+      ) : now === 'chart' ? (
         <Chart d={d} c={c} types={list.map((t) => t.id)} />
       ) : (
         <>
@@ -82,6 +100,20 @@ export function SignsSheet() {
         </>
       )}
     </article>
+  );
+}
+
+function Row({ c }: { c: Course }) {
+  const lost = c.signs.filter((t) => t < 0).length;
+  return (
+    <>
+      <p class="only quiet">
+        {count(c.signs.length - lost, 'sign')}, put together from {count(c.witnesses.length, 'piece')}{lost > 0 ? `; ${count(lost, 'place')} ${lost === 1 ? 'is' : 'are'} empty` : ''}.
+      </p>
+      <RowSheet c={c} />
+      <Witnesses c={c} />
+      <Turns c={c} />
+    </>
   );
 }
 

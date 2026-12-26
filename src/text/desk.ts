@@ -155,10 +155,7 @@ export class Desk {
 
   /** Whose language the palace writes in: the rulers', where they sit or where the state is large; elsewhere the town's. */
   chancery(year: number, town = this.town): CommId {
-    const { ch } = this.lore;
-    const p = ch.stateOf(town, year);
-    if (p < 0) return ch.peopleOf(town, year);
-    return ch.capitalOf(p, year) === town || ch.kindOf(p, year) === 'empire' ? ch.rulingPeopleOf(p, year) : ch.peopleOf(town, year);
+    return this.lore.chancery(town, year);
   }
 
   add(n: Note | undefined): void {
@@ -259,14 +256,14 @@ export class Desk {
     const own: Partial<Record<string, [number, number]>> = { scribe: [0.8, 0.98], priest: [0.6, 0.9], merchant: [0.45, 0.85], overseer: [0.5, 0.85], physician: [0.5, 0.85], pupil: [0.12, 0.35] };
     const range = own[w.trade] ?? (rng.chance(0.22) ? [0.2, 0.5] : undefined);
     if (range) return { training: rng.range(range[0], range[1]), care: rng.range(0.15, 0.7), hand: w.ref.id };
-    const x = this.folk.officer(`${w.town}/street`, 'scribe', w.town, w.comm, year);
+    const x = this.folk.officer(`${w.town}/street`, 'scribe', w.town, year);
     const pro = this.lore.rng.fork('hand', x.ref.id);
     return { training: pro.range(0.55, 0.9), care: pro.range(0.3, 0.7), hand: x.ref.id };
   }
 
   /** The hand of the clerk who sits in a place in a year. */
   clerk(year: number, place: Place): Scribe {
-    const who = this.folk.officer(`${this.town}/${place === 'temple' ? 'temple' : 'palace'}`, 'scribe', this.town, this.chancery(year), year);
+    const who = this.folk.officer(`${this.town}/${place === 'temple' ? 'temple' : 'palace'}`, 'scribe', this.town, year);
     const rng = this.lore.rng.fork('hand', who.ref.id);
     return { training: rng.range(0.6, 0.98), care: rng.range(0.35, 0.9), hand: who.ref.id };
   }

@@ -3,7 +3,7 @@
  * three generations with a trade, a god, neighbours who witness for them, one they cannot stand, and habits of speech by
  * which their letters can be told apart. All of it depends on the town alone.
  */
-import { clamp01, ramp, type Rng } from '../kernel/index.ts';
+import { clamp, clamp01, ramp, type Rng } from '../kernel/index.ts';
 import type { CommId, EventId, NameRef, NameSeed, PolityId, SettlementId } from '../history/types.ts';
 import type { God } from './gods.ts';
 import type { Lore } from './lore.ts';
@@ -96,6 +96,9 @@ export interface Birth {
   lives?: number;
 }
 
+/** Posts for which people of the place are taken. */
+const LOCAL = new Set<ConceptId>(['governor', 'farmer']);
+
 export class Folk {
   private readonly lore: Lore;
   private readonly houseCache = new Map<SettlementId, House[]>();
@@ -135,20 +138,28 @@ export class Folk {
   }
 
   /** Who held a post in a town or a state in a given year. Terms follow each other without gaps. */
-  officer(seat: string, office: ConceptId, town: SettlementId, comm: CommId, year: number, sex: Sex = 'm'): Small {
+  officer(seat: string, office: ConceptId, town: SettlementId, year: number): Small {
     // Counted in blocks from a fixed year, so that nobody's term depends on who asks.
     const block = Math.floor(year / 400) * 400;
     const id = `${seat}/${office}/${block}`;
     let list = this.officeCache.get(id);
     if (!list) {
       list = [];
+      const { ch } = this.lore;
+      const { founded, abandoned } = ch.town(town);
       const rng = this.lore.rng.fork('office', id);
+      // Men of the palace are of the people that rules there, men of the town of the people that lives there, whoever asks for them.
+      const local = LOCAL.has(office) || seat.endsWith('/street');
+      const people = (y: number): CommId => {
+        const then = clamp(y, founded, Math.max(founded, abandoned < 0 ? y : abandoned - 1));
+        return local ? ch.peopleOf(town, then) : this.lore.chancery(town, then);
+      };
       for (let y = block; y < block + 400; ) {
         const before = list[list.length - 1]?.who;
         const father = before && rng.chance(0.4) ? before : undefined;
         const born = Math.max(y - rng.between(26, 44), father ? father.born + 19 : 0);
         const to = y + rng.between(9, 27);
-        list.push({ to, who: this.make({ id: `${id}/${list.length}`, town, comm, sex, born, trade: office, lives: to - born, ...(father ? { father } : {}) }) });
+        list.push({ to, who: this.make({ id: `${id}/${list.length}`, town, comm: father ? father.comm : people(y), sex: 'm', born, trade: office, lives: to - born, ...(father ? { father } : {}) }) });
         y = to;
       }
       this.officeCache.set(id, list);
@@ -198,9 +209,10 @@ export class Folk {
         const a = Math.max(start, q.from);
         const b = Math.min(span.to, q.to);
         if (b - a < 8) continue;
-        const n = 1 + rng.fork('quarter', q.from, q.home).int(Math.min(3, 1 + Math.floor((b - a) / 50)));
+        // `a` belongs to the name: a quarter that outlived one way of writing has other families in the next.
+        const n = 1 + rng.fork('quarter', q.from, q.home, a).int(Math.min(3, 1 + Math.floor((b - a) / 50)));
         for (let k = 0; k < n; k++) {
-          const h = this.house(town, `${town}/q${q.from}.${q.home}.${k}`, a + rng.fork('quarter', q.from, q.home, k).int(Math.max(1, b - a - 8)), b, rng.fork('house', 'q', q.from, q.home, k), undefined, q.comm);
+          const h = this.house(town, `${town}/q${a}.${q.home}.${k}`, a + rng.fork('quarter', q.from, q.home, a, k).int(Math.max(1, b - a - 8)), b, rng.fork('house', 'q', q.from, q.home, a, k), undefined, q.comm);
           h.home = q.home;
           out.push(h);
         }

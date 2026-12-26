@@ -306,7 +306,7 @@ export function gifts(d: Desk): void {
         const g = lore.patron(town);
         const office = r_.fork('office').pick<ConceptId>(['scribe', 'overseer', 'physician', 'commander', 'priest', 'singer', 'guard']);
         const comm = d.chancery(year);
-        const w = d.folk.officer(`${town}/palace`, office, town, comm, year, 'm');
+        const w = d.folk.officer(`${town}/palace`, office, town, year);
         const { thing, support } = present({ lore, comm, year }, g, r_.fork('thing'));
         add({ key: `life${block}.${k}`, year, day: day(r_.fork('day')), voice: w, to: g, support, write: (p, s) => forLife(p, s, w, named(king), g, thing) });
       }

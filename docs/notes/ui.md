@@ -1,8 +1,8 @@
 # The browser app
 
-What is built: the worker and its queries, the opening (title and prologue), the globe, the ruler of years, and the sheets
-about the world, peoples, towns, states, persons, events, landmarks, languages and words. Order: `docs/spec/ui.md`. Not built
-yet: sheets for scripts, signs, documents, gods and wars of their own; the tree, the desk; search.
+What is built: the worker and its queries, the opening (title and prologue), the globe, the ruler of years, the river of
+languages, and the sheets about the world, peoples, towns, states, persons, events, landmarks, languages, words, scripts,
+signs and documents. Order: `docs/spec/ui.md`. Not built yet: sheets for gods and wars of their own; search.
 
 ## Running it
 
@@ -37,6 +37,9 @@ card draws fast enough; on slow ones the sharp still picture stays.
 | `src/ui/parts/` | `Thing`, `Word` and `Words` (links), `Hear` (the voice), `Plate` (an object to turn), `drawings.tsx` (curve, spans, kin, chain), `language.tsx`, `path.tsx` with `weave.ts` (the threads of a word; pure geometry) |
 | `src/ui/fonts/` | "Sounds": Gentium Plus 6.2 cut down to phonetic letters and all accents, under another name as its licence asks |
 | `src/view/globe/` | the globe; knows nothing of Preact |
+| `src/view/tree/` | the river of languages; knows nothing of Preact either. See below |
+| `src/worker/queries/tree.ts` | `tree`: every language with its speakers, its script, what it borrowed; `said`: one word in all of them |
+| `test/ui-pictures.mjs` | pictures of pages side by side on one sheet: see its head |
 
 ## How to add a sheet
 
@@ -62,6 +65,27 @@ A question of another shape goes into `src/worker/queries/index.ts` and is asked
 - `reflexes` lays relatives under the sounds of the word they go back to by following the same threads backwards.
 - Nothing sounds without a click. The voice (`src/voice`) is loaded when the pointer first comes near a mark.
 - A word that was borrowed is drawn on the globe as arrows from people to people (`Place.ways`).
+
+## The river of languages
+
+`#/observe/a/river` puts it in the place of the globe; a sheet can lie beside it (`#/observe/a/river/language/44`). `toSheet` in
+the router decides which sheets stay there and which lead back to the globe, where their thing can be seen.
+
+- `layout.ts` finds the place of every language in years and units: always the same order from top to bottom, so that nothing
+  crosses. Each line would like to be straight (springs), all of them have to fit (isotonic regression), in turns. A line keeps
+  the room of its best years for some time, so that one bad count does not shake all the others. Where a family died out early
+  its bed stays free for the words that say so.
+- `stream.ts` makes curves of it: a daughter comes out of the bank of her mother, an end is a point. `lie(stream, year)` is the
+  one truth about where a language lies, for the painter, the hand and the lettering.
+- `painter.ts` draws on a canvas. What it draws is in the key at the lower left; before the years 0 and after the last count
+  nobody knows how many spoke, so there every language is a hair. Words that were borrowed run from the year by which a quarter
+  of them had gone over to the year by which three quarters had. The closer one comes, the lesser currents show.
+- `names.ts` and `margin.ts` find places for names; no two of them touch. `view.ts` holds all of it, listens to the hand and
+  draws only when something has changed. A second canvas lies above the first for what the hand shows.
+- Under the hand: the languages it came from and all that came of it stand out, its word is written along the line wherever it
+  changed, and the same word stands at the streams of the others in that year, nearest relatives first.
+- The ruler shows the same years in the same places: `stretch` in `state.ts`. `back` is there while only a part is in sight.
+- `window.river` is the `RiverView` in development.
 
 ## Decisions
 
