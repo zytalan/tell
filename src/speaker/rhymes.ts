@@ -405,8 +405,8 @@ class Attic {
       const n = lines.length;
       if (which === 'row') {
         // What comes last is sung least.
-        if (n > 1 && r.fork('end').chance(0.018 * n)) note(y, 'end lost', lines.pop()!);
-        else if (n > 3 && r.fork('middle').chance(0.035)) note(y, 'line lost', lines.splice(r.fork('where').between(1, n - 2), 1)[0]!);
+        if (n > 1 && r.fork('end').chance(0.007 * n)) note(y, 'end lost', lines.pop()!);
+        else if (n > 3 && r.fork('middle').chance(0.02)) note(y, 'line lost', lines.splice(r.fork('where').between(1, n - 2), 1)[0]!);
         else if (n > 3 && r.fork('swap').chance(0.05)) {
           const k = r.fork('where').between(0, n - 2);
           note(y, 'lines swapped', [...lines[k]!, ...lines[k + 1]!]);

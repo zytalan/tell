@@ -76,6 +76,12 @@ function laidBy(l: Lesson, way: Exclude<Way, 'none'>, seed: string): Notebook {
   return n;
 }
 
+/** The notebook of a player who has laid every beat where it belongs. */
+export function rightlyLaid(k: Kept, seed: string, st: Student): Notebook | undefined {
+  const l = lessonOf(k, seed, st);
+  return l && laidBy(l, 'right', seed);
+}
+
 /** What each word of the desk really is, in the signs of its own hand. */
 function realWords(k: Kept, st: Student): Map<string, Real> {
   const { mounds } = k.truth.open(), votes = new Map<string, Map<string, { n: number; x: Real }>>();
@@ -104,12 +110,12 @@ export interface Read {
   ms: number;
 }
 
-export function readingOf(seed: string, year: number, way: Way, o: { script?: number; chains?: number; dealt?: number; verbose?: number } = {}): Read | undefined {
-  const k = playerDesk(seed, year), script = o.script ?? mainScripts(k.evidence, k)[0];
+export function readingOf(seed: string, year: number, way: Way, o: { script?: number; chains?: number; dealt?: number; verbose?: number; desk?: Kept; notebook?: Notebook } = {}): Read | undefined {
+  const k = o.desk ?? playerDesk(seed, year), script = o.script ?? mainScripts(k.evidence, k)[0];
   if (script === undefined) return undefined;
   const st = new Student(k.evidence, k.signs, script, { seed, courage: 0.1 }), l = way === 'none' ? undefined : lessonOf(k, seed, st);
   if (way !== 'none' && !l) return undefined;
-  const notebook = l ? laidBy(l, way as Exclude<Way, 'none'>, seed) : emptyNotebook();
+  const notebook = o.notebook ?? (l ? laidBy(l, way as Exclude<Way, 'none'>, seed) : emptyNotebook());
   const T = performance.now();
   const r = st.tryThis({ notebook, ...(o.chains === undefined ? {} : { chains: o.chains }), ...(o.dealt === undefined ? {} : { dealt: o.dealt }) }).data, ms = performance.now() - T;
   const real = realWords(k, st), { known } = k.truth.open();
@@ -117,7 +123,8 @@ export function readingOf(seed: string, year: number, way: Way, o: { script?: nu
   const uses = new Map(st.whole().entries.flatMap((x) => (st.whole().keys.get(x.key) ?? [x.key]).map((key) => [key, x.count] as const)));
   const all = st.whole().entries.reduce((n, x) => n + x.count, 0), met = new Set<string>();
   for (const q of r.equations) {
-    const x = real.get(q.word), ok = x !== undefined && (q.known !== undefined ? known[q.known] === x.lexeme && x.lexeme >= 0 : x.mound === q.mound);
+    // Who takes "seven" for seven has read it, also where people have another word for it today.
+    const x = real.get(q.word), ok = x !== undefined && (q.known !== undefined ? (known[q.known] === x.lexeme && x.lexeme >= 0) || k.evidence.words[q.known]!.means === x.means : x.mound === q.mound);
     if (q.sure >= 0.5) share[ok ? 0 : 1] += (uses.get(q.word) ?? 0) / all;
     // The spellings of one word are one thing that is said.
     const id = `${q.known}/${q.mound}/${q.sure}`;

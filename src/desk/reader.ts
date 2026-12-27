@@ -102,10 +102,8 @@ export function readTexts(e: Evidence, whole: Whole, pool: Pool, o: ReaderOption
 
   const values: Reading['values'] = new Map();
   laid.types.forEach((t, sign) => {
-    const [a, b] = key.says(sign);
-    if (!a) return;
-    const form = (x: { on: number; vowel: number }): Form => [x.on, x.vowel].filter((c) => c > 0).map((c) => String.fromCharCode(c)).join('') as Form;
-    for (const own of whole.types.get(t) ?? [t]) values.set(own, { form: form(a), sure: a.sure, second: b ? form(b) : ('' as Form) });
+    const [a, b] = key.today(sign);
+    if (a) for (const own of whole.types.get(t) ?? [t]) values.set(own, { form: a.form, sure: a.sure, second: b?.form ?? ('' as Form) });
   });
 
   // The same sounds under other signs.

@@ -9,10 +9,12 @@
  *     how else a sign may look, so that shapes which drifted over centuries are followed from one text to the next.
  *  3. Texts that agree with no standard found the next one: another script, or the same script in another ductus, as ink on
  *     leaves looks beside wedges in clay. Whether two of these are one script shapes cannot tell; words can (`concord.ts`).
+ *     What sits on another sign, as a vowel over a letter, is compared only with what sits there too.
  *  4. What is worn is sorted last, among the signs one expects there. A piece on which nothing is whole goes to the standard
  *     in which most of what is left of it finds a sign that nothing else looks like.
  */
 import { lay, likely, PLAIN, shapeOf, undo, Bearing, blend, type Manner, type Shape } from './shape.ts';
+import { seatsIn } from './texts.ts';
 import type { Evidence, SignList, SignType, SpecimenId, TypeId } from './types.ts';
 
 /** Nats per stroke: up to here two drawings of one hand in one text are one sign. */
@@ -78,7 +80,7 @@ export interface SortOptions {
 
 const apart = (a: Shape, b: Shape, limit: number): number => {
   const n = Math.max(a.n, b.n, 1);
-  return likely(a, b, limit) ? lay(a, b, limit * n).cost / n : 9;
+  return a.seat === b.seat && likely(a, b, limit) ? lay(a, b, limit * n).cost / n : 9;
 };
 
 export function sortSigns(e: Evidence, o: SortOptions = {}): SignList {
@@ -91,6 +93,7 @@ export function sortSigns(e: Evidence, o: SortOptions = {}): SignList {
     p.blocks.forEach((b, block) => {
       const sheet: Sheet = { id: sheets.length, piece: p.id, block, groups: [], manner: PLAIN, plain: [] };
       sheets.push(sheet);
+      for (const [id, seat] of seatsIn(e, b)) if (shapes[id]) shapes[id].seat = seat;
       for (const line of b.lines)
         for (const id of line) {
           const s = shapes[id];
@@ -351,6 +354,7 @@ function join(kinds: Kind[], groups: readonly Group[], texts: number): Kind[] {
 function wornAs(plain: Shape, kind: Kind, whole: number, at?: { v: number }): number {
   let c = Infinity;
   kind.variants.forEach((v, i) => {
+    if (plain.seat !== v.shape.seat) return;
     const x = lay(plain, v.shape).cost - Math.max(0, v.shape.n - plain.n) * 5 * Math.min(0.9, 1.6 * (1 - whole));
     if (x < c) {
       c = x;

@@ -18,7 +18,7 @@ Everything is made on demand from the seed; nothing is stored.
 | `fate.ts` | `Papers`: follows every document through use, sacks, fires, booty, reuse, rubbish and ground to the pieces that are left |
 | `object.ts` | `ObjectMaker`: layout of the text on the object, chiselled names, `objectSpec`, `signs` with their legibility |
 | `index.ts` | `makeRuins(planet, history, corpus, scripts)`; `Country` is the part that needs no documents |
-| `assay.ts`, `notebooks.ts`, `questions.ts` | what a town kept and in which languages; the visitors' word lists (340 to 560 words, the small words among them, topic `small`); the questions of the Institute with their evidence |
+| `assay.ts`, `notebooks.ts`, `questions.ts` | what a town kept and in which languages; the library of the visitors' word lists (340 to 560 words, the small words among them, topic `small`), of which the concession takes some along; the questions of the Institute with their evidence |
 | `concession.ts` | where the Institute gets leave to dig: circles around the last speaker's house, weighed by `MARKS` |
 | `footholds.ts` | words that give themselves away and still live: names of mounds, numbers beside figures, wares beside pictures, measures, dates, titles; what pupils left: how much of a script stands in rows, numbers and wares in lists; `Song`: the rows from the ground beside the one that is still said |
 
@@ -63,6 +63,11 @@ chosen is then looked into (`prove`), and only then come the marks that are `lat
 two mounds at least (1.5; of one school no more than 30 texts count). None of them is a `must`: a world without schools is played without them. The late ones change the score and not the choice; the rhyme and the classes have a say in it. `footholds` takes
 80 texts of each of the two scripts met most, what a player has after five or six summers, and counts different words whose meaning shows without reading (`docs/spec/keys.md`, section 6) and whose child is in
 the mouth of the speaker or in a notebook: ten are enough, thirty are plenty. Every change in `src/ruin` makes all tables anew, half a minute to a minute for each world.
+
+Country and notebooks are chosen together (`pack`, `read` and `makeConcession`). Until December 2026 the notebooks were those of the neighbours of the last speaker, whatever was written in the ground, and in most worlds the greater part
+of the tablets had no kin in any list: at a none of the main script at all, at c 9 %, at b 35 %, at j next to nothing. Nobody could have read them, and no student. Now every language that was lost in the last 650 years lies in the library (`writtenDown`), and
+a circle is weighed with the three to five notebooks that open most of its writing (a daughter counts 1, a language that had parted from that of the text up to 2000 years before 1 to 0.2). The mark "most of the greatest archive in such a language" has the
+greatest weight, because a player reads one script, the one with most texts. In 9 of 11 good worlds of a to z it is 1.00 today, and the two others have 0.87 and more. Nothing in the ground or in the lists was changed for it: only the choice.
 
 ## Commands
 

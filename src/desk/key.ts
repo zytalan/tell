@@ -18,6 +18,8 @@
  *  - The spellings of one word are one witness. What is told goes back to one of them.
  *  - A told word is one witness too, however many words of the texts are taken for it.
  *  - How the sounds have shifted is learnt from all pairs together, the same way under all signs.
+ *  - What kind of script it is comes out as well: whether signs say a vowel with their consonant, or leave it to whoever reads,
+ *    and how many of them close with a second consonant.
  *
  * How well it all goes together (`evidence`) is the test of what was put in: with the right sounds under thirty signs it is
  * clearly higher than with the same sounds under the wrong ones.
@@ -86,11 +88,27 @@ export interface KeyPair {
 
 /** Sounds by quality: vowels without length and nasality. */
 const quality = (c: number): number => { const id = c & SEG_MASK; return has(id, 'syllabic') ? id & ~3 : id; };
-/** Kinds of places: a consonant at the beginning of a word or later, a vowel within it or at its end. */
-const TABLES = [FIRST, LATER, WITHIN, LAST] as const;
-const KINDS = 4;
+/** Kinds of places: a consonant at the beginning of a word or later, a vowel within it or at its end, and a second consonant behind the vowel. */
+const TABLES = [FIRST, LATER, WITHIN, LAST, LATER] as const;
+const KINDS = TABLES.length;
+const CLOSE = 4;
+/** The parts of what a sign says: a consonant, a vowel, a consonant behind it. */
+const PARTS = 3;
+const PART_OF = [0, 0, 1, 1, 2] as const;
+/** The place of a vowel that is in the word and that no sign writes. It teaches nothing. */
+const OPEN = -1;
 /** So many sounds a language may have here. */
 const W = 64;
+/** Words of more signs are not looked at, and so many places for sounds a word may have. */
+const LONGEST = 12;
+const SLOTS = 4 * LONGEST + 2;
+/** A place where a sound is as unlikely as this is left out. */
+const HARDLY = 0.015;
+/** Before anything is known, the shares of signs that say nothing in this part, that leave it open, and that say something: in a script of syllables, and the vowels in one of letters. */
+const SHARES = [[0.14, 0, 0.86], [0.07, 0.03, 0.9], [0.94, 0, 0.06]] as const;
+const LETTERS = [0.2, 0.7, 0.1] as const;
+/** For how many signs that knowledge stands. */
+const SCRIPT = 6;
 /** Signs behind the part of a word that lives on: endings. */
 const TAIL = [0.6, 0.24, 0.11, 0.05] as const;
 /** The chance that an opening sign does not belong to the word that is known, beside what is known of class signs. */
@@ -100,6 +118,8 @@ const SHAPE = 3;
 /** For how many signs the general knowledge of sounds stands, and for how many words what is known of all signs. */
 const LAW = 1.5;
 const SIGN = 8;
+/** How often a name that begins with a vowel, a consonant and a vowel has only got the first of them in the mouths of those who say it: *i-ru* for "ru". */
+const GROWN = 0.7;
 /** No sound is excluded: hearing, spelling, sorting go wrong. */
 const ASTRAY = 0.06;
 /** What odds are not worth a look; and from which chance on a meaning is looked at whatever the odds are, for what is known to mean "two" is a word for two before one sign of it is read. */
@@ -124,7 +144,16 @@ interface Voice {
   vowel: boolean[];
   common: Float64Array;
   words: Uint8Array[];
+  /** The share of its words that begin with a vowel; and what stands behind a consonant, within a word and at its end, where nobody has written a vowel. */
+  starts: number;
+  open: readonly [Open, Open];
   tree: Tree;
+}
+
+interface Open {
+  /** Of nothing and of each vowel; and ln of that, with room for what goes astray. */
+  chances: Float64Array;
+  nats: Float64Array;
 }
 
 /** The words of a list by their sounds: words that begin alike share the beginning. In the order of a walk that goes down first. */
@@ -142,6 +171,12 @@ interface Tree {
   items: (readonly number[])[];
   /** What the best way down from here can still be worth. */
   best: Float64Array;
+}
+
+/** What a sign is given to say: per part the shares of the sounds, 0 for none. */
+interface Told {
+  parts: readonly Float64Array[];
+  sure: number;
 }
 
 interface Held {
@@ -169,14 +204,14 @@ export class Key {
   /** Per list and kind what each sign says in words, worked out when it is asked for. */
   private readonly rows: Float64Array[];
   private readonly fresh: Uint8Array[];
-  /** Per sign the chances of the consonants and of the vowels of the rhyme. */
-  private readonly on: Float64Array;
-  private readonly vowel: Float64Array;
+  /** Per part and sign the chances of the sounds of the rhyme: 0 says nothing, and the last one stands for a vowel that is left open. */
+  private readonly says: Float64Array[];
   private readonly known: Uint8Array;
-  /** Per sign what it is given to say, consonant and vowel, and how surely: 0 where nothing is given. */
-  private readonly givenOn: Uint8Array;
-  private readonly givenVowel: Uint8Array;
-  private readonly givenSure: Float64Array;
+  /** Per sign what it is given to say. */
+  private told: (Told | undefined)[] = [];
+  /** Per part the shares of signs that say nothing, that leave it open, that say something: what kind of script it is. */
+  private readonly shares: [number, number, number][] = [];
+  private kindOfScript: readonly (readonly [number, number, number])[] = SHARES;
   private readonly clans: { words: number[]; texts: number[] }[] = [];
   private readonly held: (Held | undefined)[];
   /** Per root the told word that it is, whatever that means: words that mean two things are two roots and one witness. */
@@ -197,14 +232,16 @@ export class Key {
   /** Sums over the states that count. */
   private states = 0;
   private readonly sums: Map<number, number>[];
-  private readonly sumOn: Float64Array;
-  private readonly sumVowel: Float64Array;
+  private readonly saidSum: Float64Array[];
   /** ln of the odds of the present state against texts and lists that have nothing to do with each other, roughly. To be compared with that of other states of the same desk. */
   evidence = 0;
 
-  private readonly column: Float64Array[] = Array.from({ length: 24 }, () => new Float64Array(2 * W));
-  private readonly slot = new Float64Array(2 * W * W);
-  private readonly over = new Float64Array(2 * W);
+  private readonly column: Float64Array[] = Array.from({ length: 24 }, () => new Float64Array(SLOTS + 1));
+  /** The places for sounds of the word at hand: per place the chances of the sounds, what kind of place it is, under which sign; and per sign behind which place it is over. */
+  private readonly slot = new Float64Array(SLOTS * W);
+  private readonly kindAt = new Int8Array(SLOTS);
+  private readonly signAt = new Uint8Array(SLOTS);
+  private readonly endAt = new Uint8Array(LONGEST + 1);
   private readonly odds: Float64Array[];
   private readonly touched: number[][];
 
@@ -217,7 +254,7 @@ export class Key {
     this.n = n;
     let c = 0, v = 0;
     for (let i = 1; i < n; i++) [vowel[i] ? (v += common[i]!) : (c += common[i]!)];
-    this.base = Float64Array.from({ length: n }, (_, i) => (i === 0 ? 0 : vowel[i] ? (0.93 * common[i]!) / v : (0.86 * common[i]!) / c));
+    this.base = Float64Array.from({ length: n }, (_, i) => (i === 0 ? 0 : common[i]! / (vowel[i] ? v : c)));
     const echo = TABLES.map((t, kind) => answers(this.mine, this.mine, t, kind, true));
     const kin = new Map<string, Kinship>();
     this.voices.forEach((x, i) => this.voices.forEach((y, j) => { if (i < j || (x === this.mine && i !== j)) kin.set(`${i} ${j}`, kinship(x, b.lists[i]!, y, b.lists[j]!)); }));
@@ -233,9 +270,8 @@ export class Key {
     this.found = this.general.map(() => new Float64Array(b.signs * W));
     this.rows = this.general.map(() => new Float64Array(b.signs * W));
     this.fresh = this.general.map(() => new Uint8Array(b.signs));
-    [this.on, this.vowel, this.sumOn, this.sumVowel] = [0, 0, 0, 0].map(() => new Float64Array(b.signs * n)) as [Float64Array, Float64Array, Float64Array, Float64Array];
+    [this.says, this.saidSum] = [0, 0].map(() => Array.from({ length: PARTS }, () => new Float64Array(b.signs * (n + 1)))) as [Float64Array[], Float64Array[]];
     this.known = new Uint8Array(b.signs);
-    [this.givenOn, this.givenVowel, this.givenSure] = [new Uint8Array(b.signs), new Uint8Array(b.signs), new Float64Array(b.signs)];
     this.tongue = b.lists.map(() => new Float64Array(b.texts));
     b.words.forEach((w, i) => { const x = (this.clans[w.clan] ??= { words: [], texts: [] }); x.words.push(i); x.texts.push(...w.texts); });
     this.held = this.clans.map(() => undefined);
@@ -260,8 +296,11 @@ export class Key {
     for (const f of found) f.fill(0);
     b.lists.forEach((l, i) => this.tongue[i]!.fill(l.own ? 0.5 : 0.3));
     this.laws.forEach((law, k) => law.set(this.general[k]!));
-    this.givenSure.fill(0);
-    for (const { sign, form, sure } of given) [[this.givenOn[sign], this.givenVowel[sign]], this.givenSure[sign]] = [said(form, this.mine), sure];
+    this.told = [];
+    for (const { sign, form, sure } of given) this.told[sign] = { parts: partsOf(form, this.mine), sure };
+    const letters = lettersBy(given, this.mine);
+    this.kindOfScript = SHARES.map((x, part) => (part === 1 ? (x.map((y, i) => (1 - letters) * y + letters * LETTERS[i]!) as [number, number, number]) : x));
+    this.kindOfScript.forEach((x, part) => (this.shares[part] = [...x]));
     this.settle();
   }
 
@@ -282,77 +321,91 @@ export class Key {
   private settle(): void {
     this.laws.forEach((law, k) => {
       const to = this.voices[Math.floor(k / KINDS)]!, out = this.nats[k]!;
-      for (let i = 0; i < law.length; i++) { const x = i % to.n; out[i] = dlog((1 - ASTRAY) * law[i]! + ASTRAY * (x === 0 ? 0.15 : 0.85 * to.common[x]!) + 1e-9); }
+      for (let i = 0; i < law.length; i++) out[i] = dlog((1 - ASTRAY) * law[i]! + astray(to, k % KINDS, i % to.n) + 1e-9);
     });
     for (let t = 0; t < this.b.signs; t++) this.forget(t);
   }
 
-  /** The chances of what a sign says, in the sounds of the rhyme: what it is likely to say anyway, what words have shown under it, and what it is given to say. */
-  private think(t: number, vowels: boolean, out: Float64Array): void {
-    const { n, base } = this, { vowel } = this.mine;
-    const sure = this.givenSure[t]!, says = (vowels ? this.givenVowel : this.givenOn)[t]!;
-    for (let c = 0; c < n; c++) {
-      const p = c === 0 ? (vowels ? 0.07 : 0.14) : vowel[c] === vowels ? base[c]! + 1e-6 : 0;
-      out[c] = p === 0 ? -Infinity : dlog((c === says ? sure : 0) + (1 - sure) * p);
+  /**
+   * The chances of what a sign says in one part, in the sounds of the rhyme: what signs of this script say anyway, what words
+   * have shown under it, and what it is given to say.
+   */
+  private think(t: number, part: number, out: Float64Array): void {
+    const { n, base } = this, { vowel } = this.mine, vowels = part === 1, [none, open, some] = this.shares[part]!;
+    const told = this.told[t], sure = told?.sure ?? 0, says = told?.parts[part];
+    // Nobody can say a consonant without a vowel. So the vowel of a name tells as much as vowels tell in this script, unless the sign is that of a vowel.
+    const plain = vowels && told ? (says![0]! > 0.5 ? 1 : told.parts[0]![0]!) : 1;
+    for (let c = 0; c <= n; c++) {
+      const usual = c === 0 ? none : c === n ? open : vowel[c] === vowels ? some * base[c]! + 1e-6 : 0;
+      let p = usual;
+      if (told) {
+        const s = c < n ? says![c]! : 0;
+        p = plain * (sure * s + (1 - sure) * usual) + (1 - plain) * (c === 0 || c === n ? usual : some * sure * s + (1 - sure) * usual);
+      }
+      out[c] = p > 0 ? dlog(p) : -Infinity;
     }
-    for (let l = 0; l < this.voices.length; l++) for (let k = vowels ? 2 : 0; k < (vowels ? 4 : 2); k++) {
-      const to = this.voices[l]!, had = this.found[l * KINDS + k]!, nats = this.nats[l * KINDS + k]!;
+    for (let k = 0; k < this.found.length; k++) {
+      if (PART_OF[k % KINDS] !== part) continue;
+      const to = this.voices[Math.floor(k / KINDS)]!, had = this.found[k]!, nats = this.nats[k]!, free = vowels ? to.open[k % KINDS === 3 ? 1 : 0]! : undefined;
       for (let x = 0; x < to.n; x++) {
         const m = had[t * W + x]!;
         if (m <= 0) continue;
         // The tenth word that shows the same under one sign says little more than the third.
         const w = Math.min(m, 1 + 0.5 * (m - 1), 4);
         for (let c = 0; c < n; c++) out[c]! += w * nats[c * to.n + x]!;
+        if (free) out[n]! += w * free.nats[x]!;
       }
     }
     let top = -Infinity, sum = 0;
-    for (let c = 0; c < n; c++) if (out[c]! > top) top = out[c]!;
-    for (let c = 0; c < n; c++) sum += out[c] = out[c]! < top - 14 ? 0 : dexp(out[c]! - top);
-    for (let c = 0; c < n; c++) out[c]! /= sum;
+    for (let c = 0; c <= n; c++) if (out[c]! > top) top = out[c]!;
+    for (let c = 0; c <= n; c++) sum += out[c] = out[c]! < top - 14 ? 0 : dexp(out[c]! - top);
+    for (let c = 0; c <= n; c++) out[c]! /= sum;
   }
 
   /** What a sign says in the words of a list at such a place. */
   private row(k: number, t: number): Float64Array {
     const at = t * W, rows = this.rows[k]!;
     if (this.fresh[k]![t]) return rows.subarray(at, at + W);
-    const { n } = this;
+    const { n } = this, Y = n + 1;
     if (!this.known[t]) {
-      this.think(t, false, this.on.subarray(t * n, t * n + n) as Float64Array);
-      this.think(t, true, this.vowel.subarray(t * n, t * n + n) as Float64Array);
+      this.says.forEach((q, part) => this.think(t, part, q.subarray(t * Y, t * Y + Y) as Float64Array));
       this.known[t] = 1;
     }
-    const to = this.voices[Math.floor(k / KINDS)]!, vowels = k % KINDS > 1, law = this.laws[k]!, had = this.found[k]!, q = vowels ? this.vowel : this.on;
+    const to = this.voices[Math.floor(k / KINDS)]!, kind = k % KINDS, vowels = PART_OF[kind] === 1, law = this.laws[k]!, had = this.found[k]!, q = this.says[PART_OF[kind]!]!;
     const out = rows.subarray(at, at + W);
     out.fill(0);
     for (let c = 0; c < n; c++) {
-      const s = q[t * n + c]!;
+      const s = q[t * Y + c]!;
       if (s < 1e-3) continue;
       for (let x = 0; x < to.n; x++) out[x]! += s * law[c * to.n + x]!;
     }
+    const open = q[t * Y + n]!;
+    if (open > 1e-3) { const { chances } = to.open[kind === 3 ? 1 : 0]!; for (let x = 0; x < to.n; x++) out[x]! += open * chances[x]!; }
     let sum = 0;
     for (let x = 0; x < to.n; x++) sum += had[at + x]!;
     for (let x = 0; x < to.n; x++) {
       const p = (SIGN * out[x]! + had[at + x]!) / (SIGN + sum);
-      out[x] = x > 0 && to.vowel[x] !== vowels ? 0 : (1 - ASTRAY) * p + ASTRAY * (x === 0 ? 0.15 : 0.85 * to.common[x]!);
+      out[x] = x > 0 && to.vowel[x] !== vowels ? 0 : (1 - ASTRAY) * p + astray(to, kind, x);
     }
     this.fresh[k]![t] = 1;
     return out;
   }
 
-  /** How the sounds have shifted, by all pairs of the moment. Every sign has one voice, however many words it stands in. */
+  /** How the sounds have shifted, by all pairs of the moment, and what kind of script it is. Every sign has one voice, however many words it stands in. */
   private shift(): void {
-    const { n } = this, { signs } = this.b;
+    const { n } = this, { signs } = this.b, Y = n + 1, met = new Uint8Array(signs);
     this.general.forEach((general, k) => {
-      const to = this.voices[Math.floor(k / KINDS)]!, had = this.found[k]!, out = this.laws[k]!, vowels = k % KINDS > 1, q = vowels ? this.vowel : this.on;
+      const to = this.voices[Math.floor(k / KINDS)]!, had = this.found[k]!, out = this.laws[k]!, q = this.says[PART_OF[k % KINDS]!]!;
       for (let i = 0; i < out.length; i++) out[i] = LAW * general[i]!;
       for (let t = 0; t < signs; t++) {
         let sum = 0;
         for (let x = 0; x < to.n; x++) sum += had[t * W + x]!;
         if (sum === 0) continue;
         this.row(k, t);
+        met[t] = 1;
         const w = Math.min(2, sum) / sum;
         for (let c = 0; c < n; c++) {
-          const s = q[t * n + c]!;
+          const s = q[t * Y + c]!;
           if (s < 0.02) continue;
           for (let x = 0; x < to.n; x++) out[c * to.n + x]! += w * s * had[t * W + x]!;
         }
@@ -362,6 +415,12 @@ export class Key {
         for (let x = 0; x < to.n; x++) sum += out[c * to.n + x]!;
         if (sum > 0) for (let x = 0; x < to.n; x++) out[c * to.n + x]! /= sum;
       }
+    });
+    this.shares.forEach((share, part) => {
+      const usual = this.kindOfScript[part]!, q = this.says[part]!;
+      let [none, open, all] = [SCRIPT * usual[0], SCRIPT * usual[1], SCRIPT];
+      for (let t = 0; t < signs; t++) if (met[t]) [none, open, all] = [none + q[t * Y]!, open + q[t * Y + n]!, all + 1];
+      [share[0], share[1], share[2]] = [none / all, open / all, 1 - (none + open) / all];
     });
     this.settle();
   }
@@ -383,7 +442,7 @@ export class Key {
     if (!count) return;
     this.states++;
     for (let t = 0; t < this.b.signs; t++) this.row(0, t);
-    for (let i = 0; i < this.on.length; i++) [this.sumOn[i]! += this.on[i]!, this.sumVowel[i]! += this.vowel[i]!];
+    this.says.forEach((q, part) => { const sum = this.saidSum[part]!; for (let i = 0; i < q.length; i++) sum[i]! += q[i]!; });
   }
 
   /** One word is rubbed out, looked at and written in again. */
@@ -497,7 +556,7 @@ export class Key {
       const mine = this.clans[g]!.words, odds = mine.map((i) => this.one(list, this.b.words[i]!, item));
       if (odds.every((x) => !(x > 0))) continue;
       const w = this.b.words[mine[this.rng.weighted(odds)]!]!;
-      this.teach(list, w, item, (at, kind, sound) => void lessons.add(((list * KINDS + kind) * this.b.signs + w.signs[at]!) * W + sound), (x) => this.rng.weighted(x));
+      this.teach(list, w, item, (at, kind, sound) => { if (kind !== OPEN) lessons.add(((list * KINDS + kind) * this.b.signs + w.signs[at]!) * W + sound); }, (x) => this.rng.weighted(x));
     }
     this.held[g] = { root, by, lessons: [...lessons] };
     const id = this.witness[root]!, said = this.taught[id]!;
@@ -509,21 +568,34 @@ export class Key {
     }
   }
 
-  /** The signs of a word as slots, a consonant and a vowel each, from `head` on: chances of each sound, 0 for none. */
+  /** The places for sounds under the signs of a word, from `head` on: how many there are. Those behind which a sign is over are in `endAt`. */
   private slots(l: number, w: KeyWord, head: number): number {
-    const S = w.signs.length;
+    const S = w.signs.length, { slot } = this, { starts, open } = this.voices[l]!, vowels = this.says[1]!, Y = this.n + 1;
     let k = 0;
+    const put = (row: Float64Array, kind: number, i: number): void => { slot.set(row, k * W); this.kindAt[k] = kind; this.signAt[k++] = i; };
+    const free = (chance: number, i: number): void => {
+      if (chance * (1 - open[0]!.chances[0]!) < HARDLY) return;
+      const { chances } = open[0]!, at = k * W;
+      slot.fill(0, at, at + W);
+      for (let x = 0; x < chances.length; x++) slot[at + x] = chance * chances[x]! + (x === 0 ? 1 - chance : 0);
+      this.kindAt[k] = OPEN;
+      this.signAt[k++] = i;
+    };
+    // Where vowels are not written, words may begin with one all the same.
+    free(this.shares[1]![1] * starts, head);
+    this.endAt[0] = 0;
     for (let i = head; i < S; i++) {
-      this.slot.set(this.row(l * KINDS + (i === head ? 0 : 1), w.signs[i]!), k++ * W);
-      this.slot.set(this.row(l * KINDS + (i === S - 1 ? 3 : 2), w.signs[i]!), k++ * W);
+      const t = w.signs[i]!;
+      put(this.row(l * KINDS + (i === head ? 0 : 1), t), i === head ? 0 : 1, i);
+      put(this.row(l * KINDS + (i === S - 1 ? 3 : 2), t), i === S - 1 ? 3 : 2, i);
+      const close = this.row(l * KINDS + CLOSE, t), second = 1 - close[0]!;
+      if (second > HARDLY) {
+        put(close, CLOSE, i);
+        free(second * vowels[t * Y + Y - 1]!, i);
+      }
+      this.endAt[i - head + 1] = k;
     }
     return k;
-  }
-
-  /** Where the word may be over: how likely, per slot that has been used up. */
-  private ends(K: number): void {
-    this.over.fill(0, 0, K + 1);
-    for (let left = 0; left < TAIL.length && K - 2 * left > 0; left++) this.over[K - 2 * left] = TAIL[left]!;
   }
 
   private heads(w: KeyWord): [number, number][] {
@@ -534,11 +606,10 @@ export class Key {
   /** The odds of one spelling with all words of a list, a share of them added to the odds of the word. */
   private weigh(l: number, w: KeyWord, spellings: number): void {
     const { tree } = this.voices[l]!, { size, sound, depth, skip, one, more, end, items, best } = tree;
-    const odds = this.odds[l]!, touched = this.touched[l]!, { slot, over, column } = this;
-    if (w.signs.length > 12) return;
+    const odds = this.odds[l]!, touched = this.touched[l]!, { slot, endAt, column } = this;
+    if (w.signs.length > LONGEST) return;
     for (const [head, h] of this.heads(w)) {
-      const K = this.slots(l, w, head), scale = h / spellings;
-      this.ends(K);
+      const K = this.slots(l, w, head), S = w.signs.length - head, scale = h / spellings;
       const first = column[0]!;
       first[0] = 1;
       for (let k = 1; k <= K; k++) first[k] = first[k - 1]! * slot[(k - 1) * W]!;
@@ -554,7 +625,7 @@ export class Key {
         if (top * best[q]! < LEAST) { q = skip[q]!; continue; }
         if (end[q]! > 0) {
           let s = 0;
-          for (let k = K; k > 0 && k > K - 2 * TAIL.length; k -= 2) s += over[k]! * now[k]!;
+          for (let over = 0; over < TAIL.length && over < S; over++) s += TAIL[over]! * now[endAt[S - over]!]!;
           s *= end[q]! * scale;
           if (s > 0.05) for (const i of items[q]!) {
             if (odds[i] === 0) touched.push(i);
@@ -568,14 +639,16 @@ export class Key {
 
   /** The odds of one spelling with one told word. */
   private one(l: number, w: KeyWord, item: number): number {
+    if (w.signs.length > LONGEST) return 0;
     let sum = 0;
     for (const [head, h] of this.heads(w)) { const c = this.lattice(l, w, item, head); sum += h * c.total; }
     return sum;
   }
 
   private lattice(l: number, w: KeyWord, item: number, head: number): { f: Float64Array; K: number; m: number; total: number; one: Float64Array; more: Float64Array; ends: Float64Array } {
-    const v = this.voices[l]!, x = v.words[item]!, m = x.length, K = this.slots(l, w, head), { slot } = this;
-    this.ends(K);
+    const v = this.voices[l]!, x = v.words[item]!, m = x.length, K = this.slots(l, w, head), S = w.signs.length - head, { slot } = this;
+    const ends = new Float64Array(K + 1);
+    for (let over = 0; over < TAIL.length && over < S; over++) ends[this.endAt[S - over]!] = TAIL[over]!;
     const [one, more, end] = steps(v, x), f = new Float64Array((m + 1) * (K + 1));
     f[0] = 1;
     for (let j = 0; j <= m; j++) for (let k = j === 0 ? 1 : 0; k <= K; k++) {
@@ -585,7 +658,6 @@ export class Key {
       if (k > 0 && j > 0) s += f[(j - 1) * (K + 1) + k]! * more[j - 1]!;
       f[j * (K + 1) + k] = s;
     }
-    const ends = this.over.slice(0, K + 1);
     let total = 0;
     for (let k = 1; k <= K; k++) total += ends[k]! * f[m * (K + 1) + k]!;
     return { f, K, m, total: total * end, one, more, ends };
@@ -593,7 +665,7 @@ export class Key {
 
   /** One way in which the sounds of the told word lie on the signs, from the end on, as `pick` says. `tell`: which sign of the word, kind of place, sound (0 for none). */
   private teach(l: number, w: KeyWord, item: number, tell: (at: number, kind: number, sound: number) => void, pick: (chances: number[]) => number): void {
-    const heads = this.heads(w), S = w.signs.length;
+    const heads = this.heads(w);
     const [head] = heads[pick(heads.map(([d, h]) => h * this.lattice(l, w, item, d).total))]!;
     const { f, K, m, one, more, ends } = this.lattice(l, w, item, head);
     const x = this.voices[l]!.words[item]!, { slot } = this, Y = K + 1;
@@ -604,8 +676,7 @@ export class Key {
       const extra = j > 0 ? f[(j - 1) * Y + k]! * more[j - 1]! : 0;
       const way = pick([none, here, extra]);
       if (way === 2) { j--; continue; }
-      const i = head + ((k - 1) >> 1), kind = (k - 1) % 2 === 1 ? (i === S - 1 ? 3 : 2) : k === 1 ? 0 : 1;
-      tell(i, kind, way === 1 ? x[j - 1]! : 0);
+      tell(this.signAt[k - 1]!, this.kindAt[k - 1]!, way === 1 ? x[j - 1]! : 0);
       if (way === 1) j--;
       k--;
     }
@@ -618,12 +689,17 @@ export class Key {
     return this.sums.flatMap((s, clan) => [...s].flatMap(([root, n]) => (n > least * this.states ? [{ clan, root, sure: n / this.states }] : []))).sort((a, b) => b.sure - a.sure || a.clan - b.clan || a.root - b.root);
   }
 
-  /** What a sign says today, the likeliest first. */
-  says(sign: number, most = 3): { on: number; vowel: number; sure: number }[] {
-    const { n } = this, { ids } = this.mine, N = Math.max(1, this.states);
-    const top = (q: Float64Array): [number, number][] => Array.from({ length: n }, (_, c): [number, number] => [c, q[sign * n + c]! / N]).sort((a, b) => b[1] - a[1]).slice(0, most);
-    const out = top(this.sumOn).flatMap(([c, p]) => top(this.sumVowel).map(([v, q]) => ({ on: c === 0 ? 0 : ids[c]!, vowel: v === 0 ? 0 : ids[v]!, sure: p * q })));
-    return out.sort((a, b) => b.sure - a.sure).slice(0, most);
+  /** What a sign says today, the likeliest first. A vowel that the sign leaves open is not said. */
+  today(sign: number, most = 3): { form: Form; sure: number }[] {
+    const { n, saidSum } = this, { ids } = this.mine, Y = n + 1, N = Math.max(1, this.states);
+    const top = (part: number): [string, number][] => {
+      const by = new Map<string, number>();
+      for (let c = 0; c < Y; c++) { const s = c > 0 && c < n ? String.fromCharCode(ids[c]!) : ''; by.set(s, (by.get(s) ?? 0) + saidSum[part]![sign * Y + c]! / N); }
+      return [...by].sort((a, b) => b[1] - a[1]).slice(0, most);
+    };
+    const [on, vowel, close] = [top(0), top(1), top(2)], by = new Map<string, number>();
+    for (const [a, p] of on) for (const [b, q] of vowel) for (const [c, r] of close) by.set(a + b + c, (by.get(a + b + c) ?? 0) + p * q * r);
+    return [...by].map(([form, sure]) => ({ form: form as Form, sure })).sort((a, b) => b.sure - a.sure).slice(0, most);
   }
 
   /** How a told word lies along the signs of a word of the texts: per sign the sounds that come from it, in the likeliest way as things stand now. */
@@ -678,10 +754,28 @@ function voiceOf(l: KeyList, more: readonly Form[]): Voice {
       step[a * n + b] = (step[a * n + b]! + 6 * Math.max(kin, 1e-5)) / (all + 6);
     }
   }
-  const v = { n, at, ids, vowel, common, words, step, tree: undefined as unknown as Tree };
+  const v = { n, at, ids, vowel, common, words, step, starts: (words.filter((w) => vowel[w[0]!]).length + 1) / (words.length + 4), open: [openOf(words, vowel, common, false), openOf(words, vowel, common, true)] as const, tree: undefined as unknown as Tree };
   v.tree = treeOf(v);
   return v;
 }
+
+/** What follows a consonant in the words of a list: within them, or behind the last consonant. */
+function openOf(words: readonly Uint8Array[], vowel: readonly boolean[], common: Float64Array, last: boolean): Open {
+  const n = common.length;
+  let none = 1, all = 3;
+  for (const w of words) {
+    let end = w.length - 1;
+    while (end >= 0 && vowel[w[end]!]) end--;
+    for (let i = last ? Math.max(0, end) : 0; last ? i === end : i < end; i++) if (!vowel[w[i]!]) { all++; if (i + 1 >= w.length || !vowel[w[i + 1]!]) none++; }
+  }
+  let sum = 0;
+  for (let x = 1; x < n; x++) if (vowel[x]) sum += common[x]!;
+  const chances = Float64Array.from({ length: n }, (_, x) => (x === 0 ? none / all : vowel[x] ? ((1 - none / all) * common[x]!) / sum : 0));
+  return { chances, nats: chances.map((p, x) => dlog((1 - ASTRAY) * p + ASTRAY * (x === 0 ? 0.15 : 0.85 * common[x]!) + 1e-9)) };
+}
+
+/** Where hearing, spelling or sorting have gone wrong: any sound of the language, or none. */
+const astray = (to: Voice, kind: number, x: number): number => { const none = kind === CLOSE ? 0.9 : 0.15; return ASTRAY * (x === 0 ? none : (1 - none) * to.common[x]!); };
 
 function treeOf(v: Voice & { step: Float64Array }): Tree {
   interface Node { sound: number; depth: number; next: Map<number, Node>; items: number[] }
@@ -841,20 +935,47 @@ function through(a: Float64Array, b: Float64Array, from: number, by: number, to:
   return out;
 }
 
-/** What a syllable, or the name of a letter, says of its sign: the first vowel, and the consonant before it. */
-function said(f: Form, v: Voice): [on: number, vowel: number] {
-  let on = 0;
-  for (let i = 0; i < f.length; i++) {
-    const x = v.at.get(quality(f.charCodeAt(i))) ?? 0;
-    if (x > 0 && v.vowel[x]) return [on, x];
-    on ||= x;
+/**
+ * What a syllable, or the name of a letter, says of its sign: a consonant, the vowel behind it, and a second consonant. A name
+ * that begins with a vowel and goes on may be that of a sign for "ir"; more often it is "ru", to which a vowel has grown.
+ */
+function partsOf(f: Form, v: Voice): Float64Array[] {
+  const xs = Array.from(f, (c) => v.at.get(quality(c.charCodeAt(0))) ?? 0).filter((x) => x > 0), out = Array.from({ length: PARTS }, () => new Float64Array(v.n));
+  const read = (from: number, share: number): void => {
+    let i = from;
+    while (i < xs.length && !v.vowel[xs[i]!]) i++;
+    let c = i + 1;
+    while (c < xs.length && v.vowel[xs[c]!]) c++;
+    const on = i > from ? xs[from]! : 0, close = xs[c] ?? 0;
+    const grown = on === 0 && close > 0 && xs.slice(c + 1).some((x) => v.vowel[x]) ? share * GROWN : 0;
+    if (grown > 0) read(c, grown);
+    for (const [part, x] of [on, xs[i] ?? 0, close].entries()) out[part]![x]! += share - grown;
+  };
+  read(0, 1);
+  return out;
+}
+
+/**
+ * How likely it is that a script leaves its vowels open, by the names of its signs. Where a sign says "ka" and another "ki",
+ * their names do too. Letters are called by whatever vowel one says with a consonant, and that is the same one for all.
+ */
+function lettersBy(given: readonly Given[], v: Voice): number {
+  const n = new Map<number, number>();
+  let all = 0, usual = 0, sum = 0;
+  for (let x = 1; x < v.n; x++) if (v.vowel[x]) sum += v.common[x]!;
+  for (const { form } of given) {
+    const i = Array.from(form).findIndex((c) => has(c.charCodeAt(0), 'syllabic')), x = i > 0 ? (v.at.get(quality(form.charCodeAt(i))) ?? 0) : 0;
+    if (x > 0) [all, usual] = [n.set(x, (n.get(x) ?? 0) + 1) && all + 1, usual + dlog(v.common[x]! / sum)];
   }
-  return [on, 0];
+  const [x, most] = [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] ?? [0, 0];
+  if (x === 0) return 0.25;
+  const same = most * dlog(0.9 + (0.1 * v.common[x]!) / sum) + (all - most) * dlog(0.05) - dlog(n.size + 1);
+  return 1 / (1 + 3 * dexp(usual - same));
 }
 
 /** What a sound of the rhyme answers to in the words of a list, before anything has been found: as counted over other languages if both are said by the same people, by likeness if not. */
 function answers(from: Voice, to: Voice, counted: readonly EchoRow[], kind: number, own: boolean): Float64Array {
-  const vowels = kind > 1, out = new Float64Array(from.n * to.n);
+  const vowels = PART_OF[kind] === 1, out = new Float64Array(from.n * to.n);
   const rows = new Map(counted.map((r) => [r[0], r]));
   const same = own ? (kind === 0 ? 0.95 : kind === 3 ? 0.85 : 0.74) : kind === 0 ? 0.62 : 0.5;
   const gone = own ? (kind === 0 ? 0.01 : 0.08) : kind === 0 ? 0.04 : 0.12;

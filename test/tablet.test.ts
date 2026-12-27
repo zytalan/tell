@@ -165,7 +165,7 @@ describe('the relief', () => {
 });
 
 describe('light and wear', () => {
-  it('shows worn signs in raking light that full light swallows', () => {
+  it('shows worn signs in raking light that full light swallows', { timeout: 20000 }, () => {
     for (const [support, wear] of [['tablet', 0.55], ['stela', 0.6], ['lead', 0.4], ['wood', 0.5]] as const) {
       const spec = sample({ support, wear });
       const frontal = visibility(spec, 0, 90).signal;

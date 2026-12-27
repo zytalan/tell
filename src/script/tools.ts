@@ -671,7 +671,17 @@ export function shaped(ls: readonly Limb[], tool: Tool, style: Style, strict: nu
   // What belongs together is seen before it is broken up into wedges, not after.
   const first = tool === 'reed-clay' ? tidy(ls.map((l) => straight(l, style, 0.05))) : regular(ls, tool, style, strict);
   if (tool !== 'reed-clay' && effort(first, tool) <= room) return first;
-  return regular(reduce(first, tool, style, room), tool, style, strict);
+  const out = regular(reduce(first, tool, style, room), tool, style, strict);
+  // Two strokes along each other are one line there and back, of which no wedge would be left. It is one stroke.
+  return out.length > 0 || ls.length === 0 ? out : regular([across(ls)], tool, style, strict);
+}
+
+/** The line between the two corners that lie farthest apart. */
+function across(ls: readonly Limb[]): Limb {
+  const at = ls.flatMap((l) => Array.from({ length: l.n.length / 2 }, (_, i) => [l.n[2 * i]!, l.n[2 * i + 1]!] as const));
+  let best = [at[0]!, at[0]!], far = -1;
+  for (const a of at) for (const b of at) { const d = (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]); if (d > far) [best, far] = [[a, b], d]; }
+  return line(...best[0]!, ...best[1]!);
 }
 
 /**

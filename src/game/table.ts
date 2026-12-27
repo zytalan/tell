@@ -8,7 +8,6 @@ import { dcos, dsin } from '../kernel/dmath.ts';
 import { Assay } from '../ruin/assay.ts';
 import { makeConcession } from '../ruin/concession.ts';
 import { makeRuins, type Tells } from '../ruin/index.ts';
-import { makeNotebooks } from '../ruin/notebooks.ts';
 import { makeQuestions } from '../ruin/questions.ts';
 import type { Concession, FieldNotebook, Find, Layer, Question, Site, SiteId, Trench } from '../ruin/types.ts';
 import { makeSpeaker, relicsOf } from '../speaker/index.ts';
@@ -187,8 +186,7 @@ export function makeTable(world: World, o: TableOptions = {}, report: Report = s
   let { chosen } = o;
   if (!chosen) {
     report({ stage: 'table', frac: 0, note: 'Reading what is left' });
-    const notebooks = makeNotebooks(assay);
-    const concession = makeConcession(assay, notebooks, relicsOf(world));
+    const { concession, notebooks } = makeConcession(assay, relicsOf(world));
     report({ stage: 'table', frac: 0.6, note: 'Asking the questions' });
     chosen = { notebooks, concession, questions: makeQuestions(assay, concession, notebooks) };
   }

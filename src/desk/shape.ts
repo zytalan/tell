@@ -22,7 +22,14 @@ export interface Shape {
   sum: Float32Array;
   /** Strokes that run so that either end might be called the first. */
   either: Uint8Array;
+  /** Where it sits, if it is a mark on another sign (`seatsIn`). Such marks are compared only with those that sit there too. */
+  seat?: Seat;
 }
+
+export type Seat = 'over' | 'under' | 'beside';
+
+/** The same drawing in another shape sits where it sat. */
+const seatedAs = (made: Shape, s: Shape): Shape => (s.seat ? { ...made, seat: s.seat } : made);
 
 /** A hand, as what it does to a sign: `x' = a x + b y + c w`, `y' = d x + e y + f w` with `w = 1 - 4 y y`, which moves the middle and leaves the ends. */
 export type Manner = readonly number[];
@@ -108,7 +115,7 @@ export function undo(s: Shape, m: Manner): Shape {
     at[k] = m[0]! * x + m[1]! * y + m[2]! * w;
     at[k + 1] = m[3]! * x + m[4]! * y + m[5]! * w;
   }
-  return whole(s.n, at);
+  return seatedAs(whole(s.n, at), s);
 }
 
 /** How far a point of a stroke strays between two hands, in heights of a line. */
@@ -312,5 +319,5 @@ export function blend(a: Shape, more: Shape, n: number): Shape {
       at[to + 1] = at[to + 1]! + w * (more.at[from + 1]! + dy - at[to + 1]!);
     }
   }
-  return whole(a.n, at);
+  return seatedAs(whole(a.n, at), a);
 }

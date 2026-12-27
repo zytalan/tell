@@ -63,34 +63,42 @@ function uvular(code: number): number {
   return x === undefined ? code : x | (code & ~SEG_MASK);
 }
 
-/** Which of the lost languages anybody had written down in time. */
-export function makeNotebooks(a: Assay): FieldNotebook[] {
+/** Nobody came before so many years ago. Then the first languages had begun to fall silent, and people began to write them down. */
+const VISITORS = 650;
+
+/** A language that fell silent when visitors had long been coming: one of them has written it down. */
+export interface Silent {
+  comm: CommId;
+  lect: LectId;
+  lost: number;
+  /** Where its last speakers lived, and how far that is from the last people of all. */
+  cell: number;
+  km: number;
+  /** How near it is to the last people, by blood and by road. */
+  wish: number;
+}
+
+/** What lies in the library of the Institute: every language that somebody could still be asked for, those of relatives and neighbours of the last people first. */
+export function writtenDown(a: Assay): Silent[] {
   const { history, tongues, now } = a;
-  const rng = Rng.of(a.planet.seed, 'ruin', 'notebooks');
-  // Somebody has to come while there are still speakers, and nobody came before four hundred years ago.
-  const late = history.silence.filter((s) => s.lost > now - 400 && s.lost < now - 8);
-  // Visitors come to a country, not to a language: those who lived within reach of the last people, relatives first.
-  const rows = late.map(({ comm, lost }) => {
-    const lect = tongues.lectOf(comm, lost - 1);
-    const km = a.ch.km(homeOf(a, comm), a.home);
-    const parted = a.parted(lect, a.mine);
-    return { comm, lost, lect, km, parted, wish: (parted >= 0 ? 0.35 + 0.65 * Math.max(0, 1 - (now - parted) / 7000) : 0) + Math.max(0, 1 - km / 2500) };
-  });
-  rows.sort((p, q) => q.wish - p.wish || p.comm - q.comm);
-  const chosen: typeof rows = [];
-  const count = rng.fork('count').between(3, 4);
-  for (const r of rows) {
-    if (chosen.length >= count) break;
-    if (r.wish < 0.3 && chosen.length >= 2) break;
-    // Two dialects of one language would be one notebook.
-    if (chosen.some((c) => c.lect === r.lect || (a.parted(c.lect, r.lect) > now - 900))) continue;
-    chosen.push(r);
+  const rows = new Map<LectId, Silent>();
+  for (const { comm, lost } of history.silence) {
+    if (lost <= now - VISITORS || lost >= now - 8) continue;
+    const lect = tongues.lectOf(comm, lost - 1), had = rows.get(lect);
+    if (lect === a.mine || (had && had.lost >= lost)) continue;
+    const cell = homeOf(a, comm), km = a.ch.km(cell, a.home), parted = a.parted(lect, a.mine);
+    rows.set(lect, { comm, lect, lost, cell, km, wish: (parted >= 0 ? 0.35 + 0.65 * Math.max(0, 1 - (now - parted) / 7000) : 0) + Math.max(0, 1 - km / 2500) });
   }
-  return chosen.map(({ comm, lost, lect }) => {
-    const r = rng.fork(comm);
-    const year = Math.max(now - 400, lost - r.fork('before').between(1, 45));
-    return write(a, comm, lect, year, lost, r);
-  });
+  return [...rows.values()].sort((p, q) => q.wish - p.wish || p.comm - q.comm);
+}
+
+/** Two dialects of one language would be one notebook. */
+export const oneNotebook = (a: Assay, x: Silent, y: Silent): boolean => x.lect === y.lect || a.parted(x.lect, y.lect) > a.now - 900;
+
+/** The notebook of the visitor who came to such a people. */
+export function notebookOf(a: Assay, { comm, lect, lost }: Silent): FieldNotebook {
+  const r = Rng.of(a.planet.seed, 'ruin', 'notebooks').fork(comm);
+  return write(a, comm, lect, Math.max(a.now - VISITORS, lost - r.fork('before').between(1, 45)), lost, r);
 }
 
 /** Where a people lives in the end: its most populous country in the last picture there is of the world. */

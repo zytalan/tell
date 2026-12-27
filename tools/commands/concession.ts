@@ -3,7 +3,6 @@ import { cellAt } from '../../src/planet/index.ts';
 import { Assay } from '../../src/ruin/assay.ts';
 import { GOOD_ENOUGH, makeConcession } from '../../src/ruin/concession.ts';
 import { makeRuins } from '../../src/ruin/index.ts';
-import { makeNotebooks } from '../../src/ruin/notebooks.ts';
 import { makeQuestions } from '../../src/ruin/questions.ts';
 import type { Concession } from '../../src/ruin/types.ts';
 import { relicsOf } from '../../src/speaker/index.ts';
@@ -85,8 +84,7 @@ export default {
     const corpus = makeCorpus(makeWriters(planet, history), tongues, scripts);
     const start = performance.now();
     const a = new Assay(planet, history, tongues, scripts, corpus, makeRuins(planet, history, corpus, scripts));
-    const notebooks = makeNotebooks(a);
-    const c = makeConcession(a, notebooks, relicsOf(World.of({ planet, history, tongues, scripts })));
+    const { concession: c, notebooks } = makeConcession(a, relicsOf(World.of({ planet, history, tongues, scripts })));
     const chosen = performance.now();
     const questions = makeQuestions(a, c, notebooks);
     const asked = performance.now();

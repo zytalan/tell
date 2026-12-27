@@ -70,7 +70,7 @@ only taken if the language has a word for all of it.
 - *The numbers* of a language that was given up: a shift in the line, or an absorbed people of another language. Absorbed peoples of the same stock have the same numbers and leave nothing,
   which is the usual case. Of their own older numbers only those that were replaced differ; for these there is still the thread `count-out`.
 - *The phrase at the door*: `Formulary.greet` of the last town of the line in which letters were written.
-- Loss by century (`handed`): the last line with 0.018 for each line there is, a middle one 0.035, two lines swapped 0.05, two beats swapped or one lost 0.05 each. Below eight signs nobody says it any more.
+- Loss by century (`handed`): the last line with 0.007 for each line there is, a middle one 0.02 (until December 2026 it was 0.018 and 0.035, and of 52 to 87 signs 33 to 49 were left after 21 to 27 centuries; now 38 to 74 are, about four of five. Every sign with a sound opens words, and with too few of them no reader got anywhere), two lines swapped 0.05, two beats swapped or one lost 0.05 each. Below eight signs nobody says it any more.
   Every 300 years a stretch of one to three beats that sounds like a word a child knows (`similarity` 0.9) may become the word, and ages with it.
 
 | seed | row: last school, signs then > now | numbers | phrase |

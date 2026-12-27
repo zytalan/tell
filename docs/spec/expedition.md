@@ -5,13 +5,13 @@ The common ground for the specs of the ruins (`ruin.md`), the desk (`desk.md`) a
 ## The frame
 
 It is year `presentYear`, some 2100 years after the last town was given up. The Institute sends one philologist (the player), a foreman with workers, and a student. One language of this world is still spoken, by one person. Before the player others came: visitors of the
-last hundred to four hundred years who wrote down words of languages that have since fallen silent (`history.silence` says when). The Institute is never explained.
+last six hundred and fifty years, since the first languages began to fall silent, who wrote down words of languages that have since fallen silent (`history.silence` says when). The Institute is never explained.
 
 ## What lies on the table at the beginning
 
 - **The map** of the concession: 8 to 14 mounds within some 300 to 600 km around the home of the last people, with height, extent, what a day of walking over them showed (sherds, a scratched stone), and **the names by which the speaker's people call them**. These are the ancient names, worn by all the sound laws since: `sizîzâwseʾì` in the year 5900,
   `śiɾîɾæ̂weʾì` today. Old names in the landscape are what opened Linear B, and they are the first key here too.
-- **The notebooks**: word lists of two to four languages lost in the last centuries, 80 to 200 words each, taken down by people with better and worse ears (each recorder has habits: one hears no tone, one writes long vowels short). Relatives of the speaker's language, or of others in the ground.
+- **The notebooks**: word lists of three to five languages lost in the last centuries, 340 to 560 words each, taken down by people with better and worse ears (each recorder has habits: one hears no tone, one writes long vowels short). The library of the Institute has one for every language that fell silent since visitors came. Into the luggage go those whose forebears wrote in the country where one digs, and the country is chosen for having them: nobody can read a language of which nothing was left anywhere.
 - **The speaker**, who learned the visitors' language as a child from the last expedition and so can translate.
 - **Seven questions** from the Institute, drawn from what the ground can answer.
 
