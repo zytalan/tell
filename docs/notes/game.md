@@ -92,7 +92,7 @@ mounds. From 0.55 on a world is worth playing.
 | i, m | 0.10, 0.00 | 0 | | | i has no goods drawn and nothing that is akin, m has nothing to dig |
 | h | | | | | the history stage fails (`src/history/peoples.ts`, `count`: a people without an entry) |
 
-So the title page can offer seven: j, a, c, l, f, k, b.
+What the title page offers stands in `src/game/offered.ts`: f, c, l, a, j, b. k is one of the worlds from which the company table was learnt, and stays out.
 
 ### A summer as a player sees it
 

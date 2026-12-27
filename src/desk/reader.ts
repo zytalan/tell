@@ -104,6 +104,8 @@ const BRIEFLY = 3;
 const SUREST = 0.85;
 /** Under so many signs nothing can be told from chance. */
 const FEW = 6;
+/** So many signs say the same, all told: measured on the desks of seven worlds, where the certainties hold best so. */
+const SIGNS_FOR_A_SOUND = 1.2;
 /** An equation is as good as a meaning if it is hardly less sure. */
 const AS_GOOD = 0.8;
 /** The company tells wool from a sheep, but not always from the pound in which it is weighed. */
@@ -147,7 +149,7 @@ export function runsOn(board: KeyBoard): (run: Run) => Outcome {
 export function morning(e: Evidence, whole: Whole, { laid, runs }: Night, outcomes: readonly Outcome[], o: ReaderOptions): Reading {
   const { board } = laid, key = new Key(board, Rng.of('reader', o.seed)), dealt = outcomes.filter((_, i) => runs[i]!.dealt), real = outcomes.filter((_, i) => !runs[i]!.dealt);
   for (const x of real) key.add(x.counts!);
-  const { roots } = key, least = o.least ?? 0.1;
+  const { roots } = key, { given = [] } = board, least = o.least ?? 0.1;
   const best = new Map<number, { root: number; sure: number }>();
   for (const p of key.pairs(least)) if (!best.has(p.clan)) best.set(p.clan, p);
   const found = [...best].map(([clan, { root, sure }]) => ({ clan, no: root, root: roots[root]!, sure: Math.min(board.pins?.has(clan) ? 0.98 : SUREST, sure) }));
@@ -192,13 +194,18 @@ export function morning(e: Evidence, whole: Whole, { laid, runs }: Night, outcom
   });
   const texts = key.kinds(least).flatMap(([first], i): Sort[] => (first ? [{ piece: whole.running[i]!.piece, block: whole.running[i]!.block, kind: kinds[first.kind] as Genre, sure: first.sure }] : []));
 
+  // A sound has one sign, seldom two. Where several would say the same they have to share it, with those too that are known to say
+  // it; signs that were taken for one count singly, for not all of them are. And where hardly any is known the sounds only suit
+  // each other: of them nothing is told.
+  const stands = (t: number): boolean => o.notebook?.values.get(t)?.value.t === 'sound', claimed = new Map<Form, number>();
+  const says = laid.types.map((t, sign) => ({ own: whole.types.get(t) ?? [t], said: key.today(sign) }));
+  for (const { own, said: [a] } of says) if (a) claimed.set(a.form, (claimed.get(a.form) ?? 0) + a.sure * own.length);
   const values: Reading['values'] = new Map();
-  laid.types.forEach((t, sign) => {
-    const [a, b] = key.today(sign);
-    if (a) for (const own of whole.types.get(t) ?? [t]) values.set(own, { form: a.form, sure: a.sure, second: b?.form ?? ('' as Form) });
-  });
+  for (const { own, said: [a, b] } of says) if (a) for (const t of own)
+    if (stands(t)) values.set(t, { form: a.form, sure: a.sure, second: b?.form ?? ('' as Form) });
+    else if (given.length >= FEW) values.set(t, { form: a.form, sure: a.sure / Math.max(1, claimed.get(a.form)! / SIGNS_FOR_A_SOUND), second: b?.form ?? ('' as Form) });
 
-  return { values, equations, meanings, texts, given: board.given?.length ?? 0, fits: real.map((x) => x.fit), dealt: dealt.map((x) => x.fit) };
+  return { values, equations, meanings, texts, given: given.length, fits: real.map((x) => x.fit), dealt: dealt.map((x) => x.fit) };
 }
 
 /** So many times. */

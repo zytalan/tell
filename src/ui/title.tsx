@@ -12,7 +12,7 @@ import { game, openGame } from './expedition/play.ts';
 import { Plate } from './parts/plate.tsx';
 import { go } from './router.ts';
 import { night, paper, rememberSeed, seeds } from './settings.ts';
-import { OFFERED } from './worlds.ts';
+import { OFFERED } from '../game/offered.ts';
 
 /** The object on the first page: a real document of a real world, prepared by `npm run cli -- plate`. */
 const plate = signal<TitlePlate | undefined>(undefined);

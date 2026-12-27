@@ -1,4 +1,4 @@
-/** What is known of a mound before anybody has dug: what a day of walking showed. */
+/** What is known of a mound before anybody has dug: what a day of walking showed, and what a team found that walked it with a drawing board. */
 import type { MoundView, View } from '../../../game/types.ts';
 import { count, inWords, listed, upper } from '../words.tsx';
 
@@ -16,6 +16,7 @@ export const Scratches = () => <path d="M1.4 9.6L4.2 1.6M4.9 9.9L7.6 2.1M8.2 9.4
 export function Walked({ v, m }: { v: View; m: MoundView }) {
   const all = m.surface.wares.reduce((n, w) => n + w.sherds, 0);
   const most = [...m.surface.wares].sort((a, b) => b.sherds - a.sherds).slice(0, 3);
+  const grass = v.pieces.filter((p) => p.mound === m.id && p.context === undefined).length;
   const higher = v.mounds.filter((x) => x.height > m.height).length;
   const rank = higher === 0 ? `, the highest of the ${inWords(v.mounds.length)}` : higher === v.mounds.length - 1 ? `, the lowest of the ${inWords(v.mounds.length)}` : '';
   return (
@@ -26,6 +27,11 @@ export function Walked({ v, m }: { v: View; m: MoundView }) {
         {all === 0 ? 'No sherds on the surface.' : `${all === 1 ? 'One sherd' : `${upper(inWords(all))} sherds`} of the commonest kinds: ${listed(most.map((w) => `${inWords(w.sherds)} of ${v.wares[w.ware]!.title}`))}.`}{' '}
         {m.surface.scratched ? 'Something with scratches on it lay about.' : 'Nothing with writing on it.'}
       </p>
+      {m.walked > 0 && (
+        <p>
+          Since then a team has walked over it with a drawing board{m.walked === 1 ? '' : m.walked === 2 ? ' twice' : ` ${inWords(m.walked)} times`}, and brought {grass === 0 ? 'nothing with writing' : count(grass, 'piece with writing', 'pieces with writing')} from the grass.
+        </p>
+      )}
     </section>
   );
 }

@@ -296,17 +296,18 @@
   grid-column: 2;
 }
 
-/* The way on stays in sight while the letter is longer than the window. */
-.morning .post .step {
+/* The way on stays in sight while the letter is longer than the window; what it lies over fades below it. */
+.morning .post .onward {
   position: sticky;
-  bottom: 18px;
-  justify-self: start;
-  margin-top: 14px;
-  padding-top: 4px;
+  bottom: 0;
+  max-width: none;
+  padding: 26px 0 18px;
+  background: linear-gradient(to bottom, transparent, var(--sheet) 22px);
+}
+
+.morning .post .step {
   font-size: 22px;
   line-height: 32px;
-  background: var(--sheet);
-  box-shadow: 0 0 0 8px var(--sheet);
 }
 
 /* ------------------------------------------------------------------------------------------- between the seasons --- */

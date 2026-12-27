@@ -46,7 +46,7 @@ card draws fast enough; on slow ones the sharp still picture stays.
 | `src/worker/queries/query.ts` | what a question is, and answers in steps (`patient`) |
 | `src/ui/client.ts` | `ask`, `useAsk`: questions to the worker, the last 240 answers remembered |
 | `src/ui/router.ts` | the address behind the hash; `SHEETS` lists what has a sheet, all else is plain text |
-| `src/ui/title.tsx`, `worlds.ts` | the first page, and the worlds it offers |
+| `src/ui/title.tsx` | the first page |
 | `src/ui/frame.ts` | what a page has to do by itself in a frame without an origin: workers from their text, forms |
 | `src/ui/observatory/` | the page, its state (`state.ts`), ruler (`time.tsx`), key, prologue, looking up (`lookup.tsx`), and `sheet.tsx`, which draws any sheet |
 | `src/ui/parts/` | `Thing`, `Word` and `Words` (links), `Hear` (the voice), `Plate` (an object to turn), `drawings.tsx` (curve, spans, kin, chain), `language.tsx`, `path.tsx` with `weave.ts` (the threads of a word; pure geometry) |
@@ -99,8 +99,7 @@ of it, and the black plate until the object lies on it (`Dark` in `plate.tsx`). 
 
 A game that was begun comes first, then the two ways, then the worlds in one list: those that are offered, up to three opened
 before, and a word of one's own, which counts as soon as something is written there. The mark in the margin is that of the list
-of layers. The worlds are those of `src/game/offered.ts` if there is such a file (any list of things with a `seed` and a
-sentence will do), otherwise three out of `docs/notes/game.md`. Beginning a game always asks the engine for a new one
+of layers. The worlds are those of `src/game/offered.ts`. Beginning a game always asks the engine for a new one
 (`openGame(seed, undefined, { begin: true })`), which finds the free place; a game from a file goes the same way. Where the
 browser keeps nothing the list has only the game that lies on the table, from the signal `game` of the expedition.
 

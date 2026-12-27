@@ -11,6 +11,13 @@ import { inWords, Sentence, typeset, upper } from './words.tsx';
 /** Why one asks somebody alive about it at all. That there is a daughter among the living stands in the question itself, if it is asked. */
 const asksForTheMother = (v: View): boolean => v.questions.some((q) => q.text.text.includes('the mother of the one the last speaker speaks'));
 
+/** How far the farthest mound is, in round numbers. */
+function within(v: View): number {
+  const far = Math.max(50, ...v.mounds.map((m) => m.km));
+  const step = far > 500 ? 100 : 50;
+  return Math.ceil(far / step) * step;
+}
+
 export function Morning({ v, on }: { v: View; on: () => void }) {
   const books = v.sources.filter((s) => s.kind === 'notebook');
   const { who } = v.speaker;
@@ -27,13 +34,13 @@ export function Morning({ v, on }: { v: View; on: () => void }) {
           </p>
           <p class="spoken">Languages spoken: 1</p>
           <p>
-            Around it lie {inWords(v.mounds.length)} hills that were towns. {upper(her)} people have a name for each of them. What was written in them nobody can read any more. You have come to find out what it says.{' '}
+            Within {within(v)} km of it lie {inWords(v.mounds.length)} hills that were towns. {upper(her)} people have a name for each of them. What was written in them nobody can read any more. You have come to find out what it says.{' '}
             {asksForTheMother(v) ? `One of the languages in the ground is the mother of ${hers}. Which one, nobody knows.` : `Whether one of the languages in the ground was the mother of ${hers}, nobody knows.`}
           </p>
           <p>
             In summer the teams dig. In autumn what they found lies on your desk. In winter there are {inWords(v.evenings)} evenings in this house, and the words {she(who)} tells you can be laid under the signs. A week goes by when you let it, and a season when you are done with it. There are {inWords(YEARS)} years at most.
           </p>
-          <p>Others were here before you, and left {books.length === 1 ? 'a notebook' : `${inWords(books.length)} notebooks`} with words of languages that are silent now.</p>
+          <p>Before you others wrote down words of languages that are silent now. {books.length === 1 ? 'One of their notebooks is' : `${upper(inWords(books.length))} of their notebooks are`} here.</p>
           <ul class="books">
             {books.map((b) => (
               <li key={b.id}>
@@ -61,9 +68,11 @@ export function Morning({ v, on }: { v: View; on: () => void }) {
         <p>
           You have a foreman, {inWords(v.teams.length)} teams and a student. The money lasts for {v.money} weeks of work of one team this summer. What there is next year depends on what is found.
         </p>
-        <button type="button" class="step" ref={(el) => el?.focus({ preventScroll: true })} onClick={on}>
-          Unfold the map
-        </button>
+        <div class="onward">
+          <button type="button" class="step" ref={(el) => el?.focus({ preventScroll: true })} onClick={on}>
+            Unfold the map
+          </button>
+        </div>
       </article>
     </main>
   );

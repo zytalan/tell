@@ -92,9 +92,9 @@ function steps(v: View): { on: string; do: Parameters<typeof pass>[0] }[] {
   }
 }
 
-/** "9 team-weeks left, one team is waiting": what is there to be spent, and who spends none of it. */
+/** "9 team-weeks left, one team is waiting": what is there to be spent, and who spends none of it. In autumn the student may cost some. */
 function Purse({ v }: { v: View }) {
-  if (v.season === 'over' || v.season === 'answers') return null;
+  if (v.season !== 'summer' && v.season !== 'autumn') return null;
   const idle = v.season === 'summer' ? v.teams.filter((t) => t.state === 'waiting').length : 0;
   const who = idle < v.teams.length ? `${count(idle, 'team')} ${idle === 1 ? 'is' : 'are'}` : v.teams.length === 1 ? 'the team is' : `all ${inWords(idle)} teams are`;
   return (

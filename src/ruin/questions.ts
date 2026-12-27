@@ -758,8 +758,10 @@ export class Asker {
     const best = rows[0];
     if (!best || best.score <= 0) return undefined;
     const { p, q, ago, words } = best;
-    const name = (l: LectId): string => (l === a.mine ? 'the language of the last speaker' : `the language of the notebook of ${this.notebooks.find((n) => n.lect === l)!.year}`);
-    const from = (l: LectId): string => (l === a.mine ? 'as the last speaker says them' : `in the notebook of ${this.notebooks.find((n) => n.lect === l)!.year}`);
+    // By the numbers that they have on the desk.
+    const book = (l: LectId): string => `notebook ${this.notebooks.findIndex((n) => n.lect === l) + 1}`;
+    const name = (l: LectId): string => `the language of ${l === a.mine ? 'the last speaker' : book(l)}`;
+    const from = (l: LectId): string => (l === a.mine ? 'as the last speaker says them' : `in ${book(l)}`);
     const spans = [1000, 2500, 4000, 6000];
     const near = spans.reduce((x, y) => (Math.abs(y - ago) < Math.abs(x - ago) ? y : x));
     const say = (y: number): string => `Yes, and they were one about ${y} years ago`;
