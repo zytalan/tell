@@ -80,8 +80,11 @@ export function extent(relief: readonly number[]): [number, number] {
   return a < 0 ? [0, relief.length * SQUARE] : [Math.max(0, a - 0.5) * SQUARE, Math.min(relief.length, b + 1.5) * SQUARE];
 }
 
-/** Lengths may be drawn smaller than heights, but not more than this many times. */
+/** Lengths may be drawn smaller than heights, but not more than this many times: on the upright sheet of a phone somewhat more. */
 const STRETCH = 6;
+const UPRIGHT = 9;
+/** Below this breadth a sheet is that of a phone. */
+export const SLIM = 560;
 
 /**
  * The window one begins with: the dug squares and a little of what lies beside them, in true proportion if the paper allows; for a
@@ -98,7 +101,8 @@ export function fit(s: Shown, w: number, h: number, margins: Margins, focus?: nu
     const near = focus === undefined ? all : [focus, ...all.filter((x) => Math.abs(x - focus) <= 4)];
     let [i, j] = [Math.min(...near), Math.max(...near)];
     if (j - i > 5) [i, j] = focus === undefined ? [i, i] : [focus, focus];
-    const beside = j - i < 2 ? 0.7 : 0.4;
+    // On a slim sheet the margins alone are the room beside the trench.
+    const beside = w < SLIM ? (j - i < 2 ? 0.25 : 0.1) : j - i < 2 ? 0.7 : 0.4;
     [a, b] = [(i - beside) * SQUARE, (j + 1 + beside) * SQUARE];
   }
   let top = 0;
@@ -108,7 +112,7 @@ export function fit(s: Shown, w: number, h: number, margins: Margins, focus?: nu
   const high = Math.max(1.5, top - low);
   let sx = mw / (b - a);
   let sy = Math.min(mh / high, stacks.length > 0 ? 96 : 1e9);
-  if (sy > sx * STRETCH) sy = sx * STRETCH;
+  sy = Math.min(sy, sx * (w < SLIM ? UPRIGHT : STRETCH));
   if (sx > sy) sx = sy;
   const middle = (a + b) / 2;
   return { w, h, sx, sy, u: middle - (margins.left + mw / 2) / sx, z: top + (margins.top + Math.max(0, (mh - high * sy) * 0.35)) / sy };

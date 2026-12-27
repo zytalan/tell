@@ -211,7 +211,13 @@ const LawRows = ({ rows }: { rows: Of<'laws'>['groups'][number]['rows'] }) => (
   <ol class="rows laws">
     {rows.map((r, i) => (
       <li key={i}>
-        <span class="left">{yearText(r.year)}</span>
+        {r.law === undefined ? (
+          <span class="left">{yearText(r.year)}</span>
+        ) : (
+          <a class="left" href={hrefOf('law', r.law, Math.max(0, r.year))} title={r.name}>
+            {yearText(r.year)}
+          </a>
+        )}
         <span>
           {r.gloss}
           {r.from && (
@@ -229,6 +235,11 @@ const LawRows = ({ rows }: { rows: Of<'laws'>['groups'][number]['rows'] }) => (
                 <Changed steps={r.example.after} />
               </Thing>{' '}
               “{r.example.ref.means}”
+              {r.law !== undefined && r.others && (
+                <>
+                  , and <a href={hrefOf('law', r.law, Math.max(0, r.year))}>other words</a>
+                </>
+              )}
             </span>
           )}
         </span>

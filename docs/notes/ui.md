@@ -30,6 +30,7 @@ card draws fast enough; on slow ones the sharp still picture stays.
 | `src/world.ts` | a world that comes into being stage by stage; used by the worker and by Node |
 | `src/worker/world.worker.ts` | makes or fetches stages, answers questions between them |
 | `src/worker/pack.ts`, `store.ts` | stages as bytes; the last three worlds in IndexedDB, thrown away when the simulation changes (`__BUILD__`) |
+| `src/worker/crate.ts`, `ready.ts`, `src/ui/ready.ts` | worlds that lie ready beside the page: small, handed to the workers, brought by the page |
 | `src/worker/queries/atlas.ts` | what the globe needs: `ground`, `film`, `names`, `routes` |
 | `src/worker/queries/teller.ts` | what things are called in a sentence, with the reference that becomes a link |
 | `src/worker/queries/events.ts` | every kind of event as a sentence and as a title; `annals` picks what to tell first |
@@ -134,6 +135,29 @@ folder and in `<iframe sandbox="allow-scripts">`. There the origin is `null`, an
 - Printing: the button is missing in any frame.
 
 The names of files carry a fingerprint, the workers' too. `demo/` is served in development only.
+
+### Worlds that travel with the page
+
+    npm run cli -- ready --seeds f,c,l      # stages and table into out/ready/, from out/cache where they are kept there
+    READY=f,c,l npx vite build              # and beside the page
+
+A world follows from its word to the byte. So one that was made here is the same as one that would be made there, and nothing
+is shown that was not simulated: `test/ready.test.ts` makes a stage and compares every byte. The page opens such a world in
+seconds instead of a minute, puts it into the store like one it has made itself, and says on the title which words are ready.
+
+- `crate.ts` takes a packed stage apart so that it deflates to half of what it would otherwise: whatever stands at the same
+  place in things of the same kind lies together, numbers are written as differences, first all their lowest bytes, then all
+  the next; which way is best is tried out for every column. The grid is the same in all worlds and is worked out again. `crate`
+  opens what it has closed before it hands it out, and what does not come back the same travels as it is.
+- The files in `out/ready/` are named after the code that made them (`cratesOf` in `tools/build.ts`: the stages, `text` and `ruin`
+  for the table, `pack.ts` and `crate.ts`). A build that finds others stops and says which command to run. When the simulation
+  has changed, the first line above makes them again; it is all there is to do.
+- A page may load scripts wherever it lies, but perhaps nothing else. So a crate is cut into scripts of a million letters of
+  base64 (`beside` in `vite.config.ts`), which leave their text under their name. `src/ui/ready.ts` loads them by script tags, three at a time, and
+  removes tag and text. `__READY__` lists the files; without `READY` it is empty and everything is as before.
+- A worker that misses a stage in the store asks the page for it and all later ones (`wants`), and takes them up as they come
+  (`brought`), so that the globe need not wait for the languages. In a closed frame the second worker still borrows from the first.
+- What cannot be loaded or does not open is made as ever. The next stages are taken again if they are there.
 
 ## Looking up
 

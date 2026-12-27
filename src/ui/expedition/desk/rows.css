@@ -203,7 +203,7 @@
 }
 
 .witnesses .no {
-  font: 400 11px/15px var(--letter);
+  font: 400 13px/15px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-3);
 }
@@ -383,17 +383,55 @@
   }
 }
 
+@media (max-width: 760px), (pointer: coarse) {
+  .course {
+    --high: 40px;
+  }
+  .place > button {
+    width: 100%;
+  }
+  .course .beats,
+  .course .beat {
+    height: 40px;
+    line-height: 40px;
+  }
+  .witnesses button {
+    height: 40px;
+  }
+  .witnesses .no {
+    font-size: 15px;
+  }
+  .along .which button {
+    padding: 7px 0;
+  }
+  .said-lines li > button {
+    padding: 6px 0 7px;
+  }
+  .said-lines .moves {
+    gap: 0;
+    font-size: 15px;
+  }
+  .said-lines .moves button {
+    min-width: 40px;
+    padding: 8px 6px;
+  }
+}
+
 /* What one does with it stays at the lower edge, under the thumb, while the row runs past above. */
 @media (max-width: 760px) {
-  .desk:has(.along) {
-    padding-bottom: 104px;
-  }
+  /* What it is and what is said of it go up under the edge; what one does stays. */
   .index-card.along {
-    height: auto;
+    display: block;
+    overflow-y: auto;
+  }
+  .along > header {
+    padding-top: 22px;
+    border-bottom: 0;
   }
   .along .body {
     overflow: visible;
-    padding-bottom: 24px;
+    padding-top: 0;
+    padding-bottom: 20px;
   }
   .course .beat {
     font-size: 16.5px;
@@ -412,9 +450,9 @@
     display: none;
   }
   .along > .hands-on {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 3;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
     flex-wrap: wrap;
     padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
     background: var(--sheet);

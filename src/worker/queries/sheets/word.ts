@@ -11,6 +11,7 @@ import { count, dated, inWords, upper } from '../prose.ts';
 import { breadth, glue, listed, rich, type Part, type PathRow, type PathStrand, type Place, type Reflex, type Rich, type SheetModel } from '../rich.ts';
 import { wordId, wordOf, type Teller } from '../teller.ts';
 import { told } from './language.ts';
+import { lawAt } from './law.ts';
 import { countryOf } from './people.ts';
 import { placeOf } from './places.ts';
 
@@ -179,7 +180,8 @@ function path(t: Teller, strands: Strand[], over: number, end: number): Part {
         }
         case 'law': {
           const law = archive.laws[r.law!]!;
-          rows.push({ ...row, text: [law.name], more: [told(law.gloss)] });
+          const own = lawAt(t.world, r.lect, r.year, r.law!);
+          rows.push({ ...row, ...(own !== undefined ? { law: own } : {}), text: [law.name], more: [told(law.gloss)] });
           break;
         }
         case 'lect':

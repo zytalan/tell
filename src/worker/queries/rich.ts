@@ -2,7 +2,7 @@
  * Text with things in it. Sentences are put together in the worker, where the facts are; what they mention travels along
  * as a reference, so that the page can make a link of it.
  */
-export type Kind = 'world' | 'people' | 'language' | 'word' | 'town' | 'state' | 'person' | 'war' | 'god' | 'event' | 'landmark' | 'script' | 'sign' | 'document';
+export type Kind = 'world' | 'people' | 'language' | 'law' | 'word' | 'town' | 'state' | 'person' | 'war' | 'god' | 'event' | 'landmark' | 'script' | 'sign' | 'document';
 
 export interface Ref {
   to: Kind;
@@ -14,6 +14,8 @@ export interface Ref {
   say?: string;
   /** A sign that stands for a whole word is called by its meaning, in small capitals as in the handbooks. */
   caps?: true;
+  /** The map goes to this year with whoever follows it: for what belongs to one year, as a tablet does. */
+  year?: number;
 }
 
 /** Phonetic notation inside a sentence. */
@@ -75,7 +77,7 @@ export type Part =
   /** Things that happened, in order. `show` of them are visible at first. */
   | { t: 'annals'; head: string; rows: Dated[]; show: number }
   /** Lines with something at their left that they are sorted by: a number, a share, a name. */
-  | { t: 'list'; head: string; rows: { left: string; text: Rich }[]; show: number; note?: Rich }
+  | { t: 'list'; head: string; rows: ListRow[]; show: number; note?: Rich; /** Told one after the other, each with a title; or the layers of a mound, drawn from the top down. */ as?: 'stories' | 'section' }
   /** A quantity through the years, drawn as a line, with what bent it. */
   | { t: 'curve'; head: string; from: number; step: number; values: number[]; unit: string; marks: { year: number; text: string; event?: number }[] }
   /** Who held it when: stretches of time one after the other, drawn as a ruler. */
@@ -129,6 +131,17 @@ export type Part =
   /** Something that takes longer to find out: asked for by itself as soon as the sheet is there. For an object: how large such things usually are, so that room is kept for it. */
   | { t: 'later'; head: string; ask: Later; size?: [number, number] };
 
+export interface ListRow {
+  left: string;
+  text: Rich;
+  /** For a story: its title, which leads to where it is told in full. */
+  title?: Ref;
+  /** For a layer: how many metres thick it is, and what it is made of. */
+  thick?: number;
+  soil?: Soil;
+}
+export type Soil = 'grass' | 'earth' | 'ash' | 'mud' | 'rubble' | 'sand' | 'ground';
+
 export interface PathStrand {
   rows: PathRow[];
   /** Strands that run into this one. The sounds of its first row count theirs, one strand after the other. */
@@ -142,6 +155,8 @@ export interface PathRow {
   full: boolean;
   /** Here it enters another language. */
   border?: Ref;
+  /** The law that changed it, if that was it. */
+  law?: number;
   word: string;
   say: string;
   /** What happened; `more` has room only on a wide sheet. */
@@ -159,13 +174,16 @@ export interface Reflex {
   how: 'own' | 'inherited' | 'borrowed';
 }
 
+/** What texts, and what is left of them, have something to say about: see `voices.ts`, `remains.ts` and `stories.ts`. */
+export type Told = 'event' | 'war' | 'god' | 'person' | 'world' | 'town' | 'document';
+
 /** Questions whose answer is more parts of a sheet. */
 export type Later =
   | { query: 'grammar'; args: { lect: number; year: number } }
   | { query: 'signs'; args: { script: number; year: number } }
   | { query: 'papers'; args: { town: number; year: number } }
   | { query: 'standsIn'; args: { sign: number } }
-  | { query: 'voices'; args: { about: 'event' | 'war' | 'god' | 'person'; id: number } }
+  | { query: 'voices'; args: { about: Told; id: number } }
   | { query: 'relics'; args: { script?: number } }
   | { query: 'object' | 'wording'; args: { doc: number } }
   | { query: 'strokes'; args: { sign: number; year: number } };
@@ -282,11 +300,15 @@ export interface Letter {
 export interface LawRow {
   year: number;
   name: string;
+  /** Its own sheet: which words it went over, and who took it over. */
+  law?: number;
   /** What it did, in a sentence. */
   gloss: string;
   /** The language it was taken over from, if it did not begin here. */
   from?: Ref;
   example?: { before: Step[]; after: Step[]; ref: Ref };
+  /** The example is not the only word it went over. */
+  others?: true;
 }
 
 /** One sound of a word that has gone through a change. */

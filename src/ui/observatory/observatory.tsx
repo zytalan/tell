@@ -308,15 +308,25 @@ function Under({ spot, hint }: { spot: Spot | undefined; hint: boolean }) {
       here = false;
     };
   }, [people, state, century]);
-  // Whoever has not touched the globe yet is told once what it answers to.
+  // Whoever has not touched the globe yet is told once what it answers to, and until a first sheet is opened where one may begin.
   const [touched, setTouched] = useState(false);
+  const [fresh, setFresh] = useState(true);
   useEffect(() => {
     if (spot || !hint) setTouched(true);
+    if (!hint) setFresh(false);
   }, [spot, hint]);
   const words = text || (touched ? '' : 'Turn the globe, or click a people, a town or a river to read about it');
+  const a = address.value;
   return (
-    <p class={`under lettering${words ? '' : ' none'}`} aria-hidden="true">
-      {words}
-    </p>
+    <div class={`under${words || fresh ? '' : ' none'}`}>
+      <p class="lettering" aria-hidden="true">
+        {words}
+      </p>
+      {fresh && a.page === 'observe' && (
+        <p>
+          <a href={format(toSheet(a, 'world', 0))}>Where to begin</a>
+        </p>
+      )}
+    </div>
   );
 }

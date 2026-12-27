@@ -5,12 +5,15 @@
 import { STAGES, World, type Stage } from '../world.ts';
 import { pack, unpack } from './pack.ts';
 import type { FromWorker, Role, ToWorker } from './protocol.ts';
+import { Ready } from './ready.ts';
 import { QUERIES, type AnyQuery } from './queries/index.ts';
 import type { SoFar, Steps } from './queries/query.ts';
 import { Store } from './store.ts';
 
 const store = new Store(__BUILD__);
 const post = (m: FromWorker, transfer: Transferable[] = []): void => self.postMessage(m, { transfer });
+
+const ready = new Ready(post);
 
 let world: World | undefined;
 let turn = 0;
@@ -43,9 +46,17 @@ async function open(seed: string, role: Role): Promise<void> {
   long = [];
   try {
     const files = await prepared(seed);
+    let ordered = false;
     for (const stage of STAGES) {
-      const kept = files ? undefined : ((await store.fetch(seed, stage)) ?? (role === 'second' ? await borrow(seed, stage) : undefined));
+      let kept = files ? undefined : ((await store.fetch(seed, stage)) ?? (role === 'second' ? await borrow(seed, stage) : undefined));
       if (mine !== turn) return;
+      if (!files && !kept) {
+        if (!ordered) ready.order(seed, STAGES.slice(STAGES.indexOf(stage)));
+        ordered = true;
+        kept = await ready.take(seed, stage);
+        if (mine !== turn) return;
+        if (kept) void store.put(seed, stage, kept);
+      }
       if (files) w.take(files[stage]);
       else if (kept) w.take(unpack(kept));
       else {
@@ -169,6 +180,9 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     case 'lent':
       lent.get(`${m.seed}/${m.stage}`)?.(m.bytes);
       lent.delete(`${m.seed}/${m.stage}`);
+      return;
+    case 'brought':
+      ready.hear(m);
       return;
     case 'ask':
       waiting.push(m);

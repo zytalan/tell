@@ -78,7 +78,7 @@
 }
 
 .marks text {
-  font: 400 11px/1 var(--letter);
+  font: 400 13px/1 var(--letter);
   font-variant-numeric: lining-nums;
   fill: var(--ink-2);
 }
@@ -167,7 +167,7 @@
 
 .marks .flag text {
   fill: #fff;
-  font-size: 8.5px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -186,7 +186,7 @@
 }
 
 .marks .order-no text {
-  font: 600 11px/1 var(--letter);
+  font: 600 13px/1 var(--letter);
   fill: var(--accent);
 }
 
@@ -210,7 +210,7 @@
 
 .marks .north text {
   fill: var(--ink);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .marks .white,
@@ -408,7 +408,7 @@
 
 .layers-of b,
 .layer h2 b {
-  font: 500 12px/1 var(--letter);
+  font: 500 13px/1 var(--letter);
   letter-spacing: 0.02em;
 }
 
@@ -576,7 +576,7 @@
 }
 
 .over-section text {
-  font: 400 12px/1 var(--letter);
+  font: 400 13px/1 var(--letter);
   font-variant-numeric: lining-nums;
   fill: var(--ink-2);
 }
@@ -620,7 +620,7 @@
 
 .over-section .numeral text {
   fill: var(--ink);
-  font-size: 10.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -673,10 +673,6 @@
   stroke-width: 0.8;
 }
 
-.over-section .staff text {
-  font-size: 11px;
-}
-
 .over-section .aim path {
   fill: none;
   stroke: var(--accent);
@@ -686,6 +682,7 @@
 
 .over-section .aim .foot {
   cursor: ns-resize;
+  touch-action: none;
 }
 
 .over-section .aim .grab {
@@ -789,6 +786,62 @@
   }
 }
 
+@media (max-width: 760px), (pointer: coarse) {
+  .order .row,
+  .order .send {
+    margin-top: 0;
+  }
+  .order .row > div {
+    row-gap: 0;
+  }
+  .order [role='radio'],
+  .order label,
+  .order .row .quiet[aria-pressed],
+  .order .row p button,
+  .order .go {
+    padding: 9px 0;
+  }
+  /* The line under what can be changed stays at the foot of the letters. */
+  .order select,
+  .order input,
+  .layer select {
+    margin: -8px 0;
+    padding: 8px 0;
+    border: 0;
+    background: linear-gradient(var(--hair), var(--hair)) 0 calc(100% - 8px) / 100% 1px no-repeat;
+  }
+  .order input {
+    width: 3.6rem;
+  }
+  .order .means,
+  .order .go small,
+  .layers-of small {
+    font-size: 15px;
+    line-height: 21px;
+  }
+  .order .means {
+    margin: -3px 0 5px;
+  }
+  .order .off-they-go {
+    padding: 2px 0 6px;
+  }
+  .layers-of li button {
+    padding: 8px 0 10px;
+  }
+  .layer h2 input,
+  .layer .link button {
+    padding: 8px 0;
+  }
+  .ways-of-looking {
+    gap: 4px;
+    padding-bottom: 6px;
+  }
+  .ways-of-looking button {
+    min-width: 40px;
+    padding: 10px 6px;
+  }
+}
+
 @media (max-width: 760px) {
   .mound {
     display: block;
@@ -806,6 +859,10 @@
     height: min(150vw, 74vh);
     margin-top: 4px;
   }
+  /* The line of the grass alone needs less. */
+  .section.undug {
+    height: 330px;
+  }
   /* One finger moves the page, two the drawing. */
   .plan,
   .sheet-of-section {
@@ -816,20 +873,26 @@
     padding: 20px 16px 60px;
   }
   .order .row {
-    margin-top: 8px;
+    grid-template-columns: 66px minmax(0, 1fr);
+    margin-top: 6px;
   }
-  .order .row > div {
-    row-gap: 4px;
+  .order .off-they-go {
+    border-top: 1px solid var(--rule);
   }
   .profile {
     padding-left: 16px;
   }
-  .ways-of-looking {
-    gap: 14px;
-    padding-right: 14px;
+  /* The key to the drawing has the whole breadth, and the ways of looking a line of their own under it. */
+  .section {
+    grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr);
   }
-  .ways-of-looking button:nth-child(2),
-  .ways-of-looking button:nth-child(4) {
-    display: none;
+  .profile {
+    margin-bottom: 4px;
+    padding-right: 16px;
+  }
+  .ways-of-looking {
+    justify-content: space-between;
+    padding: 0 10px 8px;
+    font-size: 16px;
   }
 }

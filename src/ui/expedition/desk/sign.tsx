@@ -32,7 +32,7 @@ const kind = signal<Kind>('sound');
 function Bars({ g }: { g: SignCard }) {
   const most = Math.max(1, g.first, g.middle, g.last);
   return (
-    <svg class="bars" width="132" height="62" viewBox="0 0 132 62" role="img" aria-label={`${upper(times(g.first))} at the beginning of a word, ${times(g.middle)} in the middle, ${times(g.last)} at the end`}>
+    <svg class="bars" width="150" height="64" viewBox="0 0 150 64" role="img" aria-label={`${upper(times(g.first))} at the beginning of a word, ${times(g.middle)} in the middle, ${times(g.last)} at the end`}>
       {([['first', g.first], ['middle', g.middle], ['last', g.last]] as const).map(([name, n], i) => {
         const h = Math.round((n / most) * 34);
         return (
@@ -41,7 +41,7 @@ function Bars({ g }: { g: SignCard }) {
             <text x="0" y={43 - h}>
               {n}
             </text>
-            <text x="0" y="60" class="of">
+            <text x="0" y="61" class="of">
               {name}
             </text>
           </g>

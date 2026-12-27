@@ -801,6 +801,79 @@
   border-bottom-color: currentColor;
 }
 
+/* The lettering of the drawings is small, but nobody should have to bend down for it. */
+.dig .lettering {
+  font-size: 13px;
+  line-height: 16px;
+}
+
+/* ------------------------------------------------------------------------------------------------- under a finger --- */
+
+/* A finger needs forty pixels. What stands in a list has them by its own height; what stands in a sentence gets them from a border
+   that nobody sees, so that the sentence stays one. */
+@media (max-width: 760px), (pointer: coarse) {
+  .dig button:is(.hear, .link, .step, .less, .off, .rest),
+  .dig .between button,
+  .dig .numerals button,
+  .dig .back :is(a, button),
+  .dig .turn > button,
+  .morning button {
+    position: relative;
+  }
+
+  .dig button:is(.hear, .link, .step, .less, .off, .rest)::after,
+  .dig .between button::after,
+  .dig .numerals button::after,
+  .dig .back :is(a, button)::after,
+  .dig .turn > button::after,
+  .morning button::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100% + 12px, 40px);
+    height: 42px;
+    transform: translate(-50%, -50%);
+  }
+
+  .teams li {
+    padding: 9px 0 10px;
+  }
+
+  .teams .off {
+    font-size: 15px;
+  }
+
+  .dig .numerals button {
+    margin-left: 16px;
+  }
+
+  /* The ends of a sentence stand as far from each other as fingers need it. */
+  .choosing ul {
+    gap: 0;
+  }
+
+  .choosing .begun > ul > li {
+    line-height: max(41px, var(--lead));
+  }
+
+  .choosing .many,
+  .choosing .changes,
+  .choosing .which {
+    line-height: 41px;
+  }
+
+  .choosing .sentences li,
+  .choosing .sentences button {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .choosing .to-read button:not(.photo) {
+    min-height: 44px;
+  }
+}
+
 /* --------------------------------------------------------------------------------------------- narrow and touched --- */
 
 @media (max-width: 1240px) {
@@ -826,9 +899,10 @@
 
 @media (max-width: 760px) {
   .dig > .line {
-    padding: 9px 16px 7px;
-    font-size: 15.5px;
-    line-height: 23px;
+    gap: 4px 20px;
+    padding: 9px 16px 0;
+    font-size: 16px;
+    line-height: 24px;
   }
   /* When it is and the way on, then the places, then what there is left and the other way on. */
   .dig > .line .when,
@@ -836,7 +910,13 @@
     display: contents;
   }
   .dig > .line .when a {
+    position: relative;
     order: 1;
+  }
+  .dig > .line .when a::after {
+    content: '';
+    position: absolute;
+    inset: -9px 0 -7px -16px;
   }
   .dig > .line .on .step {
     position: relative;
@@ -846,31 +926,39 @@
   .dig > .line .on .less {
     order: 5;
     margin-left: auto;
-    font-size: 14.5px;
+    padding: 5px 0 11px;
+    font-size: 15px;
   }
   .dig > .line .on .refused {
     order: 6;
     width: 100%;
+    padding-bottom: 8px;
+    font-size: 15px;
+    line-height: 21px;
   }
   /* A way that stands alone stands beside the time. */
   .dig > .line:not(:has(.on .step)) .less {
     order: 2;
+    padding: 0;
   }
+  /* It reaches up to the edge of the window and not down into the places. */
   .dig > .line .on .step::after {
-    content: '';
-    position: absolute;
-    inset: -9px -12px -5px;
+    inset: -9px -14px -6px;
+    width: auto;
+    height: auto;
+    transform: none;
   }
   .dig > .line nav {
     order: 3;
     flex: 0 0 100%;
     justify-content: flex-start;
-    gap: 0 28px;
+    gap: 0 20px;
+    margin: 0 -4px;
     white-space: nowrap;
   }
   .dig > .line nav a {
     display: inline-block;
-    padding: 5px 0;
+    padding: 7px 4px 9px;
   }
   .dig > .line nav .the {
     display: none;
@@ -879,11 +967,13 @@
     text-transform: uppercase;
   }
   .dig > .line nav a[aria-current]::after {
-    bottom: 3px;
+    left: 4px;
+    right: 4px;
+    bottom: 5px;
   }
   .dig > .line nav a.new::before {
-    top: 15px;
-    left: -8px;
+    top: 17px;
+    left: -5px;
   }
   .dig > .line:not(:has(.on .less)) .purse .rest {
     display: inline;
@@ -891,7 +981,8 @@
   .dig > .line .purse,
   .dig > .line .spoken-now {
     order: 4;
-    font-size: 14.5px;
+    padding: 5px 0 11px;
+    font-size: 15px;
   }
   .dig > .line .spoken-now {
     order: 5;
@@ -900,6 +991,7 @@
   /* When there is no way on any more its place is free. */
   .dig > .line:not(:has(.on .step)) .spoken-now {
     order: 2;
+    padding: 0;
   }
   .morning {
     display: block;
@@ -928,7 +1020,7 @@
 @media (max-width: 560px) {
   .dig > .line nav {
     justify-content: space-between;
-    gap: 0 12px;
+    gap: 0;
   }
   .post {
     min-height: 0;
@@ -937,11 +1029,16 @@
   .post header {
     margin-bottom: 30px;
   }
+  /* The sentence goes on under its beginning: beside it there is no room. */
+  .choosing {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .choosing .begun {
     display: block;
   }
   .choosing .lead {
     text-align: left;
+    white-space: normal;
   }
   .choosing .begun > ul > li {
     padding-left: 1.4rem;
@@ -954,6 +1051,9 @@
   .choosing .sentences,
   .choosing .to-read {
     font-size: 18.5px;
+  }
+  .choosing .sentences,
+  .choosing .to-read {
     line-height: 29px;
   }
 }

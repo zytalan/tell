@@ -134,7 +134,9 @@ function Context({ v, m, l, c, strata, move }: { v: View; m: MoundView; l: Layer
   const [lo, hi] = [order(pit.contexts[place - 1]), place + 1 < pit.contexts.length ? order(pit.contexts[place + 1]) : strata.length];
   const could = strata.filter((id, i) => i > lo && i < hi && id !== l.id);
   const { link } = c;
-  const why = link.why.map((s) => s.replace(new RegExp(`\\b${m.no}/`, 'g'), '')).join(', ');
+  const why = link.why
+    .map((s) => s.replace(new RegExp(`\\b${m.no}/`, 'g'), '').replace(/square (\d+)$/, (_, q: string) => squareName(Number(q), m.w)))
+    .join(', ');
   return (
     <div class="context">
       <p class="earth">

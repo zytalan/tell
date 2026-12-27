@@ -2,7 +2,7 @@
  * Seven questions for the Institute. Each is asked only when the ground can answer it: every witness named here has been
  * looked up, lies in the concession, and can still be read. Where the past has left no answer, the question is not asked.
  */
-import { clamp, Rng } from '../kernel/index.ts';
+import { Rng } from '../kernel/index.ts';
 import type { CommId, EventId, HEvent, NameRef, PersonId, PolityId, SettlementId } from '../history/types.ts';
 import { similarity } from '../tongue/phon/index.ts';
 import { concept as conceptOf } from '../tongue/concepts/index.ts';
@@ -94,13 +94,13 @@ export class Asker {
 
   // -- Putting it together --------------------------------------------------------------------------------------------
 
-  /** Shuffles the answers in, and drops what cannot be answered. */
-  private put(kind: QuestionKind, text: string, truth: string, others: Iterable<string>, reading: boolean, ways: (Way | undefined)[], plain = false): Question | undefined {
+  /** Shuffles the answers in, unless they have an order of their own, as years have, and drops what cannot be answered. */
+  private put(kind: QuestionKind, text: string, truth: string, others: Iterable<string>, reading: boolean, ways: (Way | undefined)[], plain = false, inOrder?: readonly string[]): Question | undefined {
     const good = ways.filter((w): w is Way => w !== undefined && w.witnesses.length > 0 && w.witnesses.every((x) => this.stands(x)));
     if (good.length < (plain ? 1 : 2)) return undefined;
     const wrong = [...new Set(others)].filter((x) => x !== truth).slice(0, 5);
     if (wrong.length < 2) return undefined;
-    const options = this.rng.fork('order', kind).shuffle([truth, ...wrong]);
+    const options = inOrder ? inOrder.filter((x) => x === truth || wrong.includes(x)) : this.rng.fork('order', kind).shuffle([truth, ...wrong]);
     return { kind, text, options, answer: options.indexOf(truth), reading, ways: good };
   }
 
@@ -583,6 +583,10 @@ export class Asker {
         const span = 150;
         const at = Math.floor((now - e.year) / span) * span;
         const say = (from: number): string => `${from} to ${from + span} years ago`;
+        // Six spans one after the other, and the right one at any place among them.
+        const earlier = [0, 1, 2, 3, 4, 5].filter((k) => at - k * span >= 1500);
+        const first = at - this.rng.fork('place', 'when').int(Math.max(1, earlier.length)) * span;
+        const spans = [0, 1, 2, 3, 4, 5].map((k) => say(first + k * span));
         const beside = king === undefined ? [] : this.a.naming(this.sites, { t: 'person', id: king }, (x) => x.id !== p.plan.id, 1);
         // Without a layer of its own a text is dated by its hand: signs of the same shapes, out of houses with pots in them.
         const housed = s.kind === 'occupation' || s.kind === 'destruction';
@@ -592,7 +596,7 @@ export class Asker {
           'when',
           `The sun or the moon went dark over {site:${p.plan.at}}, and somebody wrote it down${king === undefined ? '' : ` when {person:${king}} was king`}. How long ago was that?`,
           say(at),
-          [-2, -1, 1, 2, 3].map((k) => say(clamp(at + k * span, 1500, 7000))),
+          spans,
           true,
           [
             { how: 'The darkness itself, which can be reckoned back.', witnesses: [this.find(f, this.sentence(p, 'date') || `${this.title(p)} tells of it.`)] },
@@ -600,6 +604,8 @@ export class Asker {
             hand && beneath ? { how: 'The shapes of its signs.', witnesses: [this.find(this.a.best(hand), `${this.title(hand)} in the same hand of the time.`), this.layer(this.a.best(hand).site, beneath, 'The layer in which that one lay, with its pots.')] } : undefined,
             beside[0] ? { how: 'The kings before and after.', witnesses: [this.find(beside[0].find, `${this.title(beside[0].paper)} names the same king.`)] } : undefined,
           ],
+          false,
+          spans,
         );
         if (q) return q;
       }
@@ -765,14 +771,15 @@ export class Asker {
     const spans = [1000, 2500, 4000, 6000];
     const near = spans.reduce((x, y) => (Math.abs(y - ago) < Math.abs(x - ago) ? y : x));
     const say = (y: number): string => `Yes, and they were one about ${y} years ago`;
+    const answers = [...spans.map(say), 'No: what they share they have borrowed, or it is chance'];
     // Older stages of either in the ground stand closer to each other than what is left of them today.
     const older = this.languages().filter((x) => a.ancestor(x.lect, p.lect) || a.ancestor(x.lect, q.lect)).flatMap((x) => x.papers.slice(0, 6));
     const text = older.find((x) => a.clear(a.best(x)) > 0.6);
     return this.put(
       'related',
       `${upper(name(p.lect))} and ${name(q.lect)}: are they related, and since when have they gone their own ways?`,
-      ago < 0 ? 'No: what they share they have borrowed, or it is chance' : say(near),
-      [...spans.map(say), 'No: what they share they have borrowed, or it is chance'],
+      ago < 0 ? answers.at(-1)! : say(near),
+      answers,
       false,
       [
         ago < 0
@@ -781,6 +788,7 @@ export class Asker {
         text ? { how: 'An older stage in the ground.', witnesses: [this.find(a.best(text), `${this.title(text)} in a language from which one of them comes.`)] } : undefined,
       ],
       true,
+      answers,
     );
   }
 

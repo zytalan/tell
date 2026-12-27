@@ -17,15 +17,11 @@ const FOR: Record<SheetName, string> = {
 export const nameOfSheet = (s: SheetName): string => (width.value <= NARROW ? (SHORT[s] ?? NAMES[s]) : NAMES[s]);
 export const whatFor = (s: SheetName): string => FOR[s];
 
-/** On a phone all of it is one long page: how far it must go up until a sheet begins under the register. The object is above it. */
-export const overThePaper = (): number => document.querySelector<HTMLElement>('.desk > .paper')!.offsetTop - document.querySelector<HTMLElement>('.desk')!.offsetTop;
-export const toThePaper = (): void => void (document.querySelector('.desk')!.scrollTop = overThePaper());
-
-/** Opens a sheet. One that is open already is shown from its beginning: on a phone one may be far below it. */
+/** Opens a sheet. One that is open already is shown from its beginning: one may be far below it. */
 export function turnTo(s: SheetName): void {
-  const again = sheet.peek() === s && width.peek() <= NARROW;
+  const again = sheet.peek() === s;
   open({ sheet: s });
-  if (again) toThePaper();
+  if (again) document.querySelector('.desk .leaf')?.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 export function WhatLiesWhere() {

@@ -14,15 +14,15 @@ export interface Mark {
 type Side = 'left' | 'right';
 
 /** Height of a line of numerals. */
-const LINE = 12.5;
-const ROOM = 15;
+const LINE = 14.5;
+const ROOM = 19;
 /** From the edge of a trench to its numerals: as far as looks well, and as near as a leader can still be seen. */
 const [OFF, NEAR] = [26, 13];
 
 const middle = (b: Band, i: number): number => (b.upper[i]! + b.lower[i]!) / 2;
 
 /** Pixels a numeral takes in the lettering of the drawing. */
-export const widthOf = (text: string): number => [...text].reduce((n, c) => n + (c === 'I' ? 3 : 7), 0);
+export const widthOf = (text: string): number => [...text].reduce((n, c) => n + (c === 'I' ? 3.8 : 8.6), 0);
 
 /**
  * Numerals for every layer in sight. In the margin beside a trench they stand in the order of the layers and do not run into each
@@ -49,7 +49,7 @@ export function marksOf(section: Section, label: (layer: number) => string, v: W
       if (y < 4 || y > v.h - 4) continue;
       // The same layer in the hole below its own floor needs no second numeral.
       if (b.narrow && bands.some((x) => !x.narrow && x.layer === b.layer)) continue;
-      if (room >= ROOM + 2 && (b.u.at(-1)! - b.u[0]!) * v.sx > 10 * text.length + 30) {
+      if (room >= ROOM + 2 && (b.u.at(-1)! - b.u[0]!) * v.sx > 12 * text.length + 34) {
         out.push({ layer: b.layer, text, x, y });
         said.add(b.layer);
       } else small.push(b);

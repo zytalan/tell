@@ -6,7 +6,9 @@ import { useEffect, useState } from 'preact/hooks';
 import type { FilmModel } from '../../worker/queries/atlas.ts';
 import { opening } from '../client.ts';
 import { spaced, yearText } from '../numbers.ts';
+import { bringing, onItsWay, UNPACKING } from '../ready.ts';
 import { calm } from '../settings.ts';
+import { STAGE_ORDER } from '../stages.ts';
 import { film, spokenAt, year } from './state.ts';
 
 /** How far the making of the languages has come, in years. */
@@ -46,12 +48,12 @@ export function Prologue() {
     return () => cancelAnimationFrame(frame);
   }, [f, goal]);
 
-  const now = Math.round(y);
+  const now = Math.round(f ? Math.min(y, goal) : y);
   useEffect(() => {
     if (f && opening.peek()?.fresh) year.value = now;
   }, [now, f]);
 
-  if (!o?.fresh) return <p class="prologue quiet">{o && o.known.length > 0 ? 'Unfolding the map' : 'Looking for the world on the shelf'}</p>;
+  if (!o?.fresh) return <p class="prologue quiet">{o ? taken(o.seed, o.known.length) : '\u00a0'}</p>;
   return (
     <div class="prologue" aria-live="off">
       <p class="year">{f ? yearText(now) : '\u00a0'}</p>
@@ -59,6 +61,12 @@ export function Prologue() {
       <p class="note">{!f ? noteOf() : o.event?.stage === 'scripts' ? 'Now the signs that they wrote with are being drawn' : annals(f, now)}</p>
     </div>
   );
+}
+
+/** What becomes of a world that need not be made. */
+function taken(seed: string, known: number): string {
+  if (known === 0 && bringing.value?.seed !== seed) return 'Looking for the world on the shelf';
+  return onItsWay(seed) ?? UNPACKING[STAGE_ORDER[known] ?? ''] ?? 'Unfolding the map';
 }
 
 /** What the first two stages are doing, in their own numbers. */

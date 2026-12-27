@@ -246,15 +246,12 @@ function TextOf({ d, s, t, alone }: { d: DeskView; s: ScriptView; t: Text; alone
   );
 }
 
-/** The part of the page in which the text can be seen: on a phone it runs under the register, and the drawer lies over it. */
+/** The part of the page in which the text can be seen. */
 export function sight(): { box: Element; top: number; bottom: number } | undefined {
-  const narrow = width.peek() <= NARROW;
-  const box = document.querySelector(narrow ? '.desk' : '.desk .leaf');
+  const box = document.querySelector('.desk .leaf');
   if (!box) return undefined;
   const { top, bottom } = box.getBoundingClientRect();
-  if (!narrow) return { box, top, bottom };
-  const over = document.querySelector('.desk .register')?.getBoundingClientRect().height ?? 0;
-  return { box, top: top + over, bottom: document.querySelector('.desk.with-card .in-hand')?.getBoundingClientRect().top ?? bottom };
+  return { box, top, bottom };
 }
 
 /** Brings one of some things into the middle of what can be seen, unless one of them is there already. */

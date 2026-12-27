@@ -587,6 +587,35 @@
   }
 }
 
+@media (max-width: 760px), (pointer: coarse) {
+  .house button.word {
+    position: relative;
+  }
+  .house button.word::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 40px);
+    height: 40px;
+    transform: translate(-50%, -50%);
+  }
+  .house .can-be-heard .voice,
+  .house .voice {
+    padding: 7px 0;
+  }
+  .winters a {
+    display: block;
+    padding: 8px 0;
+  }
+  .house .noted li {
+    padding: 8px 0;
+  }
+  .school-book .turn button {
+    padding: 7px 0;
+  }
+}
+
 @media (max-width: 560px) {
   .house {
     --size: 20.5px;

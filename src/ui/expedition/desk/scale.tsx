@@ -13,13 +13,13 @@ export function Scale({ w, was }: { w: Weight; was?: number | undefined }) {
   const top = Math.max(1, Math.min(w.of, nice(Math.max(w.found, w.chance[1], was ?? 0, 4) * 1.5)));
   const at = (n: number): string => `${Math.round((Math.min(n, top) / top) * 10000) / 100}%`;
   return (
-    <svg class="scale" width="100%" height="29" role="img" aria-label={`Found ${w.found}, by chance ${w.chance[0]} to ${w.chance[1]}`}>
+    <svg class="scale" width="100%" height="33" role="img" aria-label={`Found ${w.found}, by chance ${w.chance[0]} to ${w.chance[1]}`}>
       <line class="axis" x1="0" x2="100%" y1="11.5" y2="11.5" />
       <rect class="chance" x={at(w.chance[0])} y="7" height="9" style={{ width: `max(3px, ${((Math.min(top, w.chance[1]) - Math.min(top, w.chance[0])) / top) * 100}%)` }} />
       {was !== undefined && was !== w.found && <line class="was" x1={at(was)} x2={at(was)} y1="5" y2="18" />}
       <line class="found" x1={at(w.found)} x2={at(w.found)} y1="2" y2="21" />
-      <text x="0" y="28.5">0</text>
-      <text x="100%" y="28.5" text-anchor="end">
+      <text x="0" y="32">0</text>
+      <text x="100%" y="32" text-anchor="end">
         {top}
       </text>
     </svg>

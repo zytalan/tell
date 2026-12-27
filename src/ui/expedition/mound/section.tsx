@@ -12,7 +12,7 @@ import { news, view } from '../play.ts';
 import { underLamp } from '../photograph.tsx';
 import { numeral, pieceName, squareName } from '../words.tsx';
 import { useHand } from './hand.ts';
-import { extent, fit, titleOf, type Margins, type Shown } from './line.ts';
+import { SLIM, extent, fit, titleOf, type Margins, type Shown } from './line.ts';
 import { marksOf, widthOf, type Mark } from './marks.ts';
 import { howOn, toOn } from './start.ts';
 import { over, picked, plan } from './state.ts';
@@ -41,9 +41,10 @@ export function SectionSheet({ v, m, line, shown, square, onsquare, onturn }: Pr
   const canvas = useRef<HTMLCanvasElement>(null);
   const ink = useRef<{ picture: HTMLCanvasElement; win: Window } | undefined>(undefined);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
-  const small = size.w < 560;
-  const margins: Margins = small ? { left: 46, right: 34, top: 44, bottom: 74 } : { left: 74, right: 64, top: 58, bottom: 78 };
-  const edges: [number, number] = [staffAt(margins) + 9, size.w - (small ? 10 : 24)];
+  const small = size.w < SLIM;
+  // The numerals of the layers stand beside the trench, on a narrow sheet too.
+  const margins: Margins = small ? { left: 98, right: 58, top: 44, bottom: 74 } : { left: 74, right: 64, top: 58, bottom: 78 };
+  const edges: [number, number] = [STAFF + 9, size.w - (small ? 10 : 24)];
   const at = square === undefined ? -1 : shown.squares.indexOf(square);
   const focus = at < 0 ? undefined : at;
   const place = `${m.id} ${line.along} ${line.at}`;
@@ -217,7 +218,7 @@ export function SectionSheet({ v, m, line, shown, square, onsquare, onturn }: Pr
   };
 
   return (
-    <div class="section">
+    <div class={`section${shown.scene.section.stacks.length === 0 ? ' undug' : ''}`}>
       <div
         ref={host}
         class="sheet-of-section"
@@ -305,8 +306,10 @@ function Over({ v, m, line, shown, win, marks, margins, lit, focus, edges }: { v
   const bands = lit === undefined ? [] : section.bands.filter((b) => b.layer === lit);
   const ends = line.along === 'row' ? ['W', 'E'] : ['S', 'N'];
   const times = win.sy / win.sx;
-  const title = titleOf(m, line);
+  // On a narrow sheet there is no room for the name of the mound, which stands at the head of the page.
+  const title = win.w < SLIM ? titleOf(m, line).replace(/^Mound \d+\. /, '') : titleOf(m, line);
   const [low, high] = [win.h - 14, win.h - 32];
+  const start = win.w < SLIM ? edges[0] : margins.left;
   const bar = [100, 50, 20, 10, 5, 2, 1].find((x) => x * win.sx <= Math.min(190, win.w * 0.28)) ?? 1;
   return (
     <svg class="over-section" width={win.w} height={win.h} aria-hidden="true">
@@ -357,17 +360,17 @@ function Over({ v, m, line, shown, win, marks, margins, lit, focus, edges }: { v
       })}
       </g>
       <g class="plate-title">
-        <text x={margins.left} y={low} class="title-line">
+        <text x={start} y={low} class="title-line">
           {title}
         </text>
-        <Scale x={margins.left} y={high - 12} metres={bar} px={bar * win.sx} />
-        <text x={margins.left + bar * win.sx + 48} y={high - 6.5} class="faint">
+        <Scale x={start} y={high - 12} metres={bar} px={bar * win.sx} />
+        <text x={start + bar * win.sx + 48} y={high - 6.5} class="faint">
           {Math.abs(times - 1) < 0.06 ? 'Heights and lengths alike' : `Heights drawn ${times >= 9.5 ? Math.round(times) : Number(times.toFixed(1))} times too large`}
         </text>
-        <text x={margins.left - 2} y={26} text-anchor="middle" class="end">
+        <text x={start - 2} y={26} text-anchor="middle" class="end">
           {ends[0]}
         </text>
-        <text x={win.w - margins.right + 8} y={26} text-anchor="middle" class="end">
+        <text x={win.w < SLIM ? win.w - 26 : win.w - margins.right + 8} y={26} text-anchor="middle" class="end">
           {ends[1]}
         </text>
       </g>
@@ -384,7 +387,7 @@ function Numeral({ mark: k, on }: { mark: Mark; on: boolean }) {
     return (
       <g data-own class={`numeral${on ? ' on' : ''}`} {...tell}>
         <path d={`M${k.to.x + dir * 1.5} ${k.to.y}L${knee} ${k.y}H${k.x - dir * 3}`} />
-        <text x={k.x} y={k.y + 3.8} text-anchor={dir < 0 ? 'end' : 'start'}>
+        <text x={k.x} y={k.y + 4.6} text-anchor={dir < 0 ? 'end' : 'start'}>
           {k.text}
         </text>
       </g>
@@ -394,16 +397,16 @@ function Numeral({ mark: k, on }: { mark: Mark; on: boolean }) {
   const wide = long + 8;
   return (
     <g data-own class={`numeral${on ? ' on' : ''}`} {...tell}>
-      {long <= 13 ? <circle cx={k.x} cy={k.y} r={8.6} /> : <path class="tag" d={`M${k.x - wide / 2 - 5} ${k.y}l5 -7.5h${wide}v15h${-wide}z`} />}
-      <text x={k.x} y={k.y + 3.9} text-anchor="middle">
+      {long <= 16 ? <circle cx={k.x} cy={k.y} r={10.4} /> : <path class="tag" d={`M${k.x - wide / 2 - 6} ${k.y}l6 -9h${wide}v18h${-wide}z`} />}
+      <text x={k.x} y={k.y + 4.7} text-anchor="middle">
         {k.text}
       </text>
     </g>
   );
 }
 
-/** Its numbers stand left of it and must not fall off a narrow sheet. */
-const staffAt = (margins: Margins): number => Math.max(36, margins.left - 34);
+/** Where the staff stands: its numbers are left of it and must not fall off the sheet. */
+const STAFF = 40;
 
 /** A levelling staff at the left: metres above the plain, black and white by turns. */
 function Staff({ win, top, low, margins }: { win: Window; top: (u: number) => number; low: number; margins: Margins }) {
@@ -411,7 +414,7 @@ function Staff({ win, top, low, margins }: { win: Window; top: (u: number) => nu
   for (let x = 0; x <= win.w; x += 12) most = Math.max(most, top(Math.max(0, win.u + x / win.sx)));
   const step = win.sy >= 9 ? 1 : win.sy >= 2 ? 5 : 10;
   const say = [1, 2, 5, 10, 20].find((s) => s >= step && s * win.sy >= 26) ?? 20;
-  const x = staffAt(margins);
+  const x = STAFF;
   const from = Math.max(Math.ceil((win.z - (win.h - margins.bottom + 6) / win.sy) / step) * step, Math.floor((low + 0.05) / step) * step);
   const to = Math.min(Math.ceil(most / step) * step, Math.floor((win.z - 34 / win.sy) / step) * step);
   if (to <= from) return null;
@@ -468,6 +471,10 @@ function Aim({ v, m, shown, win, at }: { v: View; m: MoundView; shown: Shown; wi
   const foot = Math.min(win.h - 60, Y(win, goal === undefined ? Math.min(0, surface - reached - 1) : z(c, goal)));
   const [a, b] = [X(win, c - half), X(win, c + half)];
   const start = [c - half, c + half].map((u) => Y(win, z(u, reached)));
+  // Its label stands beside it where there is room for it, else within.
+  const label: { x: number; 'text-anchor': 'start' | 'middle' | 'end' } =
+    b + 140 <= win.w ? { x: b + 7, 'text-anchor': 'start' } : a - 140 >= STAFF ? { x: a - 7, 'text-anchor': 'end' } : { x: (a + b) / 2, 'text-anchor': 'middle' };
+  const reach = win.w < SLIM || matchMedia('(pointer: coarse)').matches ? 21 : 9;
   const pull = (e: PointerEvent): void => {
     const box = (e.currentTarget as SVGElement).ownerSVGElement!.getBoundingClientRect();
     const d = surface - (win.z - (e.clientY - box.top) / win.sy);
@@ -489,9 +496,9 @@ function Aim({ v, m, shown, win, at }: { v: View; m: MoundView; shown: Shown; wi
           onPointerMove={(e: PointerEvent) => drag.current && pull(e)}
           onPointerUp={() => (drag.current = false)}
         >
-          <rect x={a} y={foot - 9} width={b - a} height={22} class="grab" />
+          <rect x={a} y={foot - reach} width={b - a} height={2 * reach + 4} class="grab" />
           <path d={`M${(a + b) / 2 - 11} ${foot}h22M${(a + b) / 2 - 4} ${foot + 5}l4 4.5l4 -4.5`} class="handle" />
-          <text x={b + 7} y={foot - 5} class="how-deep">
+          <text {...label} y={foot - 5} class="how-deep">
             {goal === undefined ? 'to untouched ground' : `${goal.toFixed(1)} m`}
           </text>
         </g>

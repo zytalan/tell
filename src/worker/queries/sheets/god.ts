@@ -16,7 +16,7 @@ interface Faith {
   rank: number;
 }
 
-function faithsIn(w: World, id: DeityId): Faith[] {
+export function faithsIn(w: World, id: DeityId): Faith[] {
   const { communities, options } = w.history;
   return communities.flatMap((c: Community) => {
     const end = c.died < 0 ? options.endYear : c.died;

@@ -8,13 +8,13 @@ import { Hear } from './hear.tsx';
 /** The thing whose sheet is open, as "town 170": a sheet does not link to itself. */
 export const subject = signal('');
 
-/** The address of a sheet in the world that is open, with the map left as it is. */
-export function hrefOf(kind: SheetKind, id: number): string {
+/** The address of a sheet in the world that is open, with the map left as it is, unless the thing belongs to one year. */
+export function hrefOf(kind: SheetKind, id: number, year?: number): string {
   const a = address.value;
-  return a.page === 'observe' ? format(toSheet(a, kind, id)) : '#/';
+  return a.page === 'observe' ? format(year === undefined ? toSheet(a, kind, id) : toSheet(a, kind, id, year)) : '#/';
 }
 
-export function Thing({ of, children, class: name }: { of: Pick<Ref, 'to' | 'id' | 'means' | 'caps'> & { text?: string }; children?: ComponentChildren; class?: string }) {
+export function Thing({ of, children, class: name }: { of: Pick<Ref, 'to' | 'id' | 'means' | 'caps' | 'year'> & { text?: string }; children?: ComponentChildren; class?: string }) {
   const words = children ?? of.text;
   const title = of.means && `“${of.means}”`;
   // Words of the languages stand in italics wherever they turn up; names are only names.
@@ -22,7 +22,7 @@ export function Thing({ of, children, class: name }: { of: Pick<Ref, 'to' | 'id'
   if (own) name = name ? `${own} ${name}` : own;
   if (!hasSheet(of.to) || subject.value === `${of.to} ${of.id}`) return <span title={title} class={name}>{words}</span>;
   return (
-    <a href={hrefOf(of.to, of.id)} title={title} class={name}>
+    <a href={hrefOf(of.to, of.id, of.year)} title={title} class={name}>
       {words}
     </a>
   );

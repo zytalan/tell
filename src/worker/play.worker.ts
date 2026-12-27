@@ -15,11 +15,13 @@ import type { CutView, FromPlay, Sight, ToPlay, Wish } from './play/protocol.ts'
 import { cutsOf, placesOf } from './play/sight.ts';
 import { standing } from './play/standing.ts';
 import { film, ground } from './queries/atlas.ts';
+import { Ready, type Brought } from './ready.ts';
 import { Store } from './store.ts';
 
 const store = new Store(__BUILD__);
 const games = new Games();
 const post = (m: FromPlay, transfer: Transferable[] = []): void => self.postMessage(m, { transfer });
+const ready = new Ready(post);
 const TABLE = `table ${__TABLE__}`;
 
 interface Laid {
@@ -58,9 +60,23 @@ async function lay(seed: string, mine: number): Promise<Table | undefined> {
     // Notes of the first stages are about peoples and towns. Those of the table are written for the player.
     post({ t: 'making', seed, stage: e.stage, frac: e.frac, ...(e.note && e.stage === 'table' ? { note: e.note } : {}), ...(year === undefined ? {} : { year }) });
   };
-  for (const stage of STAGES) {
-    const kept = files ? undefined : await store.fetch(seed, stage);
+  let ordered = false;
+  const order = (from: number): void => {
+    if (!ordered) ready.order(seed, [...STAGES, 'table'].slice(from));
+    ordered = true;
+  };
+  for (const [i, stage] of STAGES.entries()) {
+    let kept = files ? undefined : await store.fetch(seed, stage);
+    if (!files && !kept) {
+      order(i);
+      kept = await ready.take(seed, stage);
+      if (kept) void store.put(seed, stage, kept);
+    }
     if (mine !== turn) return undefined;
+    if (files || kept) {
+      post({ t: 'taking', seed, stage });
+      await breathe();
+    }
     if (files) w.take(files[stage]);
     else if (kept) w.take(unpack(kept));
     else {
@@ -75,7 +91,12 @@ async function lay(seed: string, mine: number): Promise<Table | undefined> {
     if (mine !== turn) return undefined;
   }
   if (!files) await store.touch(seed);
-  const kept = await store.fetch(seed, TABLE);
+  let kept = await store.fetch(seed, TABLE);
+  if (!files && !kept) {
+    order(STAGES.length);
+    kept = await ready.take(seed, 'table');
+    if (kept) void store.put(seed, TABLE, kept);
+  }
   let chosen = (kept ? unpack(kept) : await prepared(`${encodeURIComponent(seed)}.table`)) as Chosen | undefined;
   if (mine !== turn) return undefined;
   report({ stage: 'table', frac: 0, note: 'Reading what is left' });
@@ -195,10 +216,14 @@ function rest(wait = 900): void {
   }, wait);
 }
 
-self.onmessage = async ({ data: m }: MessageEvent<ToPlay>) => {
+self.onmessage = async ({ data: m }: MessageEvent<ToPlay | Brought>) => {
   if (m.t === 'open') {
     clearTimeout(quiet);
     void open(m);
+    return;
+  }
+  if (m.t === 'brought') {
+    ready.hear(m);
     return;
   }
   const start = performance.now();

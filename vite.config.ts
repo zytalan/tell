@@ -1,22 +1,10 @@
 import preact from '@preact/preset-vite';
-import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { build, buildOfTable, readyWorlds } from './tools/build.ts';
+import type { ReadyWorlds } from './src/worker/ready.ts';
 
 const root = import.meta.dirname;
-
-/** Fingerprint of everything a world is made by, and of whatever else is named. Stored worlds of another build are not used. */
-function build(...more: string[]): string {
-  const h = createHash('sha1');
-  const add = (dir: string): void => {
-    for (const f of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)))
-      if (f.isDirectory()) add(join(dir, f.name));
-      else h.update(f.name).update(readFileSync(join(dir, f.name)));
-  };
-  for (const stage of ['kernel', 'planet', 'history', 'tongue', 'script', ...more]) add(join(root, 'src', stage));
-  return h.digest('hex').slice(0, 12);
-}
 
 /*
  * The built page also has to run in a frame without an origin of its own (`<iframe sandbox="allow-scripts">`). Whatever is
@@ -40,12 +28,39 @@ const either = (): Plugin => ({
   },
 });
 
-export default defineConfig({
+/** Letters of a piece of a crate. In pieces, so that the page can say how far it is. */
+const PIECE = 1_000_000;
+
+/**
+ * Worlds that lie ready beside the page: `READY=f,c,l npx vite build`, after `npm run cli -- ready --seeds f,c,l`. What a page may
+ * load for certain, wherever it lies, are scripts. So a crate is cut into scripts that leave their piece of text and do nothing else.
+ */
+const worlds: ReadyWorlds = {};
+const pieces = new Map<string, string>();
+for (const { seed, stage, name, bytes } of readyWorlds((process.env['READY'] ?? '').split(',').filter(Boolean))) {
+  const text = bytes.toString('base64');
+  const files = ((worlds[seed] ??= {})[stage] = [] as [string, number][]);
+  for (let at = 0; at < text.length; at += PIECE) {
+    const file = `world-${name.replace('.crate', '')}-${files.length}.js`;
+    const piece = text.slice(at, at + PIECE);
+    pieces.set(file, `(self.tellCrates=self.tellCrates||{})[${JSON.stringify(file)}]=${JSON.stringify(piece)};\n`);
+    files.push([file, piece.length]);
+  }
+}
+const beside: Plugin = {
+  name: 'tell:ready',
+  apply: 'build',
+  generateBundle() {
+    for (const [fileName, source] of pieces) this.emitFile({ type: 'asset', fileName, source });
+  },
+};
+
+export default defineConfig(({ command }) => ({
   root,
-  define: { __BUILD__: JSON.stringify(build()), __TABLE__: JSON.stringify(build('text', 'ruin')) },
+  define: { __BUILD__: JSON.stringify(build()), __TABLE__: JSON.stringify(buildOfTable()), __READY__: JSON.stringify(command === 'build' ? worlds : {}) },
   // Relative addresses, so that the built game runs from any folder.
   base: './',
-  plugins: [preact(), classic],
+  plugins: [preact(), classic, beside],
   worker: { format: 'iife', plugins: () => [either()] },
   build: {
     target: 'es2022',
@@ -58,4 +73,4 @@ export default defineConfig({
     // The demos of single modules (`demo/`) are for the development server only.
     rolldownOptions: { input: join(root, 'index.html'), output: { format: 'iife', codeSplitting: false }, transform: { define: { 'import.meta.url': 'document.baseURI', 'import.meta.resolve': 'undefined' } } },
   },
-});
+}));

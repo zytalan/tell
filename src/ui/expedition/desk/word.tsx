@@ -18,6 +18,7 @@ import { figureDrawn, Ink, Sign } from './glyphs.tsx';
 import { Echo, Follows, held, hold, Laid, panelOpen, trying } from './match.tsx';
 import { candidatesFor, candidatesOf, findMeanings, kindred, opened, readWord, reasonsFor, soundOf, soundsLike, written, type Candidate } from './reading.ts';
 import { askEye, belief, corpus, eye, figureAt, heard, looking, notebook, open, setValue, shown, spot, sums, tried, typeName, write } from './state.ts';
+import { unfolded } from './object.tsx';
 import { bringIn, Says } from './text.tsx';
 import { SignOf, Word } from './things.tsx';
 import { readTyped } from './typed.ts';
@@ -507,6 +508,7 @@ export function Places({ d, v, list }: { d: DeskView; v: View; list: readonly Co
   const go = (x: Context): void => {
     open({ piece: x.piece });
     spot.value = { piece: x.piece, block: x.block, word: x.word, sign: 0 };
+    unfolded.value = false;
     setTimeout(() => bringIn([...document.querySelectorAll(`.text [data-at="${x.block}.${x.word}"]`)], true), 30);
   };
   return (

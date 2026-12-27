@@ -20,7 +20,7 @@ export const LAYERS = ['languages', 'families', 'states', 'writing', 'faiths', '
 export type Layer = (typeof LAYERS)[number];
 
 /** Things that have a sheet. Names of others are text, not links. */
-export const SHEETS = ['world', 'people', 'town', 'state', 'person', 'war', 'god', 'event', 'landmark', 'language', 'word', 'script', 'sign', 'document'] as const satisfies readonly Kind[];
+export const SHEETS = ['world', 'people', 'town', 'state', 'person', 'war', 'god', 'event', 'landmark', 'language', 'law', 'word', 'script', 'sign', 'document'] as const satisfies readonly Kind[];
 export type SheetKind = (typeof SHEETS)[number];
 
 export const hasSheet = (kind: string): kind is SheetKind => (SHEETS as readonly string[]).includes(kind);
@@ -67,7 +67,7 @@ export interface Observing {
 export type Address = { page: 'title' } | Digging | Observing;
 
 /** What has its place in the river. For everything else one goes back to the globe, where it can be seen. */
-const FLOATS: ReadonlySet<SheetKind> = new Set(['world', 'language', 'word', 'script', 'sign', 'document']);
+const FLOATS: ReadonlySet<SheetKind> = new Set(['world', 'language', 'law', 'word', 'script', 'sign', 'document']);
 
 /** The sheet about a thing, with whatever lies beside it left as it is. */
 export function toSheet(a: Observing, kind: SheetKind, id: number, year = a.year): Observing {

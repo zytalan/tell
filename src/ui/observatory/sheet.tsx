@@ -10,7 +10,7 @@ import { Hear } from '../parts/hear.tsx';
 import { Path, Reflexes } from '../parts/path.tsx';
 import { Rhyme, Row } from '../parts/rhyme.tsx';
 import { Figures, Shapes, SignTable, Strokes } from '../parts/signs.tsx';
-import { subject, Words } from '../parts/thing.tsx';
+import { subject, Thing, Words } from '../parts/thing.tsx';
 import { address, format, hereNow, travel, withoutSheet, type SheetKind } from '../router.ts';
 import { heading, lit, year as shown } from './state.ts';
 
@@ -294,6 +294,7 @@ function List({ of }: { of: Extract<Part, { t: 'list' }> }) {
   const [all, setAll] = useState(false);
   const rows = all ? of.rows : of.rows.slice(0, cut(of.rows.length, of.show));
   const wide = of.rows.some((r) => r.left.length > 6);
+  const look = `rows${wide ? ' wide' : ''}${of.as === 'stories' ? ' stories' : ''}`;
   return (
     <>
       {of.note && (
@@ -301,11 +302,16 @@ function List({ of }: { of: Extract<Part, { t: 'list' }> }) {
           <Words text={of.note} />
         </p>
       )}
-      <ol class={`rows${wide ? ' wide' : ''}`}>
+      <ol class={look}>
         {rows.map((r, i) => (
           <li key={i}>
             <span class="left">{r.left}</span>
             <span>
+              {r.title && (
+                <h3>
+                  <Thing of={r.title} />
+                </h3>
+              )}
               <Words text={r.text} />
             </span>
           </li>

@@ -5,7 +5,7 @@ import type { Part, PathRow } from '../../worker/queries/rich.ts';
 import { yearText } from '../numbers.ts';
 import { useWidth } from './drawings.tsx';
 import { Hear, say, saying } from './hear.tsx';
-import { Thing, Word, Words } from './thing.tsx';
+import { hrefOf, Thing, Word, Words } from './thing.tsx';
 import { enters, weave } from './weave.ts';
 
 type Of<T extends Part['t']> = Extract<Part, { t: T }>;
@@ -133,7 +133,13 @@ function Event({ row, named, wide }: { row: PathRow; named: boolean; wide: boole
             <Thing of={row.border!} class="lect" />{' '}
           </>
         )}
-        <Words text={(wide && row.more) || row.text} />
+        {row.law === undefined ? (
+          <Words text={(wide && row.more) || row.text} />
+        ) : (
+          <a class="plain" href={hrefOf('law', row.law, Math.max(0, row.year))}>
+            <Words text={(wide && row.more) || row.text} />
+          </a>
+        )}
       </span>
     </p>
   );

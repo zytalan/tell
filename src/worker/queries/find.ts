@@ -34,7 +34,7 @@ export interface Hit {
   year?: number;
 }
 
-export type Shelf = 'words' | 'sounds' | 'texts' | 'year' | 'meanings' | Exclude<Kind, 'world' | 'word' | 'sign' | 'document'>;
+export type Shelf = 'words' | 'sounds' | 'texts' | 'year' | 'meanings' | Exclude<Kind, 'world' | 'law' | 'word' | 'sign' | 'document'>;
 
 export interface FoundGroup {
   shelf: Shelf;

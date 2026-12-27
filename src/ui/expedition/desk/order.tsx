@@ -131,9 +131,9 @@ function Pottery({ d, v }: { d: DeskView; v: View }) {
   for (const r of row.rows) for (const s of r.shares) common.set(s.ware, Math.max(common.get(s.ware) ?? 0, s.share));
   const wares = [...row.wares].reverse().filter((w) => (common.get(w.ware) ?? 0) > 0.12).slice(0, 14);
   // On a phone the strips get narrower: made smaller as a whole, nobody could read the names.
-  const wide = width.value <= NARROW ? Math.max(9, Math.min(34, (width.value - 32 - 118 - 40) / wares.length)) : 34;
-  const high = 15;
-  const left = 118;
+  const wide = width.value <= NARROW ? Math.max(9, Math.min(34, (width.value - 32 - 132 - 40) / wares.length)) : 34;
+  const high = 18;
+  const left = 132;
   const after = width.value <= NARROW ? 40 : 60;
   return (
     <section>

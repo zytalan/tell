@@ -12,7 +12,7 @@ import { makeCorpus } from '../../text/corpus.ts';
 import { makeWriters, type Corpus, type Doc, type DocId, type DocPlan, type Names } from '../../text/index.ts';
 import type { ObjectSpec } from '../../view/tablet/types.ts';
 import type { World } from '../../world.ts';
-import type { Bit, Kind, Rich } from './rich.ts';
+import { glue, type Bit, type Kind, type Rich } from './rich.ts';
 import { Teller } from './teller.ts';
 
 /** A name in a text stands between these: what it names, what it is called, and the end. */
@@ -129,3 +129,17 @@ export function linked(text: string): Rich {
 
 /** The same without links, for titles. */
 export const bare = (text: string): string => text.replace(new RegExp(`${NAME}[^${CALLED}]*${CALLED}|${OVER}`, 'g'), '');
+
+/** Some sentences on end: from the first that speaks of one of these events, or from the first behind the address. */
+export function quote(doc: Doc, events: ReadonlySet<number>, most = 5): Rich {
+  const said = doc.english;
+  const spoken = doc.claims.filter((c) => c.event !== undefined && events.has(c.event)).map((c) => c.utt);
+  let at = spoken.length > 0 ? Math.min(...spoken) : said.findIndex((s) => !s.endsWith(','));
+  if (at < 0 || at >= said.length) at = 0;
+  const out: string[] = [];
+  let i = at;
+  for (; i < said.length && out.length < most; i++) if (!out.includes(said[i]!)) out.push(said[i]!);
+  // Too short to say anything: then what stands before it belongs to it.
+  while (out.length < Math.min(3, most) && at > 0) out.unshift(said[--at]!);
+  return glue('\u201c', ...linked(out.join(' ').replace(/,$/, '')), i < said.length ? '\u00a0\u2026\u201d' : '\u201d');
+}

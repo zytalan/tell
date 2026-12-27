@@ -34,7 +34,8 @@ export function hasDocument(w: World, id: number): boolean {
   return town < w.history.settlements.length && libraryOf(w).plansOf(town)[id % TOWN] !== undefined;
 }
 
-export const paperRef = (w: World, plan: DocPlan): Ref => ({ to: 'document', id: plan.id, text: bare(libraryOf(w).title(plan)) });
+/** Whoever takes a text into the hand goes to the year in which it was written, and the map goes along. */
+export const paperRef = (w: World, plan: DocPlan): Ref => ({ to: 'document', id: plan.id, text: bare(libraryOf(w).title(plan)), year: plan.year });
 export const paper = (w: World, plan: DocPlan): Paper => ({ ref: paperRef(w, plan), year: plan.year, what: `${THING[plan.support]}, ${PLACE[plan.place]}` });
 
 export function documentSheet(reader: Teller, id: number): SheetModel {
@@ -47,6 +48,7 @@ export function documentSheet(reader: Teller, id: number): SheetModel {
 
   const { width, height } = USUAL[plan.support];
   const parts: Part[] = [{ t: 'later', head: '', ask: { query: 'object', args: { doc: id } }, size: [width, height] }, says(t, doc), { t: 'later', head: 'Word by word', ask: { query: 'wording', args: { doc: id } } }];
+  parts.push({ t: 'later', head: 'What became of it', ask: { query: 'voices', args: { about: 'document', id } } });
   const near = beside(t, plan);
   if (near) parts.push(near);
   const place = marked(w, [w.history.settlements[plan.at]!.cell], 1400);

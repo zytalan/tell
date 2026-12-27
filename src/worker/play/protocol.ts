@@ -6,6 +6,7 @@ import type { MoundId, PieceId } from '../../desk/types.ts';
 import type { Action, ContextId, DeskView, Errand, Found, Outcome, Reveal, Saved, SquareNo, View } from '../../game/types.ts';
 import type { ObjectSpec } from '../../view/tablet/types.ts';
 import type { GroundModel } from '../queries/atlas.ts';
+import type { Wants } from '../ready.ts';
 import type { Changes } from './changes.ts';
 import type { Game } from './games.ts';
 
@@ -76,6 +77,9 @@ export type Wish = { [K in WishName]: { t: K } & Wishes[K]['with'] }[WishName];
 
 export type FromPlay =
   | { t: 'making'; seed: string; stage: string; frac: number; note?: string; year?: number }
+  /** This stage is not being made: it comes from the store, or lay ready beside the page, and is being unpacked. */
+  | { t: 'taking'; seed: string; stage: string }
+  | Wants
   | { t: 'count'; seed: string; count: Count }
   /** The table is laid and the game stands as it was left. `lost`: actions that could not be repeated. */
   | { t: 'laid'; seed: string; game: Game; sight: Sight; places: Places; lost: number }

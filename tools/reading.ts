@@ -1,18 +1,18 @@
 /**
- * What the student reads of the desk of a sensible player, beside the truth: the tables of docs/notes/desk.md. The one thing
- * that the automatic player does not do is laying the rhyme under the row of signs, so here it is laid in one of these ways:
+ * What the student reads of the desk of a sensible player, beside the truth: the tables of docs/notes/desk.md. The rhyme is laid
+ * under the row of signs in one of these ways:
  *
  *  - `none`: nobody has laid it;
  *  - `right`: every beat under the sign of which it once was the name;
- *  - `form`: as the lines of the rhyme and of the row would have it, without a thought for sounds;
+ *  - `form`: as the lines of the rhyme and of the row would have it, which is what the automatic player does (`src/game/laying.ts`);
  *  - `wrong`: somewhere else.
  */
 import { labelOf, plainly } from '../src/desk/company.ts';
 import { emptyNotebook, Student, type Notebook, type Reading } from '../src/desk/index.ts';
 import { called } from '../src/desk/plain.ts';
 import { rowHeard } from '../src/desk/rhyme.ts';
-import { OWN, openings, placesOf, verseOf, Walks } from '../src/desk/song.ts';
 import type { TypeId } from '../src/desk/types.ts';
+import { laid, lessonOf, type Lesson as Laid } from '../src/game/laying.ts';
 import { Rng } from '../src/kernel/index.ts';
 import { relicsOf } from '../src/speaker/index.ts';
 import { bare, scholar } from '../src/tongue/phon/index.ts';
@@ -30,10 +30,7 @@ export type Way = 'none' | 'right' | 'form' | 'wrong';
 export const mean = (x: readonly number[]): number => x.reduce((a, b) => a + b, 0) / Math.max(1, x.length);
 
 /** The rhyme beside the row of a script, and where each beat belongs. */
-interface Lesson {
-  beats: Form[];
-  walks: Walks;
-  signs: Int32Array;
+export interface Lesson extends Laid {
   /** Per beat the sign whose name it once was, -1 if it is not on the desk. */
   truly: number[];
 }
@@ -48,12 +45,10 @@ interface Real {
   label: string;
 }
 
-function lessonOf(k: Kept, seed: string, st: Student): Lesson | undefined {
-  const whole = st.whole(), s = k.truth.open(), heard = rowHeard(k.evidence);
-  const rows = whole.rows.filter((r) => r.signs.length >= 4);
-  if (!heard || rows.length === 0) return undefined;
-  const verse = verseOf(heard.lines, k.evidence.words.filter((w) => w.source === heard.source).map((w) => w.form)), places = placesOf(rows);
-  const signs = Int32Array.from(places.row, (r, p) => (r < 0 ? -1 : rows[r]!.signs[places.at[p]!]!));
+export function trueLesson(k: Kept, seed: string, st: Student): Lesson | undefined {
+  const whole = st.whole(), s = k.truth.open(), heard = rowHeard(k.evidence), lesson = lessonOf(k.evidence, whole);
+  if (!heard || !lesson) return undefined;
+  const { signs } = lesson;
   // Which sign of the script each type is, by most of its drawings.
   const signOf = (t: TypeId): number => {
     const m = new Map<number, number>();
@@ -68,25 +63,24 @@ function lessonOf(k: Kept, seed: string, st: Student): Lesson | undefined {
     const mine = lineOf.get(l.map(bare).join(' '));
     return l.map((_, i) => { const x = mine?.[i]; return x === undefined || x.of.length === 0 ? -1 : (at.get(legacy!.whole[x.of[0]!]!.sign ?? -2) ?? -1); });
   });
-  return { beats: heard.lines.flat().map(bare), walks: new Walks(verse, places, openings(rows), OWN), signs, truly };
+  return { ...lesson, truly };
 }
 
 /** The notebook of somebody who has laid the rhyme in this way. */
 function laidBy(l: Lesson, way: Exclude<Way, 'none'>, seed: string): Notebook {
   const n = emptyNotebook();
-  let at: Int32Array;
-  if (way === 'right') at = Int32Array.from(l.truly, (t) => (t < 0 ? -1 : l.signs.indexOf(t)));
-  else {
+  const drawn = (): TypeId[] => {
     l.walks.run();
-    at = way === 'form' ? l.walks.best() : l.walks.draw(Rng.of('wrong', seed));
-  }
-  at.forEach((p, beat) => { const t = p < 0 ? -1 : l.signs[p]!; if (t >= 0) n.values.set(t, { value: { t: 'sound', form: l.beats[beat]! }, hand: 'ink' }); });
+    return [...l.walks.draw(Rng.of('wrong', seed))].map((p) => (p < 0 ? -1 : l.signs[p]!));
+  };
+  const under = way === 'right' ? l.truly : way === 'form' ? laid(l) : drawn();
+  under.forEach((t, beat) => { if (t >= 0) n.values.set(t, { value: { t: 'sound', form: l.beats[beat]! }, hand: 'ink' }); });
   return n;
 }
 
 /** The notebook of a player who has laid every beat where it belongs. */
 export function rightlyLaid(k: Kept, seed: string, st: Student): Notebook | undefined {
-  const l = lessonOf(k, seed, st);
+  const l = trueLesson(k, seed, st);
   return l && laidBy(l, 'right', seed);
 }
 
@@ -125,7 +119,7 @@ export interface Read {
 export function readingOf(seed: string, year: number, way: Way, o: { script?: number; chains?: number; dealt?: number; verbose?: number; desk?: Kept; notebook?: Notebook } = {}): Read | undefined {
   const k = o.desk ?? playerDesk(seed, year), script = o.script ?? mainScripts(k.evidence, k)[0];
   if (script === undefined) return undefined;
-  const st = new Student(k.evidence, k.signs, script, { seed, courage: 0.1 }), l = way === 'none' ? undefined : lessonOf(k, seed, st);
+  const st = new Student(k.evidence, k.signs, script, { seed, courage: 0.1 }), l = way === 'none' ? undefined : trueLesson(k, seed, st);
   if (way !== 'none' && !l) return undefined;
   const notebook = o.notebook ?? (l ? laidBy(l, way as Exclude<Way, 'none'>, seed) : emptyNotebook());
   const T = performance.now();

@@ -1,6 +1,9 @@
 /**
  * The desk: on the left, in the dark, the object and all others; in the middle what is written on it; on the right the card of what
  * one has in hand. What the hand points at is lit in all three.
+ *
+ * On a phone the three lie behind each other: the sheet has the page, the dark comes down over it like a blind (`Lintel`), and what
+ * one has in hand comes up from below as a drawer. Neither is ever further away than one press, wherever one is in a text.
  */
 import { effect, signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -14,11 +17,11 @@ import { SymbolsAtHand } from './glyphs.tsx';
 import { listen } from './keys.ts';
 import { LawsSheet } from './laws.tsx';
 import { ToldSheet, WordsSheet } from './lists.tsx';
-import { Contacts, Object_, take } from './object.tsx';
-import { card, lit, NARROW, open, past, piece, pointed, refused, script, sheet, SHEETS, spot, sung, takeBack, width } from './state.ts';
+import { Contacts, Lintel, Object_, take, Tip, unfolded } from './object.tsx';
+import { card, corpus, lit, NARROW, notebook, open, past, piece, pointed, refused, script, sheet, SHEETS, spot, sung, takeBack, width } from './state.ts';
 import { OrderSheet } from './order.tsx';
 import { Along } from './rows.tsx';
-import { nameOfSheet, overThePaper, toThePaper, turnTo, whatFor } from './sheets.tsx';
+import { nameOfSheet, turnTo, whatFor } from './sheets.tsx';
 import { SignPage } from './sign.tsx';
 import { SignsSheet } from './signs.tsx';
 import { StudentSheet } from './student.tsx';
@@ -53,7 +56,7 @@ function Inside() {
       const id = piece.value;
       if (spot.peek() && spot.peek()!.piece !== id) spot.value = undefined;
     });
-    // Another card pulls the drawer up again if it was left lying low.
+    // Another card pulls the drawer up again if it was left lying low, and puts away the state of things that lay there.
     let was = '';
     const lift = effect(() => {
       const c = card.value;
@@ -61,18 +64,31 @@ function Inside() {
       if (key !== was && drawer.peek() < STOPS[1]!) drawer.value = STOPS[2]!;
       was = key;
     });
+    const settle = effect(() => {
+      void [card.value, sheet.value, piece.value, script.value];
+      looked.value = false;
+    });
+    // With a verse beside the row one looks at the row.
+    const beside = effect(() => {
+      if (onRow.value && !card.value) drawer.value = STOPS[1]!;
+    });
     return () => {
       window.removeEventListener('resize', turn);
       quiet();
       stop();
       lift();
+      settle();
+      beside();
       pointed.value = undefined;
     };
   }, []);
   const { night } = accentOf(beginning.value?.count?.pigment);
   const there = desk.value !== undefined;
+  const narrow = width.value <= NARROW;
+  // The row of the pupils is laid out with what lies beside it in hand, like a card.
+  const inHand = card.value !== undefined || (onRow.value && things.value.length > 0);
   return (
-    <main class={`desk${card.value ? ' with-card' : ''} on-${sheet.value}`} style={{ '--lamp': night, '--drawer': drawer.value }} onPointerOver={(e) => point(e.target as Element)} onPointerLeave={() => (pointed.value = undefined)} onClick={(e) => touch(e.target as Element)}>
+    <main class={`desk${inHand ? ' with-card' : ''} on-${sheet.value}${unfolded.value || !there ? ' unfolded' : ''}${looked.value ? ' looked' : ''}`} style={{ '--lamp': night, '--drawer': drawer.value }} onPointerOver={(e) => point(e.target as Element)} onPointerLeave={() => (pointed.value = undefined)} onClick={(e) => touch(e.target as Element)}>
       <SymbolsAtHand />
       <Light />
       <section class="night" aria-label="The object">
@@ -80,6 +96,7 @@ function Inside() {
           <>
             <Object_ />
             <Contacts />
+            {narrow && <Lintel />}
           </>
         ) : (
           <Brought />
@@ -90,7 +107,8 @@ function Inside() {
         <Leaf there={there} />
       </section>
       <aside class="in-hand" aria-label="In hand">
-        {there && <Card />}
+        {there && narrow && !inHand && <Sill />}
+        {there && (!narrow || inHand || looked.value) && <Card />}
       </aside>
     </main>
   );
@@ -156,31 +174,43 @@ function Leaf({ there }: { there: boolean }) {
   const key = sheet.value === 'text' ? `text/${piece.value}` : sheet.value;
   const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const leaf = el.current!;
-    if (width.peek() > NARROW) {
-      leaf.scrollTop = tops.get(key) ?? 0;
-      return;
-    }
-    if (leaf.closest('.desk')!.scrollTop > overThePaper()) toThePaper();
+    el.current!.scrollTop = tops.get(key) ?? 0;
   }, [key, there]);
   return (
-    <div class="leaf" ref={el} onScroll={(e) => sheet.peek() !== 'text' && tops.set(key, e.currentTarget.scrollTop)}>
-      {there && width.value <= NARROW && sheet.value === 'text' && script.value && !card.value && <Below />}
+    <div
+      class="leaf"
+      ref={el}
+      onScroll={(e) => {
+        const { scrollTop } = e.currentTarget;
+        if (sheet.peek() !== 'text') tops.set(key, scrollTop);
+        // Whoever pulls the text up wants to read: the dark goes up with it.
+        else if (scrollTop > 12 && width.peek() <= NARROW) unfolded.value = false;
+      }}
+    >
       {there ? <Sheet /> : <Sorting />}
     </div>
   );
 }
 
-/** Beside the text there is no room on a phone, and a text is long: whoever begins would not find what stands under it. */
-const Below = () => (
-  <p class="below quiet">
-    What is known of the script, and where one could begin, stands{' '}
-    <button type="button" class="link" onClick={() => document.querySelector('.desk .things')?.scrollIntoView({ block: 'start' })}>
-      under the text
+/** Whether the state of things was pulled up from the lower edge of a phone. */
+const looked = signal(false);
+
+/** The upper edge of the drawer while nothing is in hand: it says what lies in it, and a press pulls it up. */
+function Sill() {
+  const [s, c, n] = [script.value, corpus.value, notebook.value];
+  const read = c && n ? [...c.signs.keys()].filter((t) => n.values.has(t)).length : 0;
+  return (
+    <button type="button" class="sill" aria-expanded={looked.value} onClick={() => (looked.value = !looked.value)}>
+      <span>The state of things</span>
+      {s && c && !looked.value && (
+        <small>
+          Script {s.name}, {read === 0 ? `${c.signs.size} signs` : `${read} of ${c.signs.size} signs read`}
+        </small>
+      )}
+      <Tip up={!looked.value} />
     </button>
-    .
-  </p>
-);
+  );
+}
 
 function Sorting() {
   const n = view.value?.pieces.filter((p) => p.onDesk).length ?? 0;
@@ -241,10 +271,18 @@ function Sheet() {
 
 function Card() {
   const c = card.value;
-  if (!c) return onRow.value && things.value.length > 0 ? <Along /> : <Things />;
+  if (!c)
+    return onRow.value && things.value.length > 0 ? (
+      <>
+        <Handle />
+        <Along />
+      </>
+    ) : (
+      <Things />
+    );
   return (
     <>
-      {width.value <= NARROW && <Handle />}
+      <Handle />
       {c.t === 'word' ? <WordPage word={c.word} /> : <SignPage type={c.type} />}
     </>
   );
@@ -257,6 +295,7 @@ const drawer = signal(STOPS[2]!);
 /** On a phone the card is a drawer: it is pulled up to read it, and down to see the text. Pulled down all the way it is put away. */
 function Handle() {
   const [from, setFrom] = useState<number | undefined>();
+  if (width.value > NARROW) return null;
   const at = (y: number): number => Math.max(0.05, Math.min(0.92, 1 - (y - (from ?? 0)) / innerHeight));
   const rest = (): void => {
     if (from === undefined) return;
@@ -318,6 +357,8 @@ function touch(el: Element): void {
   const id = piece.peek();
   if (!word || id === undefined) return;
   const [block, at] = word.getAttribute('data-at')!.split('.').map(Number) as [number, number];
+  // The card comes up from below: there is no room then for the picture above.
+  unfolded.value = false;
   take({ piece: id, block, word: at, sign: Number(el.closest('[data-i]')?.getAttribute('data-i') ?? 0) });
 }
 

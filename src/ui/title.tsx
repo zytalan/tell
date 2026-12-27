@@ -10,6 +10,7 @@ import type { Saved } from '../game/types.ts';
 import { Games, PLACES, type Game } from '../worker/play/games.ts';
 import { game, openGame } from './expedition/play.ts';
 import { Plate } from './parts/plate.tsx';
+import { isReady } from './ready.ts';
 import { go } from './router.ts';
 import { night, paper, rememberSeed, seeds } from './settings.ts';
 import { OFFERED } from '../game/offered.ts';
@@ -199,6 +200,15 @@ function Under({ of: g, act }: { of: Game; act?: () => void }) {
   );
 }
 
+/** How long one waits for a world, which depends on whether it came with the page. */
+function wait(): string {
+  const ready = OFFERED.filter((w) => isReady(w.seed)).map((w) => w.seed);
+  if (ready.length === 0) return 'The first time it takes a minute or two to grow.';
+  if (ready.length === OFFERED.length) return 'The words offered here are ready. One of your own takes a minute or two to grow.';
+  const names = ready.length === 1 ? ready[0]! : `${ready.slice(0, -1).join(', ')} and ${ready.at(-1)!}`;
+  return `The ${ready.length === 1 ? 'word' : 'words'} ${names} ${ready.length === 1 ? 'is' : 'are'} ready. Any other takes a minute or two to grow.`;
+}
+
 /** One of them is marked, as with a pencil: that is the one the two ways above lead into. */
 function Worlds({ seed }: { seed: string | undefined }) {
   const offered = OFFERED.filter((w, i) => all.value || OFFERED.length <= SHOWN + 1 || i < SHOWN || w.seed === seed);
@@ -221,7 +231,7 @@ function Worlds({ seed }: { seed: string | undefined }) {
   );
   return (
     <fieldset class="worlds">
-      <legend>A world grows from a word, and the same word always gives the same world. The first time it takes about a minute to grow.</legend>
+      <legend>A world grows from a word, and the same word always gives the same world. {wait()}</legend>
       {offered.map((w) => row(w.seed, w.says))}
       {offered.length < OFFERED.length && (
         <button type="button" class="more" onClick={() => (all.value = true)}>

@@ -7,6 +7,7 @@
  *     node test/ui-built.mjs                    # the frame: some three minutes
  *     node test/ui-built.mjs --plain            # the same page by itself, with storage
  *     node test/ui-built.mjs --dir out/tmp/x --seed c --pictures out/tmp/ui/built
+ *     node test/ui-built.mjs --seed f --lose tongues    # a world that lies ready, but for the files with this in their name
  *
  * Needs playwright, like ui-pictures.mjs.
  */
@@ -22,11 +23,13 @@ const dir = resolve(opt('dir', 'dist'));
 const seed = opt('seed', 'c');
 const pictures = opt('pictures', '');
 const plain = args.includes('--plain');
+const lose = opt('lose', '');
 
 const files = readdirSync(dir, { recursive: true }).map(String).filter((f) => statSync(join(dir, f)).isFile());
 const weights = files.map((f) => statSync(join(dir, f)).size);
 const mb = (n) => `${(n / 1e6).toFixed(1)} MB`;
-console.log(`${files.length} files, ${mb(weights.reduce((a, b) => a + b, 0))} together, the largest ${mb(Math.max(...weights))}`);
+const total = (list) => mb(list.reduce((a, f) => a + statSync(join(dir, f)).size, 0));
+console.log(`${files.length} files, ${total(files)} together, the largest ${mb(Math.max(...weights))}; of it worlds that lie ready ${total(files.filter((f) => f.startsWith('world-')))}`);
 
 // An ordinary file server that says nothing about who may read what.
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -39,6 +42,7 @@ const server = createServer((q, r) => {
     missing.add(path);
     return r.writeHead(404).end();
   }
+  if (lose && file.startsWith('world-') && file.includes(lose)) return r.writeHead(404).end();
   r.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(join(dir, file)));
 });
 await new Promise((go) => server.listen(0, '127.0.0.1', go));
@@ -53,7 +57,7 @@ let shots = 0;
 try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   page.on('pageerror', (e) => wrong.add(String(e.stack ?? e).slice(0, 400)));
-  page.on('console', (m) => m.type() === 'error' && wrong.add(m.text().slice(0, 400)));
+  page.on('console', (m) => m.type() === 'error' && !(lose && /404/.test(m.text())) && wrong.add(m.text().slice(0, 400)));
   page.on('request', (q) => !/^(blob|data):/.test(q.url()) && !q.url().startsWith(base) && wrong.add(`asked elsewhere: ${q.url()}`));
   await page.goto(plain ? `${base}some/where/index.html` : base);
   const frame = plain ? page.mainFrame() : page.frames().find((f) => f !== page.mainFrame());

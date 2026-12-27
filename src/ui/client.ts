@@ -11,6 +11,7 @@ import { useLayoutEffect, useState } from 'preact/hooks';
 import type { ProgressEvent } from '../kernel/progress.ts';
 import type { FromWorker, Role, ToWorker } from '../worker/protocol.ts';
 import type { Answer, Args, QueryName } from '../worker/queries/index.ts';
+import { bring } from './ready.ts';
 import { STAGE_ORDER, type Stage } from './stages.ts';
 
 export interface Opening {
@@ -136,6 +137,9 @@ function hear(m: FromWorker): void {
       return;
     case 'lent':
       line('second').postMessage(m, [m.bytes]);
+      return;
+    case 'wants':
+      bring(m, send);
       return;
     case 'broken':
       if (now?.seed === m.seed) opening.value = { ...now, broken: m.why };

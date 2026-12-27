@@ -13,7 +13,7 @@ import { desk, view, wish } from '../play.ts';
 import { layerOf, nameOf, numeral, pieceFrom, pieceName } from '../words.tsx';
 import { keyOf, type Corpus } from './corpus.ts';
 import { boxesOn, reachOf, type Box } from './register.ts';
-import { card, corpusFor, lit, open, openScript, piece, pointed, script, spot, takenFor, together, write } from './state.ts';
+import { NARROW, card, corpusFor, lit, open, openScript, piece, pointed, script, spot, takenFor, together, width, write } from './state.ts';
 
 const drawn = signal(false);
 
@@ -177,6 +177,71 @@ export function take(to: { piece: PieceId; block: number; word: number; sign: nu
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The dark on a phone
+// ---------------------------------------------------------------------------------------------------------------
+
+/** On a phone the dark lies over the sheet like a blind. Whether it is down, with the piece and all the others to be seen. */
+export const unfolded = signal(true);
+
+/** A small angle that says which way something goes. */
+export const Tip = ({ up }: { up: boolean }) => (
+  <svg class="tip" width="16" height="9" viewBox="0 0 16 9" aria-hidden="true">
+    <path d={up ? 'M1.5 7.5L8 1.5L14.5 7.5' : 'M1.5 1.5L8 7.5L14.5 1.5'} />
+  </svg>
+);
+
+const Aside = ({ on }: { on: boolean }) => (
+  <svg class="tip" width="9" height="16" viewBox="0 0 9 16" aria-hidden="true">
+    <path d={on ? 'M1.5 1.5L7.5 8L1.5 14.5' : 'M7.5 1.5L1.5 8L7.5 14.5'} />
+  </svg>
+);
+
+/** The lower edge of the blind, which stays in sight over every text: what lies under the lamp, the pieces beside it, and the pull. */
+export function Lintel() {
+  const v = view.value;
+  const id = piece.value;
+  if (!v || !desk.value || id === undefined) return null;
+  const p = v.pieces[id]!;
+  const to = (step: 1 | -1) => {
+    const x = beside(step);
+    return (
+      <button type="button" class="next" aria-label={step > 0 ? 'The next piece' : 'The piece before'} disabled={x === undefined} onClick={() => x !== undefined && ((spot.value = undefined), open({ piece: x }))}>
+        <Aside on={step > 0} />
+      </button>
+    );
+  };
+  return (
+    <div class="lintel">
+      <button type="button" class="pull" aria-expanded={unfolded.value} title={unfolded.value ? 'Put the picture away' : 'Look at the piece'} onClick={() => (unfolded.value = !unfolded.value)}>
+        <Small id={id} />
+        <h1>
+          <small>{id + 1}</small>
+          {pieceName(p)}
+          <span>{pieceFrom(v, p)}</span>
+        </h1>
+        <Tip up={unfolded.value} />
+      </button>
+      {to(-1)}
+      {to(1)}
+    </div>
+  );
+}
+
+/** The photograph as small as a stamp, while the large one is out of sight. */
+function Small({ id }: { id: PieceId }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    let here = true;
+    setSrc('');
+    void photographOf(id).then((x) => here && setSrc(x), () => undefined);
+    return () => {
+      here = false;
+    };
+  }, [id]);
+  return <span class="stamp">{src && <img src={src} alt="" />}</span>;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // All pieces
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -210,9 +275,19 @@ export function Contacts() {
   const d = desk.value;
   const v = view.value;
   const s = script.value;
+  const all = useRef<HTMLElement>(null);
+  // The strip of a phone goes along when one turns to the next piece.
+  const now = piece.value;
+  useEffect(() => {
+    const el = all.current;
+    const at = el?.querySelector('.now')?.getBoundingClientRect();
+    if (!el || !at || width.peek() > NARROW || !unfolded.value) return;
+    const box = el.getBoundingClientRect();
+    if (at.left < box.left + 8 || at.right > box.right - 8) el.scrollBy({ left: (at.left + at.right - box.left - box.right) / 2, behavior: 'instant' });
+  }, [now, unfolded.value]);
   if (!d || !v) return null;
   return (
-    <nav class="contacts" aria-label="All pieces on the desk">
+    <nav class="contacts" aria-label="All pieces on the desk" ref={all}>
       {[...d.scripts].sort((a, b) => (a === s ? -1 : b === s ? 1 : b.texts.length - a.texts.length)).map((x) => (
         <Sheet key={x.script} d={d} v={v} name={x.name} no={x.script} mine={x === s} c={corpusFor(x)} ids={[...new Set(x.texts.map((t) => t.piece))].filter((id) => scriptOf(d, id) === x.script)} />
       ))}

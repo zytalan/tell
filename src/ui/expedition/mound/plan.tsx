@@ -409,7 +409,7 @@ function Marks({ v, m, eye, size, line, square, here, said }: { v: View; m: Moun
         inside(q) ? (
           <g key={`o${q}`} class="order-no" transform={`translate(${px((q % m.w) + 0.5)} ${py(Math.floor(q / m.w) + 0.5)})`}>
             <circle r={ring} />
-            <text y={ring * 0.44} text-anchor="middle" style={{ fontSize: `${ring * 1.3}px` }}>
+            <text y={ring * 0.44} text-anchor="middle" style={{ fontSize: `${Math.max(13, ring * 1.3)}px` }}>
               {i + 1}
             </text>
           </g>
@@ -419,9 +419,9 @@ function Marks({ v, m, eye, size, line, square, here, said }: { v: View; m: Moun
         const [x, y] = [px((t.square! % m.w) + 0.5), py(Math.floor(t.square! / m.w) + 0.5)];
         return (
           <g key={t.team} class={`flag${t.state === 'on the way' ? ' coming' : ''}`}>
-            <path d={`M${x} ${y}V${y - 21}`} />
-            <path class="cloth" d={`M${x} ${y - 21}h13v9h-13z`} />
-            <text x={x + 6.5} y={y - 13} text-anchor="middle">
+            <path d={`M${x} ${y}V${y - 26}`} />
+            <path class="cloth" d={`M${x} ${y - 26}h17v14h-17z`} />
+            <text x={x + 8.5} y={y - 14.4} text-anchor="middle">
               {t.team + 1}
             </text>
           </g>

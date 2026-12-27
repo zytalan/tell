@@ -542,6 +542,15 @@ button:hover:not([disabled]) {
   opacity: 0;
 }
 
+.under a {
+  pointer-events: auto;
+  color: var(--ink);
+}
+
+.under .lettering:not(:empty) + p {
+  margin-top: 5px;
+}
+
 /* A sheet as broad as this lies on the links, and then the key must not find them under it. */
 .observatory:has(.sheet.full) .hands {
   visibility: hidden;
@@ -1038,6 +1047,21 @@ button:hover:not([disabled]) {
 
 .rows.wide .left {
   min-width: 5.6rem;
+}
+
+/* Things worth following, each under a title that leads there. */
+.stories li {
+  padding: 11px 0 13px;
+}
+
+.stories .left {
+  line-height: 25px;
+}
+
+.stories h3 {
+  font-size: 19px;
+  line-height: 25px;
+  margin-bottom: 2px;
 }
 
 .more {

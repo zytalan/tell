@@ -12,6 +12,7 @@ import { calm } from '../../settings.ts';
 import { chant } from '../house/voice.ts';
 import { view } from '../play.ts';
 import { saying } from '../../parts/hear.tsx';
+import { underLamp as large } from '../photograph.tsx';
 import { count, inWords, pieceName, upper } from '../words.tsx';
 import { agrees, beside, course, hold, keep, layAlong, laying, pick, putAside, share, slideBy, slideTo, swap, takeAway, thing, things, unpaired, unwritten, would, type Thing } from './along.ts';
 import type { Appearing } from './ear.ts';
@@ -66,8 +67,7 @@ function useHeldInSight(sheet: { current: HTMLElement | null }, l: Laying | unde
     const s = sight();
     const held = [...(sheet.current?.querySelectorAll('.beat.held') ?? [])].map((x) => x.getBoundingClientRect());
     if (!s || held.length === 0) return;
-    const bar = width.peek() <= NARROW ? (document.querySelector('.along .hands-on')?.getBoundingClientRect().height ?? 0) : 0;
-    const [top, bottom] = [s.top + 44, s.bottom - bar - 4];
+    const [top, bottom] = [s.top + 44, s.bottom - 4];
     if (held.some((r) => r.top >= top && r.bottom <= bottom)) return;
     s.box.scrollBy({ top: held[0]!.top - top - (bottom - top) * 0.3, behavior: calm.matches ? 'instant' : 'smooth' });
   }, [line, beat, l?.at]);
@@ -246,6 +246,8 @@ export function RowSheet({ c }: { c: Course }) {
 /** Every piece as a line under the row, with a stroke for each sign it has: so one sees which of them hold the row together. */
 export function Witnesses({ c }: { c: Course }) {
   const v = view.value;
+  // On a phone the lamp of the desk is out of sight here: there the piece comes forward by itself.
+  const put = (id: number): void => (width.peek() <= NARROW ? void (large.value = id) : underLamp(id));
   const [over, setOver] = useState<number | undefined>();
   if (!v) return null;
   const n = c.signs.length;
@@ -263,7 +265,7 @@ export function Witnesses({ c }: { c: Course }) {
           else runs.push([p, p + 1]);
           return (
             <li key={`${w.piece}/${w.block}`}>
-              <button type="button" aria-current={piece.value === w.piece ? 'true' : undefined} title={`${pieceName(v.pieces[w.piece]!)}: ${count(has.length, 'sign')} of the row`} onPointerEnter={() => setOver(i)} onFocus={() => setOver(i)} onBlur={() => setOver(undefined)} onClick={() => underLamp(w.piece)}>
+              <button type="button" aria-current={piece.value === w.piece ? 'true' : undefined} title={`${pieceName(v.pieces[w.piece]!)}: ${count(has.length, 'sign')} of the row`} onPointerEnter={() => setOver(i)} onFocus={() => setOver(i)} onBlur={() => setOver(undefined)} onClick={() => put(w.piece)}>
                 <span class="no">{w.piece + 1}</span>
                 <svg width="100%" height="15" aria-hidden="true">
                   {c.lines.map((p) => p > 0 && <line key={p} class="line-at" x1={at(p)} x2={at(p)} y1="0" y2="15" />)}

@@ -23,8 +23,10 @@ const SIGN = 1.4;
 const HOUSE = -1;
 /** A map as broad as a telephone has no room for twelve names. */
 const NARROW = 620;
+/** So far from its edge a finger still means a hill. */
+const REACH = 18;
 /** From one flag to the next. */
-const FLAG = 15;
+const FLAG = 20;
 
 interface Mark {
   id: number;
@@ -115,6 +117,8 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
     [v.mounds.length, v.seed],
   );
   const sides = useRef(new Map<number, number>());
+  /** Where every hill is drawn at the moment. */
+  const drawn = useRef<{ id: number; x: number; y: number; sign: Mark['sign'] }[]>([]);
   const now = useRef({ v, chosen, inset });
   now.current = { v, chosen, inset };
 
@@ -151,13 +155,14 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
         }
     const inSight = (s: (typeof spots)[number]): boolean => s.z > 0.1 && s.x > -40 && s.y > -40 && s.x < w + 40 && s.y < h + 40;
     const shown = spots.filter(inSight);
+    drawn.current = shown.map((s) => ({ id: s.k.id, x: s.x, y: s.y, sign: s.k.sign }));
     const side = lettered(
       shown.map((s) => ({ last: sides.current.get(s.k.id) ?? -1, boxes: [false, true].slice(0, s.k.no > 0 ? 2 : 1).flatMap((short) => SIDES.map((x): Box => (([a, b, c, d]) => [a + s.x, b + s.y, c + s.x, d + s.y] as const)(beside(s.k, x, short).box))) })),
       [
         ...shown.map((s): Box => [s.x - s.k.sign.left - 1, s.y - s.k.sign.up - 1, s.x + s.k.sign.right + 1, s.y + s.k.sign.down + 1]),
         ...shown.flatMap((s): Box[] => {
           const flags = s.k.id === HOUSE ? 0 : now.current.v.teams.filter((t) => t.mound === s.k.id).length;
-          return flags === 0 ? [] : [[s.x - ((flags - 1) / 2) * FLAG - 1, s.y - s.k.sign.up - 17, s.x + ((flags - 1) / 2) * FLAG + 14, s.y - s.k.sign.up]];
+          return flags === 0 ? [] : [[s.x - ((flags - 1) / 2) * FLAG - 1, s.y - s.k.sign.up - 22, s.x + ((flags - 1) / 2) * FLAG + 18, s.y - s.k.sign.up]];
         }),
       ],
       Math.max(4, left - 20),
@@ -243,11 +248,26 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
   }, [inset.left, inset.right, inset.top, inset.bottom, flat]);
   useEffect(() => place.current());
 
+  /** A finger is broader than most hills and covers two of them: the one that lies nearest under it is meant. */
+  const nearest = (e: MouseEvent): void => {
+    if ((e as PointerEvent).pointerType !== 'touch' || (e.target as Element).closest('[data-name]')) return;
+    const box = svg.current!.getBoundingClientRect();
+    const [x, y] = [e.clientX - box.left, e.clientY - box.top];
+    const [first] = drawn.current
+      .filter((s) => s.id !== HOUSE)
+      .map((s) => ({ id: s.id, far: Math.hypot(Math.max(0, x - s.x - s.sign.right, s.x - s.sign.left - x), Math.max(0, y - s.y - s.sign.down, s.y - s.sign.up - y)), off: Math.hypot(x - s.x, y - s.y) / (s.sign.left + s.sign.right) }))
+      .filter((s) => s.far < REACH)
+      .sort((a, b) => a.far - b.far || a.off - b.off);
+    if (!first) return;
+    e.stopPropagation();
+    pick(v.mounds[first.id]);
+  };
+
   const lit = pointed.value;
   // Roads that somebody would have to go to the chosen mound.
   const roads = chosen && v.season === 'summer' && v.week > 0 ? [...new Set(v.teams.filter((t) => t.state === 'waiting' && t.mound !== undefined && t.mound >= 0 && t.mound !== chosen.id).map((t) => t.mound!))] : [];
   return (
-    <div class={`map${flat ? ' flat' : ''}`}>
+    <div class={`map${flat ? ' flat' : ''}`} onClickCapture={nearest}>
       <div ref={host} class="land" tabIndex={0} aria-label="Map of the concession. The mounds are in the list beside it." />
       <svg ref={svg} class="on-map">
         {roads.map((from) => (
@@ -273,9 +293,9 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
               {m && <path class="strokes" d={k.sign.d} />}
               {teams.map((t, i) => (
                 <g key={t.team} class={`flag${t.state === 'on the way' ? ' coming' : t.state === 'waiting' ? ' idle' : ''}`} transform={`translate(${(i - (teams.length - 1) / 2) * FLAG} ${-k.sign.up + 3})`}>
-                  <path d="M0 0V-19" />
-                  <path class="cloth" d="M0 -19h12.5v8.6h-12.5z" />
-                  <text x="6.2" y="-11.6" text-anchor="middle">
+                  <path d="M0 0V-24" />
+                  <path class="cloth" d="M0 -24h16.5v13.4h-16.5z" />
+                  <text x="8.2" y="-12.8" text-anchor="middle">
                     {t.team + 1}
                   </text>
                 </g>

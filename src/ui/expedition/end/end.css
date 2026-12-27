@@ -365,6 +365,19 @@
   }
 }
 
+@media (max-width: 760px), (pointer: coarse) {
+  .which-question li + li {
+    margin-top: 0;
+  }
+  .which-question button {
+    width: 100%;
+    padding: 9px 0;
+  }
+  .drawn-out {
+    padding: 14px 0 16px;
+  }
+}
+
 /* -------------------------------------------------------------------------------------------------- the book of the end --- */
 
 /* A row and not a grid: in a grid the foot could not leave its own area, and would go up with a long page. */
@@ -1193,6 +1206,45 @@
   }
   .both-charts {
     gap: 0 20px;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .openings .foot {
+    padding-block: 5px;
+  }
+  .openings .foot button {
+    padding: 8px 0;
+  }
+  .two-ways button,
+  .its-layers {
+    padding: 7px 0;
+  }
+  .all-seven button {
+    padding: 7px 0;
+  }
+  .all-seven li {
+    padding-bottom: 6px;
+  }
+  .both-charts li {
+    min-height: 44px;
+  }
+  .both-charts .nr {
+    font-size: 15px;
+  }
+  .spread .word,
+  .spread .as-name {
+    position: relative;
+  }
+  .spread .word::after,
+  .spread .as-name::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 40px);
+    height: 40px;
+    transform: translate(-50%, -50%);
   }
 }
 

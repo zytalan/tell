@@ -34,7 +34,7 @@ export function worldSheet(t: Teller): SheetModel {
   if (first) opening.push(rich`In ${first.year} ${clause(t, first)}${last ? rich`; in ${last.year} ${clause(t, last)}` : ''}.`);
   opening.push(rich`What ended the written world, between ${h.doom.from} and ${h.doom.to}, was ${DOOMS[h.doom.kind]}. In ${presentYear} one language is left, that of the ${t.people(h.last)}.`);
 
-  const parts: Part[] = [];
+  const parts: Part[] = [{ t: 'later', head: 'Where to begin', ask: { query: 'voices', args: { about: 'world', id: 0 } } }];
   // Counted at the same years as the curve under the map, or the two would not agree.
   const spoken = spokenIn(infos, Math.floor(t.year / EPOCH_YEARS) * EPOCH_YEARS);
   const alive = c.peoplesAt(y);

@@ -106,7 +106,6 @@
 
 .on-map .road text {
   font-weight: 400;
-  font-size: 12px;
   fill: var(--accent);
 }
 
@@ -131,7 +130,7 @@
 }
 
 .on-map .flag text {
-  font-size: 8.5px;
+  font-size: 13px;
   font-weight: 700;
   fill: #fff;
   stroke: none;
@@ -153,7 +152,6 @@
 
 .on-map .bar text {
   font-weight: 400;
-  font-size: 11px;
 }
 
 /* ----------------------------------------------------------------------------------------------- list and card --- */
@@ -208,7 +206,7 @@
 }
 
 .mounds li b {
-  font: 500 12px/1 var(--letter);
+  font: 500 13px/1 var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-2);
 }
@@ -228,7 +226,7 @@
 }
 
 .mounds sup {
-  font-size: 10.5px;
+  font-size: 13px;
   line-height: 0;
   color: var(--ink-2);
   font-variant-numeric: lining-nums;
@@ -366,6 +364,24 @@
   .country .side {
     width: 290px;
     padding-left: 24px;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .mounds li a {
+    padding: 8px 0 10px;
+  }
+  .mounds li b {
+    font-size: 14px;
+  }
+  .country h2 small,
+  .mounds li small,
+  .mounds .what {
+    font-size: 15px;
+  }
+  .card .back {
+    padding: 5px 0;
+    font-size: 16px;
   }
 }
 

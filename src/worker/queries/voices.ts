@@ -4,25 +4,32 @@
  * after the other, those first from which most is to be expected, and what has been found stands there at once and stays.
  */
 import type { HEvent, PolityId, SettlementId } from '../../history/types.ts';
-import type { Doc, DocPlan, Genre } from '../../text/index.ts';
+import type { DocPlan, Genre } from '../../text/index.ts';
 import type { World } from '../../world.ts';
-import { libraryOf, linked } from './library.ts';
+import { libraryOf, quote } from './library.ts';
 import { grouped, inWords, upper } from './prose.ts';
 import { patient, type Steps } from './query.ts';
-import { glue, rich, type Part, type Rich, type Voice } from './rich.ts';
+import { afterFire, fateOf, mound } from './remains.ts';
+import { rich, type Part, type Rich, type Told, type Voice } from './rich.ts';
 import { paperRef, THING } from './sheets/document.ts';
+import { stories } from './stories.ts';
 import { Teller } from './teller.ts';
 
 export interface AboutWhat {
-  about: 'event' | 'war' | 'god' | 'person';
+  about: Told;
   id: number;
+}
+
+/** What is asked of the texts of the time, and not of what is left of them today. */
+type Spoken = Exclude<Told, 'world' | 'town' | 'document'>;
+interface Asked extends AboutWhat {
+  about: Spoken;
 }
 
 /** So many towns are looked through at most, and no further ones when there are voices enough. */
 const TOWNS = 14;
 const SHRINES = 5;
 const VOICES = 4;
-const SENTENCES = 5;
 
 /** What says most about the people who wrote it. */
 const TELLING: Genre[] = ['lament', 'letter-private', 'royal-inscription', 'letter-royal', 'curse', 'hymn', 'prayer', 'omen', 'treaty', 'annals', 'last-word', 'epitaph', 'letter-merchant', 'myth', 'graffito', 'law', 'dedication', 'king-list', 'boundary', 'proverb', 'recipe', 'contract', 'school', 'inventory', 'ration-list', 'receipt', 'label'];
@@ -81,7 +88,7 @@ interface Search {
   events: ReadonlySet<number>;
 }
 
-function searchFor(w: World, { about, id }: AboutWhat): Search {
+function searchFor(w: World, { about, id }: Asked): Search {
   const h = w.history;
   const c = w.chronicle;
   if (about === 'god') {
@@ -139,21 +146,33 @@ class Chosen {
   }
 }
 
-/** Some sentences on end: from the first that speaks of the thing, or from the first behind the address. */
-function quote(doc: Doc, events: ReadonlySet<number>): Rich {
-  const said = doc.english;
-  const spoken = doc.claims.filter((c) => c.event !== undefined && events.has(c.event)).map((c) => c.utt);
-  let at = spoken.length > 0 ? Math.min(...spoken) : said.findIndex((s) => !s.endsWith(','));
-  if (at < 0 || at >= said.length) at = 0;
-  const out: string[] = [];
-  let i = at;
-  for (; i < said.length && out.length < SENTENCES; i++) if (!out.includes(said[i]!)) out.push(said[i]!);
-  // Too short to say anything: then what stands before it belongs to it.
-  while (out.length < 3 && at > 0) out.unshift(said[--at]!);
-  return glue('\u201c', ...linked(out.join(' ').replace(/,$/, '')), i < said.length ? '\u00a0\u2026\u201d' : '\u201d');
-}
+/** What the texts of a world have to say about a thing, and what became of them: all that has to be read before it can be told. */
+export const voices = patient('scripts', function* (w: World, { about, id }: AboutWhat): Steps<Part[]> {
+  switch (about) {
+    case 'world':
+      return yield* stories(w);
+    case 'town':
+      return yield* mound(w, id);
+    case 'document':
+      return yield* fateOf(w, id);
+    case 'event': {
+      const said = yield* spoken(w, { about, id });
+      const e = w.chronicle.event(id);
+      if (e.t !== 'sack' || !e.burned) return said;
+      // The voices stay where they are while the ashes are looked through.
+      const fire = afterFire(w, e);
+      for (;;) {
+        const { value, done } = fire.next();
+        if (done) return [...said, ...value];
+        yield value && { ...value, value: [...said, ...value.value] };
+      }
+    }
+    default:
+      return yield* spoken(w, { about, id });
+  }
+});
 
-export const voices = patient('scripts', function* (w: World, ask: AboutWhat): Steps<Part[]> {
+function* spoken(w: World, ask: Asked): Steps<Part[]> {
   const library = libraryOf(w);
   const { head, towns, each, is, events } = searchFor(w, ask);
   const chosen = new Chosen(library.title);
@@ -186,10 +205,10 @@ export const voices = patient('scripts', function* (w: World, ask: AboutWhat): S
   const rest = `${upper(more < 13 ? inWords(more) : grouped(more))} more ${more === 1 ? 'text' : 'texts'}`;
   const where = read === 1 ? 'in this town' : 'in the towns that were looked through';
   return part(more <= 0 ? [] : [[ask.about === 'god' ? `${rest} of this kind ${more === 1 ? 'was' : 'were'} written ${where}.` : ask.about === 'person' ? `${rest} ${more === 1 ? 'was' : 'were'} written in the same name.` : `${rest} ${where} ${more === 1 ? 'speaks' : 'speak'} of it.`]]);
-});
+}
 
 /** The year in which the towns that are looked through had the names one knows them by. */
-function yearOf(w: World, { about, id }: AboutWhat): number {
+function yearOf(w: World, { about, id }: Asked): number {
   switch (about) {
     case 'god':
       return w.history.options.endYear;

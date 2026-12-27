@@ -1,12 +1,14 @@
 /**
- * An automatic player who knows what a player knows: everything here is decided from `view` and `desk`. It is no good at
- * languages, but it is patient and it has dug before, and it shows what the rules of the game reward. Its summers are in
- * `digger.ts`.
+ * An automatic player who knows what a player knows: everything here is decided from `view` and `desk`, and from what the student
+ * says. It is no good at languages, but it is patient and it has dug before, and it shows what the rules of the game reward. Its
+ * summers are in `digger.ts`, how it lays a verse under the row of signs in `laying.ts`, and its seven answers in `answering.ts`.
  */
-import { askFor, emptyNotebook, lexis, wholeOf, wordsShown, type Ground, type PictureSign } from '../desk/index.ts';
+import { askFor, emptyNotebook, lexis, rowsOf, wholeOf, wordsShown, type Ground, type PictureSign } from '../desk/index.ts';
+import type { PieceId, TypeId } from '../desk/types.ts';
 import { MOST_SHOWN } from '../speaker/types.ts';
 import { orders, thrift } from './digger.ts';
 import { Expedition } from './expedition.ts';
+import { byTheVerse, LEAST_ROW, type Laying } from './laying.ts';
 import { seriate } from './seriation.ts';
 import type { Table } from './table.ts';
 import type { Action, AskedFor, News, Publication, View } from './types.ts';
@@ -17,6 +19,8 @@ export interface AutoOptions {
   teams?: number;
   /** Without the long searches of the student. */
   quick?: boolean;
+  /** The long searches only in these years. */
+  nights?: readonly number[];
   /** False: only the summers, and in spring what can be printed without a desk. */
   desk?: boolean;
   /** Puts the truth beside each year. */
@@ -39,15 +43,21 @@ export function play(t: Table, o: AutoOptions = {}): Expedition {
     return r.ok;
   };
   const years = o.years ?? 10;
+  /** What pupils wrote, as far as the desk has seen it: where that lies there is more of it. */
+  let lessons: ReadonlySet<PieceId> | undefined;
+  const tries: Tries = { proved: false, vain: [] };
   while (g.view.season !== 'answers') {
     const { year } = g.view;
     while (g.view.season === 'summer') {
-      orders(g, act, o.teams);
+      orders(g, act, o.teams, lessons);
       thrift(g, act);
       if (g.view.spending === 0 || !act({ t: 'week' })) act({ t: 'next' });
     }
     say(ledger(g.view, year));
-    if (o.desk !== false) autumn(g, act, o.quick === true, say);
+    if (o.desk !== false) {
+      autumn(g, act, o.quick === true || o.nights?.includes(year) === false, tries, say);
+      lessons = pupils(g);
+    }
     act({ t: 'next' });
     if (o.desk !== false) winter(g, act, say);
     if (g.view.season === 'winter') act({ t: 'next' });
@@ -80,7 +90,7 @@ function truth(g: Expedition): string {
 // The desk
 // ---------------------------------------------------------------------------------------------------------------
 
-function autumn(g: Expedition, act: Act, quick: boolean, say: (line: string) => void): void {
+function autumn(g: Expedition, act: Act, quick: boolean, tries: Tries, say: (line: string) => void): void {
   if (g.view.pieces.length === 0) return;
   const scripts = g.desk.scripts.map((s) => ({ s, words: s.texts.reduce((n, x) => n + x.words.length, 0) })).sort((a, b) => b.words - a.words);
   const main = scripts[0];
@@ -88,6 +98,7 @@ function autumn(g: Expedition, act: Act, quick: boolean, say: (line: string) => 
   say(`   desk: ${scripts.map(({ s, words }) => `script ${s.name} ${s.texts.length} texts, ${words} words`).slice(0, 5).join('; ')}`);
   if (act({ t: 'student', task: 'edges', script: main.s.script })) for (const j of g.view.student.done.at(-1)!.joins ?? []) act({ t: 'join', a: j.a, b: j.b });
   hands(g, act, main.s.script, say);
+  verse(g, act, main.s.script, tries, say);
   // Numbers once for every script worth it; in the other years, where to dig.
   const counted = new Set(g.view.student.done.flatMap((r) => (r.task === 'numbers' ? [r.script] : [])));
   const next = scripts.find(({ s, words }) => words >= 40 && !counted.has(s.name));
@@ -98,6 +109,7 @@ function autumn(g: Expedition, act: Act, quick: boolean, say: (line: string) => 
   if (!act({ t: 'student', task: 'try', script: main.s.script, found })) return;
   const report = g.view.student.done.at(-1)!;
   say(`   student on script ${main.s.name}: ${report.what} [${report.sure}] ${report.why.slice(0, 3).join('; ')}`);
+  judged(tries, report.why);
   if (report.sure >= 0.15) act({ t: 'jot', report: report.id });
 }
 
@@ -114,6 +126,48 @@ function hands(g: Expedition, act: Act, script: number, say: (line: string) => v
     if (p.one < ONE_SCRIPT) continue;
     const pairs = p.pairs.filter((x) => x.sure >= ONE_SIGN && !have.has(`${x.a} ${x.b}`)).map((x): [number, number] => [x.a, x.b]);
     if (pairs.length > 0 && act({ t: 'pair', pairs })) say(`   pairs: ${pairs.length} signs of script ${d.signs.scripts[p.b]!.name} are signs of script ${d.signs.scripts[p.a]!.name}`);
+  }
+}
+
+/** Pieces on which the signs stand in their order, one after the other, as nobody writes who has something to say. */
+function pupils(g: Expedition): Set<PieceId> {
+  const d = g.desk;
+  return new Set(d.scripts.flatMap((s) => rowsOf(d.evidence, s.texts, s.script)).flatMap((r) => r.from.map((f) => f.piece)));
+}
+
+/** What the player remembers of the layings: the one that stands in the notebook, whether the texts went together with it, and those with which they did not. */
+interface Tries {
+  now?: Laying;
+  proved: boolean;
+  vain: Laying[];
+}
+
+/**
+ * What is said by heart is laid under the row of signs, line by line, and its beats are written beside the signs, in ink, for the
+ * player has done it and not the student. When more of the row or of the verse has come to light it is laid anew, and what was
+ * written by the old laying is taken back. If the student has said that nothing goes together any better with it, the next one is tried.
+ */
+function verse(g: Expedition, act: Act, script: number, tries: Tries, say: (line: string) => void): void {
+  const d = g.desk;
+  const now = byTheVerse(d.evidence, d.signs, script, { ...(d.pairs ? { pairs: d.pairs } : {}), ...(tries.proved && tries.now ? { held: tries.now } : {}), vain: tries.vain });
+  if (!now || now.size < LEAST_ROW) return;
+  const had = new Map(d.values.flatMap((v): [TypeId, string][] => (v.value.t === 'sound' && v.hand === 'ink' ? [[v.type, v.value.form]] : [])));
+  const kept = [...now].filter(([type, form]) => had.get(type) === form).length;
+  tries.now = now;
+  if (kept === now.size && had.size > 0) return;
+  for (const [type] of had) if (!now.has(type) && d.signs.types[type]!.script === script) act({ t: 'value', type });
+  for (const [type, form] of now) if (had.get(type) !== form) act({ t: 'value', type, value: { t: 'sound', form }, hand: 'ink' });
+  say(`   verse: laid under ${now.size} signs${had.size > 0 ? `, ${kept} of them as before` : ''}`);
+}
+
+/** What the student says of it after a night with the texts. */
+function judged(tries: Tries, why: readonly string[]): void {
+  const said = why.find((x) => x.includes('goes together'));
+  if (!tries.now || !said) return;
+  if (said.includes('much better')) tries.proved = true;
+  else if (said.includes('no better') || said.includes('worse')) {
+    tries.proved = false;
+    tries.vain.push(tries.now);
   }
 }
 

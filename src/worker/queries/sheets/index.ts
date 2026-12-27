@@ -8,6 +8,7 @@ import { eventSheet } from './event.ts';
 import { godSheet } from './god.ts';
 import { languageSheet } from './language.ts';
 import { landmarkSheet } from './landmark.ts';
+import { hasLaw, lawSheet } from './law.ts';
 import { peopleSheet } from './people.ts';
 import { personSheet } from './person.ts';
 import { scriptSheet } from './script.ts';
@@ -31,6 +32,7 @@ const SHEETS: Partial<Record<Kind, { has(w: World, id: number): boolean; make(t:
   landmark: { has: (w, id) => id < w.planet.landmarks.length, make: landmarkSheet },
   word: { has: hasWord, make: wordSheet },
   language: { has: (w, id) => id < w.tongues.archive.infos.length, make: languageSheet },
+  law: { has: hasLaw, make: lawSheet },
   script: { has: (w, id) => id < w.scripts.scripts.length, make: scriptSheet },
   document: { has: hasDocument, make: documentSheet },
   sign: { has: (w, id) => w.scripts.sign(id) !== undefined, make: signSheet },

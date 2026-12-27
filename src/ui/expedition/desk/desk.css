@@ -5,7 +5,8 @@
   display: grid;
   grid-template: minmax(0, 1fr) / 364px minmax(0, 1fr) 440px;
   min-height: 0;
-  overflow: hidden;
+  /* Not even the hand of the browser moves it when something at its edge gets the focus. */
+  overflow: clip;
 }
 
 .desk .symbols {
@@ -233,7 +234,7 @@
 /* The name of a mound is longer than the margin: it stands over its layers. */
 .contacts .row p {
   display: contents;
-  font: 400 11px/14px var(--letter);
+  font: 400 13px/16px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ivory-2);
 }
@@ -445,7 +446,7 @@
 }
 
 .written .no {
-  font: 400 11px/15px var(--letter);
+  font: 400 13px/15px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-3);
   padding-top: 11px;
@@ -686,7 +687,7 @@
 }
 
 .desk .scale text {
-  font: 400 11px var(--letter);
+  font: 400 13px var(--letter);
   font-variant-numeric: lining-nums;
   fill: var(--ink-3);
 }
@@ -1214,7 +1215,7 @@
 
 .places-of .where {
   grid-column: 1 / -1;
-  font: 400 11px/14px var(--letter);
+  font: 400 13px/16px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-3);
 }
@@ -1301,7 +1302,7 @@
 }
 
 .bars text {
-  font: 400 11px var(--letter);
+  font: 400 13px var(--letter);
   font-variant-numeric: lining-nums;
   fill: var(--ink-2);
 }
@@ -1599,7 +1600,7 @@
   position: absolute;
   left: 3px;
   top: 4px;
-  font: 400 11px/13px var(--letter);
+  font: 400 13px/14px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-3);
 }
@@ -2037,7 +2038,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 400 12px/22px var(--letter);
+  font: 400 13px/22px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-2);
 }
@@ -2073,7 +2074,7 @@
 }
 
 .strips text {
-  font: 400 10.5px var(--letter);
+  font: 400 13px var(--letter);
   font-variant-numeric: lining-nums;
   fill: var(--ink-2);
 }
@@ -2125,55 +2126,388 @@
 
 /* ------------------------------------------------------------------------------------------------- on a phone --- */
 
-/* One under the other: the object, all objects in a row, the text, the state of things. The card is a drawer from below. */
-@media (max-width: 760px) {
-  .desk {
-    display: block;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+.sill,
+.lintel {
+  display: none;
+}
+
+.tip {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .desk .kinds button {
+    padding: 7px 0;
   }
 
-  .desk.with-card {
-    padding-bottom: calc(var(--drawer) * 100dvh);
+  .things .scripts li,
+  .lies-where li {
+    padding: 0;
+  }
+
+  .things .scripts li {
+    align-items: center;
+  }
+
+  .things .scripts button,
+  .lies-where button {
+    padding: 8px 0;
+  }
+
+  .word-of,
+  .sign-of {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .sign-of {
+    justify-content: center;
+  }
+
+  .hold > li,
+  .with-count li,
+  .desk .beside li {
+    padding: 4px 0;
+  }
+
+  .index-card .what button,
+  .drawings h3 button {
+    position: relative;
+  }
+
+  .index-card .what button::after,
+  .drawings h3 button::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: -12px;
+    width: calc(100% + 24px);
+    height: 42px;
+    transform: translateY(-50%);
+  }
+
+  .index-card small,
+  .leaf small,
+  .forms .n,
+  .alike li,
+  .drawings .from p,
+  .mini .says {
+    font-size: 15px;
+  }
+
+  .big input {
+    height: 40px;
+    font-size: 19px;
+  }
+
+  .numbers {
+    gap: 0;
+    margin-left: -6px;
+  }
+
+  .numbers button {
+    min-width: 40px;
+    padding: 8px 6px;
+    text-align: center;
+  }
+
+  .numbers input,
+  .does,
+  .facts input {
+    height: 40px;
+  }
+
+  .seek > input,
+  .sound-field > input,
+  .search {
+    height: 42px;
+  }
+
+  .desk .found button,
+  .echo,
+  .rules li,
+  .answers li {
+    padding: 8px 0;
+  }
+
+  .laid .hear {
+    padding: 12px 10px;
+  }
+
+  .portrait .large {
+    min-width: 40px;
+  }
+
+  .drawings .from ul {
+    gap: 4px;
+  }
+
+  .drawings .from button {
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .one {
+    width: 100%;
+  }
+
+  .chart button {
+    min-width: 40px;
+    min-height: 44px;
+  }
+
+  .tasks button {
+    padding: 7px 0;
+  }
+
+  .tasks li {
+    padding: 3px 0 9px;
+  }
+
+  .because-of summary {
+    padding: 8px 0;
+  }
+
+  .kinds-of > li {
+    padding: 0;
+  }
+
+  .told-table [role='row'] {
+    padding: 0;
+  }
+
+  .told-table [role='row'] > * {
+    padding: 7px 0 9px;
+  }
+
+  .told-table button {
+    position: relative;
+  }
+
+  .told-table button::after {
+    content: '';
+    position: absolute;
+    inset: -8px -5px;
+  }
+
+  .beds [role='row'] {
+    min-height: 40px;
+  }
+
+  .beds [role='cell'] button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* The sheet has the page. Over it hangs the dark like a blind, of which one always sees the lower edge; from below comes what one has in
+   hand, as a drawer. The register above all of them stays where it is. */
+@media (max-width: 760px) {
+  .desk {
+    --lintel: 54px;
+    --sill: 48px;
+    grid-template: auto minmax(0, auto) minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+
+  .paper {
+    display: contents;
+  }
+
+  .register {
+    grid-row: 1;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--rule);
+    font-size: clamp(15px, 4.05vw, 16px);
+  }
+
+  /* All seven stand in one line, as far apart as there is room, and are high enough for a finger. */
+  .register nav {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0;
+    max-width: 30rem;
+    margin: 0 -5px;
+    white-space: nowrap;
+    letter-spacing: -0.012em;
+  }
+
+  .register nav button {
+    padding: 9px 5px 8px;
+  }
+
+  .register p {
+    width: 100%;
+    justify-content: space-between;
+    white-space: normal;
+  }
+
+  .register p .back {
+    margin-left: auto;
+    padding: 7px 0 9px;
+  }
+
+  .register p:empty {
+    display: none;
+  }
+
+  .leaf {
+    grid-row: 3;
+    padding: 18px 16px 40px;
+    mask-image: none;
   }
 
   .night {
-    display: block;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
+    overflow: hidden;
   }
 
-  .lamp-side {
-    height: min(64vw, 40dvh);
+  .desk:not(.on-text) .night {
+    display: none;
   }
 
-  .leaf > .below {
-    margin: 0 0 22px;
-    line-height: 25px;
+  .desk:not(.unfolded) .lamp-side,
+  .desk:not(.unfolded) .contacts {
+    display: none;
   }
 
-  /* The register stays where it is and covers what goes up. */
-  .desk .things {
-    scroll-margin-top: 56px;
+  .unfolded .night {
+    min-height: var(--lintel);
+    height: calc(min(64vw, 38dvh) + var(--lintel) + 122px);
   }
 
+  /* With a card in hand there is room for the piece itself and not for all the others. */
+  .unfolded.with-card .night {
+    height: calc(min(64vw, 38dvh) + var(--lintel));
+  }
+
+  .unfolded.with-card .contacts {
+    display: none;
+  }
+
+  .night .lamp-side {
+    flex: 1 1 0;
+  }
+
+  /* What lies there is said on the edge under it. */
   .night .plate figcaption {
-    padding: 2px 16px 10px;
-  }
-
-  .night .plate figcaption p + p {
-    max-width: calc(100% - 92px);
+    display: none;
   }
 
   .night .pulls {
     left: auto;
-    right: 16px;
-    bottom: 10px;
+    right: 6px;
+    bottom: 0;
+    gap: 0;
+    font-size: 15px;
+  }
+
+  .night .in-parts .pulls {
+    padding: 0 6px 0 16px;
+  }
+
+  .night .pulls button {
+    min-width: 40px;
+    padding: 10px;
+  }
+
+  .lintel {
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42px 42px;
+    height: var(--lintel);
+    border-top: 1px solid #23241f;
+  }
+
+  .lintel .pull {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    gap: 0 9px;
+    align-items: center;
+    padding: 0 5px 0 10px;
+  }
+
+  .lintel button:hover:not([disabled]) {
+    text-decoration: none;
+  }
+
+  .lintel .stamp {
+    display: block;
+    height: 42px;
+  }
+
+  .lintel .stamp img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .lintel h1 {
+    overflow: hidden;
+    font-size: 16.5px;
+    line-height: 21px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lintel h1 small {
+    margin-right: 6px;
+    font: 400 13px/18px var(--letter);
+    font-variant-numeric: lining-nums;
+    color: var(--ivory-2);
+  }
+
+  .lintel h1 span {
+    display: block;
+    overflow: hidden;
+    font-size: 15px;
+    line-height: 19px;
+    text-overflow: ellipsis;
+    color: var(--ivory-2);
+  }
+
+  .lintel .tip {
+    color: var(--ivory-2);
+  }
+
+  .lintel .next {
+    display: grid;
+    place-items: center;
+    border-left: 1px solid #23241f;
+  }
+
+  .lintel [disabled] {
+    color: #3b3c38;
+  }
+
+  .text header {
+    display: none;
+  }
+
+  .leaf .text > .written:nth-child(2) {
+    margin-top: 0;
   }
 
   .contacts {
+    flex: none;
     display: flex;
-    gap: 30px;
+    gap: 26px;
+    height: 122px;
     overflow: auto hidden;
-    padding: 8px 16px 13px;
+    padding: 8px 16px 10px;
     scrollbar-width: none;
   }
 
@@ -2189,11 +2523,11 @@
   }
 
   .contacts h2 {
-    position: static;
+    left: 0;
     grid-row: 1;
     grid-column: 1 / span 40;
     justify-self: start;
-    padding: 0 0 4px;
+    padding: 0;
     background: none;
   }
 
@@ -2218,84 +2552,75 @@
     flex-wrap: nowrap;
   }
 
-  .paper {
-    display: block;
-  }
-
-  .register {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    flex-wrap: wrap;
-    gap: 0 14px;
-    padding: 2px 16px 1px;
-    background: var(--paper);
-    border-bottom: 1px solid var(--rule);
-    font-size: clamp(14px, 4vw, 15.5px);
-  }
-
-  /* All seven stand in one line, as far apart as there is room, and are high enough for a finger. */
-  .register nav {
-    flex: 1 1 100%;
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    gap: 6px;
-    max-width: 27rem;
-    white-space: nowrap;
-  }
-
-  .register nav button {
-    padding: 8px 0;
-  }
-
-  .register p {
-    padding-bottom: 6px;
-  }
-
-  .register p:empty {
-    display: none;
-  }
-
-  .leaf {
-    overflow: visible;
-    padding: 18px 16px 44px;
-    mask-image: none;
-  }
-
-  .text h1 {
-    font-size: 23px;
-    line-height: 29px;
-  }
-
   .lines > li,
   .literal > li {
     grid-template-columns: 20px minmax(0, 1fr);
   }
 
+  /* The drawer. With nothing in hand one sees its upper edge. */
   .in-hand {
-    border-top: 1px solid var(--rule);
-    box-shadow: none;
-  }
-
-  .things {
-    height: auto;
-    padding: 20px 16px 60px;
+    grid-row: 4;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    box-shadow: var(--lift), 0 -1px 0 var(--rule);
   }
 
   .with-card .in-hand {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 4;
+    grid-template-rows: minmax(0, 1fr);
     height: calc(var(--drawer) * 100dvh);
-    border-top: 0;
-    box-shadow: var(--lift), 0 -1px 0 var(--rule);
+  }
+
+  .looked .in-hand {
+    height: 78dvh;
+  }
+
+  .sill {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    height: calc(var(--sill) + env(safe-area-inset-bottom));
+    padding: 0 16px env(safe-area-inset-bottom);
+    font-size: 17px;
+  }
+
+  .sill:hover:not([disabled]) {
+    text-decoration: none;
+  }
+
+  .sill small {
+    overflow: hidden;
+    flex: 1;
+    font-size: 15px;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink-2);
+  }
+
+  .sill .tip {
+    margin-left: auto;
+    color: var(--ink-2);
+  }
+
+  .looked .sill {
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .things {
+    padding: 14px 16px 40px;
+  }
+
+  /* Its name stands on the edge of the drawer. */
+  .things > header:first-child {
+    display: none;
   }
 
   .desk .handle {
     position: absolute;
-    inset: 0 0 auto;
+    inset: -12px 0 auto;
     z-index: 2;
-    height: 22px;
+    height: 40px;
     touch-action: none;
     cursor: ns-resize;
   }
@@ -2304,10 +2629,11 @@
     content: '';
     position: absolute;
     left: 50%;
-    top: 8px;
-    width: 38px;
-    height: 3px;
-    margin-left: -19px;
+    top: 18px;
+    width: 44px;
+    height: 4px;
+    margin-left: -22px;
+    border-radius: 2px;
     background: var(--hair);
   }
 
@@ -2317,6 +2643,10 @@
   .follows .hands-on {
     padding-left: 16px;
     padding-right: 16px;
+  }
+
+  .index-card > header {
+    padding-top: 20px;
   }
 
   /* The words one compares stay in sight above what would follow from them. */

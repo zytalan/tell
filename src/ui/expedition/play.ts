@@ -7,6 +7,7 @@ import type { Action, DeskView, Found, News, Outcome, Saved, TeamReport, View } 
 import { apply } from '../../worker/play/changes.ts';
 import type { Game } from '../../worker/play/games.ts';
 import type { Count, CutView, FromPlay, Places, ToPlay, WishName, Wishes } from '../../worker/play/protocol.ts';
+import { bring } from '../ready.ts';
 
 export interface Beginning {
   seed: string;
@@ -14,6 +15,8 @@ export interface Beginning {
   stage: string;
   frac: number;
   note: string;
+  /** The stage that is not being made but unpacked. */
+  taking?: string;
   /** The year the making of the languages has come to. */
   year?: number;
   count?: Count;
@@ -73,11 +76,15 @@ function hear(m: FromPlay): void {
     waiting.delete(m.id);
     return;
   }
+  if (m.t === 'wants') return bring(m, (back) => line().postMessage(back));
   const now = beginning.peek();
   if (!now || now.seed !== m.seed) return;
   switch (m.t) {
+    case 'taking':
+      beginning.value = { ...now, taking: m.stage };
+      return;
     case 'making':
-      beginning.value = { ...now, stage: m.stage, frac: m.frac, note: m.note ?? '', ...(m.year === undefined ? {} : { year: m.year }) };
+      beginning.value = { ...now, taking: '', stage: m.stage, frac: m.frac, note: m.note ?? '', ...(m.year === undefined ? {} : { year: m.year }) };
       return;
     case 'count':
       beginning.value = { ...now, count: m.count };

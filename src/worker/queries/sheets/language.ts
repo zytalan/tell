@@ -12,6 +12,7 @@ import { count, dated, grouped, heads, inWords, upper } from '../prose.ts';
 import { glue, listed, rich, type Beside, type Letter, type LawRow, type Line, type Part, type Ref, type Rich, type SheetModel } from '../rich.ts';
 import type { Teller } from '../teller.ts';
 import { commonest, countryOf, HOW, LIVED, middleCell, NEAR, numbers } from './people.ts';
+import { lawAt } from './law.ts';
 import { landmarkBy, placeOf } from './places.ts';
 
 /** The last year in which a language had speakers. */
@@ -207,13 +208,16 @@ function lawsOf(t: Teller, l: LectInfo): Part | undefined {
   const groups = new Map<LectId, LawRow[]>();
   for (let i = 0; i < years.length; i++) {
     const law = archive.laws[laws[i]!]!;
-    const best = (seen.get(`${years[i]} ${laws[i]}`) ?? []).sort((a, b) => Number(used.has(a.lexeme)) - Number(used.has(b.lexeme)) || Math.max(4, a.before.length) - Math.max(4, b.before.length) || FREQ[b.concept]! - FREQ[a.concept]!)[0];
+    const went = seen.get(`${years[i]} ${laws[i]}`) ?? [];
+    const best = went.sort((a, b) => Number(used.has(a.lexeme)) - Number(used.has(b.lexeme)) || Math.max(4, a.before.length) - Math.max(4, b.before.length) || FREQ[b.concept]! - FREQ[a.concept]!)[0];
     if (best) used.add(best.lexeme);
     const from = lender(archive.logs[lects[i]!]!, years[i]!, laws[i]!);
+    const own = lawAt(t.world, lects[i]!, years[i]!, laws[i]!);
     const row: LawRow = {
-      year: years[i]!, name: law.name, gloss: told(law.gloss),
+      year: years[i]!, name: law.name, gloss: told(law.gloss), ...(own !== undefined ? { law: own } : {}),
       ...(from >= 0 ? { from: t.language(from) } : {}),
       ...(best ? { example: { ...change(best.before, best.after), ref: t.word(best.lexeme, lects[i]!, years[i]!, false) } } : {}),
+      ...(went.length > 1 ? { others: true as const } : {}),
     };
     const list = groups.get(lects[i]!);
     if (list) list.push(row);

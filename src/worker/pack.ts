@@ -3,11 +3,11 @@
  * columns of numbers as they are. Reading it back takes a fraction of what the browser needs for a clone of all the objects.
  */
 
-const KINDS = { Float64Array, Float32Array, Int32Array, Uint32Array, Int16Array, Uint16Array, Int8Array, Uint8Array, Uint8ClampedArray } as const;
-type Kind = keyof typeof KINDS;
+export const KINDS = { Float64Array, Float32Array, Int32Array, Uint32Array, Int16Array, Uint16Array, Int8Array, Uint8Array, Uint8ClampedArray } as const;
+export type Kind = keyof typeof KINDS;
 type Path = (string | number)[];
 
-interface Head {
+export interface Head {
   value: unknown;
   /** Columns: where they belong, what they are, where they begin behind the head. */
   columns: [path: Path, kind: Kind, at: number, length: number][];
@@ -16,8 +16,8 @@ interface Head {
 }
 
 /** Columns begin at multiples of this, so that they can be used where they lie. */
-const ALIGN = 8;
-const roomy = (n: number): number => Math.ceil(n / ALIGN) * ALIGN;
+export const ALIGN = 8;
+export const roomy = (n: number): number => Math.ceil(n / ALIGN) * ALIGN;
 
 export function pack(value: unknown): Uint8Array<ArrayBuffer> {
   const columns: Head['columns'] = [];
