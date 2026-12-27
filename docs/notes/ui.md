@@ -152,6 +152,7 @@ The names of files carry a fingerprint, the workers' too. `demo/` is served in d
 
     npm run cli -- ready --seeds f,c,l      # stages and table into out/ready/, from out/cache where they are kept there
     READY=f,c,l npx vite build              # and beside the page
+    npm run site                            # both for the worlds that the first page offers, into out/site/
 
 A world follows from its word to the byte. So one that was made here is the same as one that would be made there, and nothing
 is shown that was not simulated: `test/ready.test.ts` makes a stage and compares every byte. The page opens such a world in

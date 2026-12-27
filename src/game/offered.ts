@@ -10,10 +10,10 @@ export interface Offered {
 }
 
 export const OFFERED: readonly Offered[] = [
-  { seed: 'f', says: 'The best to begin with: many schools, and their tablets keep the signs in their order.' },
-  { seed: 'c', says: 'Writing in every mound.' },
-  { seed: 'l', says: 'The most writing of all, more than half of it in two mounds.' },
-  { seed: 'a', says: 'Two kinds of writing, one of them in letters.' },
-  { seed: 'j', says: 'Letters beside syllables, and most of the writing in one mound.' },
-  { seed: 'b', says: 'Few mounds, and little to find in most of them.' },
+  { seed: 'osier', says: 'The best to begin with: a thousand texts, almost all in one language, and schools in most of the mounds.' },
+  { seed: 'curlew', says: 'The most writing of all, in every mound and in many languages.' },
+  { seed: 'f', says: 'Two in five of its texts were written by pupils at school.' },
+  { seed: 'larch', says: 'Six of its nine mounds hold no writing, the other three a great deal.' },
+  { seed: 'quartz', says: 'Something in every mound, in a script of forty-nine signs.' },
+  { seed: 'garnet', says: 'Most of what was written here is in letters, and there are only twenty-six of them.' },
 ];

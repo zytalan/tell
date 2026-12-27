@@ -80,7 +80,7 @@ Commands that need a world call `loadHistory(seed)` from `tools/world.ts`: plane
 long as their code has not changed (0.2 s instead of 16). `cached(label, folders, make)` does the same for later stages.
 
 In the browser a stage is one run of bytes (`src/worker/pack.ts`), kept in IndexedDB (`src/worker/store.ts`) as long as the code
-that made it has not changed. Worlds made beforehand can travel with the page (`npm run cli -- ready`, then
-`READY=f,c,l npx vite build`): the same bytes, only smaller on the way (`src/worker/crate.ts`), taken into the store as if they had been
+that made it has not changed. Worlds made beforehand can travel with the page (`npm run site`, that is `npm run cli -- ready`,
+then `READY=offered npx vite build --outDir out/site`): the same bytes, only smaller on the way (`src/worker/crate.ts`), taken into the store as if they had been
 made there. They are as true as any other world, because a world follows from its seed to the byte. The files carry the
 fingerprint of the code, and a build refuses those of other code. See "Worlds that travel with the page" in `docs/notes/ui.md`.

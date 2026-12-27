@@ -1,6 +1,7 @@
 import preact from '@preact/preset-vite';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { OFFERED } from './src/game/offered.ts';
 import { build, buildOfTable, readyWorlds } from './tools/build.ts';
 import type { ReadyWorlds } from './src/worker/ready.ts';
 
@@ -32,12 +33,14 @@ const either = (): Plugin => ({
 const PIECE = 1_000_000;
 
 /**
- * Worlds that lie ready beside the page: `READY=f,c,l npx vite build`, after `npm run cli -- ready --seeds f,c,l`. What a page may
- * load for certain, wherever it lies, are scripts. So a crate is cut into scripts that leave their piece of text and do nothing else.
+ * Worlds that lie ready beside the page: `READY=f,c,l npx vite build`, after `npm run cli -- ready --seeds f,c,l`; `offered` stands
+ * for those of the first page. What a page may load for certain, wherever it lies, are scripts. So a crate is cut into scripts that
+ * leave their piece of text and do nothing else.
  */
+const wanted = process.env['READY'] === 'offered' ? OFFERED.map((w) => w.seed) : (process.env['READY'] ?? '').split(',').filter(Boolean);
 const worlds: ReadyWorlds = {};
 const pieces = new Map<string, string>();
-for (const { seed, stage, name, bytes } of readyWorlds((process.env['READY'] ?? '').split(',').filter(Boolean))) {
+for (const { seed, stage, name, bytes } of readyWorlds(wanted)) {
   const text = bytes.toString('base64');
   const files = ((worlds[seed] ??= {})[stage] = [] as [string, number][]);
   for (let at = 0; at < text.length; at += PIECE) {

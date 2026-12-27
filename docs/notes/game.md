@@ -91,9 +91,26 @@ mounds. From 0.55 on a world is worth playing.
 | b | 0.76 | 16 | 8, 350 | 5 | nearly all the writing lies in one mound of 135 hectares |
 | e, g, d | 0.31, 0.27, 0.23 | 15, 19, 7 | 1, 1, 2 | | the last people live alone: hardly a mound within a thousand kilometres. Not to be offered |
 | i, m | 0.10, 0.00 | 0 | | | i has no goods drawn and nothing that is akin, m has nothing to dig |
-| h | | | | | the history stage fails (`src/history/peoples.ts`, `count`: a people without an entry) |
 
-What the title page offers stands in `src/game/offered.ts`: f, c, l, a, j, b. k is one of the worlds from which the company table was learnt, and stays out.
+Of 40 words tried after that (`survey`, a word of English each) 16 are good enough. How much of each can be read stands in `desk.md`.
+
+| seed | score | mounds with writing | texts | winters | worth knowing |
+|---|---|---|---|---|---|
+| osier | 0.89 | 9 of 10 | 1054 | 3 | 984 of them in one language, whose child the last speaker speaks; pupils' tablets on seven mounds; a row of which 95 % is known; the best to read of all |
+| curlew | 0.94 | 12 of 12 | 1184 | 3 | 19 languages, 27 texts in two of them; pupils' tablets on seven mounds |
+| larch | 0.89 | 3 of 9 | 431 | 6 | 59 signs, all of them known from pupils' tablets |
+| quartz | 0.90 | 12 of 12 | 395 | 4 | 49 signs |
+| garnet | 0.95 | 11 of 12 | 588 | 3 | six pieces in seven are in 26 letters |
+| basalt | 0.93 | 12 | 1071 | 4 | 13 peoples; 117 pupils' tablets on one mound |
+| madder | 0.76 | 12 | | 5 | 59 texts in two languages |
+| teal | 0.78 | 12 | | 6 | little of its rhyme is left, and still much can be read |
+| birch, amber, cairn, slate | 0.94, 0.76, 0.64, 0.78 | | | 3 to 4 | some of it can be read |
+| heron, moss, anvil, wren | 0.88, 0.90, 0.88, 0.70 | | | 3 to 5 | good ground, but hardly a word can be read in eight years |
+
+Not good enough: hazel, sedge, saffron, flint, linen, copper, indigo, juniper, thistle, yarrow, ochre, loam, willow, raven, ibis, resin, marten, swift, ember, plover, tansy.
+
+What the title page offers stands in `src/game/offered.ts`: osier, curlew, f, larch, quartz, garnet, and these six travel with the page (`npm run site`, see `ui.md`). f stays among them because games may have been
+begun there. k is one of the worlds from which the company table was learnt, and stays out, as do the others of that list.
 
 ### A summer as a player sees it
 

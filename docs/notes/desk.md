@@ -151,6 +151,8 @@ the light of all others, and written in again as one of the things it may be, by
 
 What keeps it honest, each point learnt from a wrong solution that looked good:
 
+- Signs that claim the same sound share it (`SIGNS_FOR_A_SOUND` in `reader.ts`). In a run every sign says something, and without this rule nine signs came out as a likely *i*. Those that stand in
+  the notebook with a sound keep it, the others divide what is left. Of sounds told with 0.5 and more 11 in 15 are right since then, before it was 46 in 125. With fewer than six signs given no sounds are told at all.
 - The odds of a pair are against *any word of that language*, by how its sounds follow each other. Otherwise short words with common sounds fit everything.
 - A told word is one witness, however many words of the texts are taken for it, and so are all spellings of one word.
 - What a neighbour has only from the word that is asked for is taken off before it is told back. Two words that only hold up each other fall out again.
@@ -172,11 +174,34 @@ out among the same signs. A run is plain data in and plain data out and comes to
 
 ## What it reads (world and desk after eight years, main script, rhyme rightly laid; 2026-12-27)
 
-TABLE
+`survey --seeds …` plays eight years with the automatic player, lays the rhyme as it really belongs (as far as pupils' tablets have come to light) and counts.
+Told words are those for which somebody has given a word; "right of said" by how sure the student was. The last two columns are running words of the main script.
+
+| world | signs laid | from 0.7 | 0.5 to 0.7 | 0.3 to 0.5 | 0.1 to 0.3 | understood | wrongly |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| osier | 34 | 36 of 42 | 27 of 37 | 54 of 124 | 119 of 1002 | 9.7 % | 3.8 % |
+| f | 37 | 17 of 21 | 9 of 11 | 18 of 36 | 25 of 176 | 10.1 % | 1.9 % |
+| curlew | 49 | 10 of 13 | 16 of 28 | 45 of 109 | 151 of 1426 | 6.6 % | 0.6 % |
+| l | 31 | 2 of 3 | 0 of 3 | 1 of 10 | 14 of 95 | 4.1 % | 2.4 % |
+| quartz | 7 | 9 of 11 | 16 of 27 | 29 of 87 | 98 of 1010 | 3.9 % | 4.2 % |
+| birch | none | 10 of 12 | 7 of 12 | 19 of 67 | 49 of 578 | 3.9 % | 3.6 % |
+| larch | 11 | 6 of 9 | 5 of 11 | 16 of 80 | 94 of 729 | 3.6 % | 2.4 % |
+| cairn | 34 | 15 of 16 | 4 of 11 | 30 of 75 | 126 of 1240 | 3.5 % | 2.2 % |
+| basalt | 66 | 19 of 25 | 2 of 9 | 24 of 76 | 131 of 1112 | 2.3 % | 5.4 % |
+| amber | none | 1 of 1 | 1 of 5 | 5 of 48 | 87 of 754 | 1.9 % | 0.9 % |
+| madder | 45 | 14 of 17 | 2 of 9 | 7 of 43 | 64 of 722 | 1.3 % | 0.7 % |
+| slate | 0 | 11 of 16 | 4 of 33 | 11 of 104 | 158 of 1279 | 1.0 % | 6.9 % |
+| garnet | 6 | 2 of 4 | 2 of 9 | 14 of 50 | 71 of 760 | 0.6 % | 1.0 % |
+| b | 28 | none | 2 of 3 | 1 of 10 | 10 of 119 | 0.6 % | 0.0 % |
+| anvil, moss, wren, heron | none | 0 of 3 | 3 of 11 | 7 of 83 | 248 of 2664 | 0 to 0.5 % | 0 to 3.7 % |
+
+Without a row and a rhyme hardly anything is read, and with them not every world is: what counts besides is how much of the greatest archive is in a language whose child still lives,
+and how many of its words give themselves away. Half of the words that are read are names of places, wares and numbers.
 
 ## What the numbers are worth
 
-- Words that somebody has told: of those said with 0.7 and more 4 in 5 are right, with 0.5 to 0.7 6 in 10, with 0.3 to 0.5 4 in 10.
+- Words that somebody has told: of those said with 0.7 and more 4 in 5 are right, in every world. With 0.5 to 0.7 it is 6 in 10 where much can be read (osier, f, curlew, quartz, larch), and 1 in 4 where little can
+  (23 of 90 in ten worlds that nobody is offered); with 0.3 to 0.5 4 in 10 and 2 in 10. The student cannot know in which kind of world it sits, except by its sentence on whether everything goes together.
 - Meanings by company alone: with 0.7 and more 3 in 4, with 0.5 to 0.7 half, with 0.3 to 0.5 a third, with 0.1 to 0.3 a tenth. The mistakes are near misses: jar for oil,
   pound for wool, donkey for sheep. That is why nothing of this kind is said with more than 0.85, and why it is taken at nine tenths of its value (`NEARLY`).
 - Kinds of texts: with 0.7 and more 3 in 4, with 0.5 to 0.7 half, with 0.3 to 0.5 two in five. Receipts, labels, school texts and epitaphs are told best.

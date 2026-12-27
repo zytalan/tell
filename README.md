@@ -29,9 +29,9 @@ first time, which takes about a minute, and is kept there; the same word gives t
     npm test             # everything; npx vitest run test/planet for one module
     npm run typecheck
 
-Worlds can travel with the page, so that nobody has to wait for them: `npm run cli -- ready --seeds f,c,l`, then
-`READY=f,c,l npx vite build`. They are the same bytes that the browser would have made, packed more tightly. How that works stands
-in [docs/notes/ui.md](docs/notes/ui.md), under "Worlds that travel with the page".
+Worlds can travel with the page, so that nobody has to wait for them: `npm run site` makes the page in `out/site/` with all the
+worlds that the first page offers beside it. They are the same bytes that the browser would have made, packed more tightly. How that
+works stands in [docs/notes/ui.md](docs/notes/ui.md), under "Worlds that travel with the page".
 
 ## What is simulated
 
