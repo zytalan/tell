@@ -12,6 +12,7 @@ import type { Form } from '../tongue/types.ts';
 import { commonness } from './common.ts';
 import type { Entry } from './lexis.ts';
 import type { Shown } from './pictures.ts';
+import { called, english } from './plain.ts';
 import type { Evidence, KnownId, MoundId, Notebook, TypeId } from './types.ts';
 
 /** An equation before anybody has written it down. */
@@ -138,7 +139,6 @@ export interface Ground {
 }
 
 const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
-const nameOf = (means: string): string => means.replace(/^f:/, '').replace(/-/g, ' ');
 const typesOf = (key: string): TypeId[] => key.split('-').map(Number);
 
 /** The word an equation speaks of, as the last speaker or a notebook has it. */
@@ -175,8 +175,8 @@ export function whatFollows(g: Ground, n: Notebook, q: Trial): Following {
     const uses = picture.beside.reduce((a, b) => a + b.n, 0);
     const p = picture.means.get(means) ?? 0;
     const top = [...picture.means].sort((a, b) => b[1] - a[1])[0];
-    if (p > 0.15) out.for.push(`stands ${times(uses)} before a picture that may be: ${nameOf(means)}`);
-    else if (top && top[1] > 0.3) out.against.push(`stands ${times(uses)} before a picture that looks like ${nameOf(top[0])}, not like ${nameOf(means)}`);
+    if (p > 0.15) out.for.push(`stands ${times(uses)} before a picture that may be ${called(means)}`);
+    else if (top && top[1] > 0.3) out.against.push(`stands ${times(uses)} before a picture that looks like ${called(top[0])}, not like ${called(means)}`);
   }
   const here = entries.find((x) => x.key === q.word);
   if (q.mound !== undefined && here) {
@@ -273,7 +273,7 @@ export function askFor(g: Ground, n: Notebook): { things: Question[]; topics: { 
     const words = [...next(t.concepts, 11), ...next(t.more, 24)];
     const seen = words.filter((c) => shows.has(c));
     const worth = words.reduce((a, c) => a + 400 * commonness(c), 0) + seen.reduce((a, c) => a + shows.get(c)!, 0);
-    return { topic: t.id, title: t.title, worth, why: seen.length > 0 ? `${seen.map(nameOf).join(', ')} ${seen.length === 1 ? 'stands' : 'stand'} in the pictures` : words.length === 0 ? 'nothing new' : `archives often speak of ${words.slice().sort((a, b) => commonness(b) - commonness(a)).slice(0, 3).map(nameOf).join(', ')}` };
+    return { topic: t.id, title: t.title, worth, why: seen.length > 0 ? `${seen.map(english).join(', ')} ${seen.length === 1 ? 'stands' : 'stand'} in the pictures` : words.length === 0 ? 'nothing new' : `archives often speak of ${words.slice().sort((a, b) => commonness(b) - commonness(a)).slice(0, 3).map(english).join(', ')}` };
   }).sort((a, b) => b.worth - a.worth || (a.topic < b.topic ? -1 : 1));
   return { things: first.slice(0, 22), topics };
 }

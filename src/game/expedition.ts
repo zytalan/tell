@@ -2,10 +2,10 @@
  * A game: a table and a list of actions. `do` refuses with a plain reason or changes the state and says what happened. The same
  * actions on the same table give the same game, whenever and wherever they are played.
  */
-import { Student } from '../desk/index.ts';
+import { emptyNotebook, Student } from '../desk/index.ts';
 import type { ObjectSpec } from '../view/tablet/types.ts';
 import { aloud, askFor, unpack, writeDown } from './winter.ts';
-import { jotDown, notebookOf, search, study, write, boiled, type Desk } from './autumn.ts';
+import { allNight, jotDown, nightwork, notebookOf, search, study, write, type Desk, type Nightwork } from './autumn.ts';
 import { Cabinet } from './cabinet.ts';
 import { OUTSIDE, refusal, send, spending, week } from './dig.ts';
 import { deskView } from './deskview.ts';
@@ -111,17 +111,21 @@ export class Expedition {
 
   /** The student's night of work on a script: up to a minute, and changes nothing. The answer goes into `{ t: 'student', task: 'try', found }`. */
   study(script: number): Found {
-    const d = this.cabinet.at(this.state);
-    return search(d, script, notebookOf(this.state, d.joins), `${this.table.seed} ${this.state.year}`);
+    return allNight(this.night({ script }));
   }
 
   /** What somebody else has to work out, as long: the answer goes into `{ t: 'post', found }`. */
-  errand(e: Errand): Found {
+  errand(errand: Errand): Found {
+    return allNight(this.night({ errand }));
+  }
+
+  /** The same in parts, for whoever can make several runs at once. It is about the desk as it lies now, whatever is done in the meantime. */
+  night(on: { script: number } | { errand: Errand }): Nightwork {
     const d = this.cabinet.at(this.state);
+    if ('script' in on) return search(this.state, d, on.script, `${this.table.seed} ${this.state.year}`);
     // The rival has what was printed: the values, as something to start from, and part of the texts. And more courage.
-    const n = notebookOf(this.state, d.joins);
-    const rival = new Student(d.evidence, d.signs, e.script, { seed: `${this.table.seed} rival ${this.state.year}`, share: 0.7, courage: 0.15 });
-    return boiled(rival.tryThis({ notebook: n }));
+    const { values, pairs = [] } = notebookOf(this.state), n = { ...emptyNotebook(), values, pairs };
+    return nightwork(new Student(d.evidence, d.signs, on.errand.script, { seed: `${this.table.seed} rival ${this.state.year}`, share: 0.7, courage: 0.15 }), n);
   }
 
   private apply(s: State, a: Action, news: News[]): string | undefined {

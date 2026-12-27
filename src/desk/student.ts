@@ -14,10 +14,11 @@ import { wholeOf, type Whole } from './hands.ts';
 import { lessonsOf, numberWords } from './lessons.ts';
 import { lexis, type Entry } from './lexis.ts';
 import { sightOf, wordsShown, type Shown } from './pictures.ts';
-import { readTexts, type Reading } from './reader.ts';
+import { called } from './plain.ts';
+import { morning, nightOf, runsOn, type Night, type Outcome, type Reading } from './reader.ts';
 import { rowsOf, withoutRows } from './rows.ts';
 import { layoutOf, textsOf, type Layout } from './texts.ts';
-import type { Evidence, MoundId, Notebook, ScriptGuess, SignList, Suggestion, Text, TypeId } from './types.ts';
+import type { Evidence, Hand, MoundId, Notebook, ScriptGuess, SignList, Suggestion, Text, TypeId } from './types.ts';
 
 export interface SignCount {
   type: TypeId;
@@ -218,9 +219,9 @@ export class Student {
   }
 
   /** What clues are looked for in (`clues.ts`): the texts of this script, or of all its hands. */
-  pool(n?: Notebook, all: Whole = this.whole(n)): Pool {
+  pool(notebook?: Notebook, all: Whole = this.whole(notebook)): Pool {
     const { values } = this.worth(all.texts);
-    const lessons = lessonsOf(this.e, this.list, all.running, values);
+    const lessons = lessonsOf(this.e, this.list, all.running, values), n = notebook && inOneHand(notebook, all);
     return {
       e: this.e, entries: all.entries, texts: all.running, shown: all.shown, figures: values, numbers: numberWords(lessons), wares: lessons.filter((l) => l.kind === 'wares'),
       named: new Set(this.e.mounds.flatMap((m) => (m.name === undefined ? [] : [m.id]))), ...(n ? { notebook: n } : {}),
@@ -229,18 +230,34 @@ export class Student {
 
   /** A night with all lists: what words may be, and what signs may say, if what stands in the notebook is so. Takes a minute where there is much to read. */
   tryThis(o: { notebook?: Notebook; chains?: number; dealt?: number } = {}): Suggestion<Reading> {
-    const whole = this.whole(o.notebook), courage = this.temper.courage ?? 0.25;
-    const r = readTexts(this.e, whole, this.pool(o.notebook, whole), { seed: this.temper.seed, name: (t) => this.name(t), ...o });
-    if (!r) return { what: 'Nothing to begin with', why: ['there are no texts, or no list of words'], sure: 0, data: { values: new Map(), equations: [], given: 0, fit: 0, dealt: [] } };
-    const equations = r.equations.filter((q) => q.sure >= courage);
+    const night = this.sitDown(o);
+    return this.standUp(night && { night, outcomes: night.runs.map(runsOn(night.laid.board)) }, o.notebook);
+  }
+
+  /** What there is to do in such a night: runs that can be made side by side (`runsOn`). Nothing, where there is nothing to read. */
+  sitDown(o: { notebook?: Notebook; chains?: number; dealt?: number } = {}): Night | undefined {
+    const whole = this.whole(o.notebook);
+    return nightOf(this.e, whole, this.pool(o.notebook, whole), { ...this.reading, ...o });
+  }
+
+  private get reading(): { seed: string; name: (t: TypeId) => string } {
+    return { seed: this.temper.seed, name: (t) => this.name(t) };
+  }
+
+  /** What it has brought, when all runs are made. With the notebook as it was in the evening. */
+  standUp(done: { night: Night; outcomes: readonly Outcome[] } | undefined, notebook?: Notebook): Suggestion<Reading> {
+    const courage = this.temper.courage ?? 0.25;
+    const r = done && morning(this.e, this.whole(notebook), done.night, done.outcomes, this.reading);
+    if (!r) return { what: 'Nothing to begin with', why: ['there are no texts, or no list of words'], sure: 0, data: { values: new Map(), equations: [], meanings: [], texts: [], given: 0, fits: [], dealt: [] } };
+    const equations = r.equations.filter((q) => q.sure >= courage), meanings = r.meanings.filter((q) => q.sure >= courage), texts = r.texts.filter((t) => t.sure >= courage);
     // A word that is written in several ways is one word.
-    const words = [...new Map(equations.map((q) => [`${q.known}/${q.mound}/${q.sure}`, q])).values()];
-    const calls = (q: (typeof words)[number]): string => (q.known !== undefined ? this.e.words[q.known]!.means.replace(/^f:/, '') : `the name of mound ${q.mound! + 1}`);
+    const words = [...new Map(equations.map((q) => [`${q.known}/${q.mound}/${q.sure}`, q])).values()], more = [...new Map(meanings.map((q) => [`${q.means}/${q.sure}`, q])).values()];
+    const all = [...words.map((q) => ({ ...q, is: q.known !== undefined ? called(this.e.words[q.known]!.means) : `the name of mound ${q.mound! + 1}` })), ...more.map((q) => ({ ...q, is: called(q.means) }))].sort((a, b) => b.sure - a.sure);
     return {
-      what: words.length === 0 ? 'Nothing that would hold' : `${words.length} ${words.length === 1 ? 'word' : 'words'} that may be known`,
-      why: [...(fitInWords(r) ?? []), ...words.slice(0, 6).map((q) => `${this.spell(q.word)} = ${calls(q)}: ${q.why.join('; ')}`)],
-      sure: words.length === 0 ? 0 : clamp01(words.reduce((a, q) => a + q.sure, 0) / words.length),
-      data: { ...r, equations },
+      what: whatWasRead(words.length, more.length),
+      why: [...(fitInWords(r) ?? []), ...all.slice(0, 6).map((q) => `${this.spell(q.word)} is ${q.is}: ${q.why.join('; ')}`)],
+      sure: all.length === 0 ? 0 : clamp01(all.reduce((a, q) => a + q.sure, 0) / all.length),
+      data: { ...r, equations, meanings, texts },
     };
   }
 
@@ -280,20 +297,39 @@ export class Student {
   }
 }
 
-/** What speaks for the sounds in the notebook: how well all goes together with them, and with the same sounds under other signs. */
-export function fitInWords(r: Pick<Reading, 'given' | 'fit' | 'dealt'>): string[] | undefined {
-  if (r.dealt.length === 0) return undefined;
-  const by = r.fit - Math.max(...r.dealt), mean = r.dealt.reduce((a, b) => a + b, 0) / r.dealt.length;
-  const how = by > CLEARLY ? 'much better' : by > CLEARLY / 2 ? 'a little better' : by > -CLEARLY / 2 ? 'no better' : 'worse';
-  return [`with the sounds of ${r.given} signs from the notebook everything goes together ${how} than with the same sounds dealt out at random (${Math.round(r.fit)} against ${Math.round(mean)})`];
+/** What a night has brought, as a sentence without its stop: so many words that people still say today, so many of which one only knows what they mean, and sounds for so many signs. */
+export function whatWasRead(words: number, meanings: number, signs = 0): string {
+  const some = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
+  const parts = [
+    ...(words > 0 ? [`${some(words, 'word')} that may be known`] : []),
+    ...(meanings > 0 ? [`what ${words > 0 ? `${meanings} more` : some(meanings, 'word')} may mean`] : []),
+    ...(signs > 0 && words + meanings > 0 ? [`sounds for ${some(signs, 'sign')}`] : []),
+  ];
+  if (parts.length === 0) return 'Nothing that would hold';
+  const all = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')}${parts.length > 2 ? ',' : ''} and ${parts.at(-1)!}`;
+  return `${all[0]!.toUpperCase()}${all.slice(1)}`;
 }
-/** From one night to the next it comes out differently by so much, without anything having changed. */
-const CLEARLY = 30;
 
-/** An attempt written into a notebook in pencil. */
-export function jot(n: Notebook, r: Pick<Reading, 'values' | 'equations'>): Notebook {
-  const values = new Map(n.values);
-  for (const [t, v] of r.values) if (values.get(t)?.hand !== 'ink' && v.sure > 0.3 && v.form !== '') values.set(t, { value: { t: 'sound', form: v.form }, hand: 'pencil' });
-  const inked = new Set(n.equations.filter((q) => q.hand === 'ink').map((q) => q.word));
-  return { ...n, values, equations: [...n.equations.filter((q) => q.hand === 'ink'), ...r.equations.filter((q) => !inked.has(q.word)).map(({ sure: _, why: __, ...q }) => ({ ...q, hand: 'pencil' as const }))] };
+/** The notebook in the signs that stand for those of all hands. */
+function inOneHand(n: Notebook, { as, keys }: Whole): Notebook {
+  const word = new Map([...keys].flatMap(([key, own]) => own.map((x) => [x, key] as const)));
+  return { ...n, values: under(n.values, (t) => as.get(t) ?? t), meanings: under(n.meanings, (w) => word.get(w) ?? w) };
 }
+
+/** The same by other keys. Of two things that come under one key the one in ink holds. */
+function under<K, V extends { hand: Hand }>(from: ReadonlyMap<K, V>, key: (k: K) => K): Map<K, V> {
+  const out = new Map<K, V>();
+  for (const [k, v] of from) if (v.hand === 'ink' || out.get(key(k))?.hand !== 'ink') out.set(key(k), v);
+  return out;
+}
+
+/** What speaks for the sounds in the notebook: how well all goes together with them, and with the same sounds under other signs. */
+export function fitInWords({ given, fits, dealt }: Pick<Reading, 'given' | 'fits' | 'dealt'>): string[] | undefined {
+  if (fits.length === 0 || dealt.length === 0) return undefined;
+  const mean = (x: readonly number[]): number => x.reduce((a, b) => a + b, 0) / x.length, [real, other] = [mean(fits), mean(dealt)];
+  const by = (real - other) / (SCATTER * Math.max(real, other, 1) * Math.sqrt(1 / fits.length + 1 / dealt.length));
+  const how = by > 2 ? 'much better' : by > 1 ? 'a little better' : by > -2 ? 'no better' : 'worse';
+  return [`with the sounds of ${given} signs from the notebook everything goes together ${how} than with the same sounds dealt out at random (${Math.round(real)} against ${Math.round(other)})`];
+}
+/** Of two runs on the same desk one comes out better than the other by such a share, without anything having changed. */
+const SCATTER = 0.1;

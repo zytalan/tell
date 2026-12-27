@@ -1,7 +1,7 @@
 /** One text: the thing it is written on, who wrote it to whom, what it says word by word, and what in it is not so. */
 import { inForce } from '../../../script/draft.ts';
 import type { SignToken } from '../../../script/types.ts';
-import type { Claim, Doc, DocPlan, Genre, Support } from '../../../text/index.ts';
+import type { Claim, Doc, DocPlan, Support } from '../../../text/index.ts';
 import { nameCase, scholar } from '../../../tongue/phon/index.ts';
 import type { World } from '../../../world.ts';
 import { plainGloss } from '../grammar.ts';
@@ -22,15 +22,6 @@ export const PLACE: Record<DocPlan['place'], string> = { palace: 'the palace', t
 
 /** Over a list of other texts from such a place. */
 const ALSO: Record<DocPlan['place'], string> = { palace: 'Also written in the palace', temple: 'Also written in the temples', house: 'Also written in the houses', market: 'Also written at the market', gate: 'Also set up at the gate', tomb: 'Also written for the tombs', workshop: 'Also written in the workshops', school: 'Also written in the school', open: 'Also written under the open sky' };
-
-/** One and many of each kind of text. */
-export const GENRE: Record<Genre, [one: string, many: string]> = {
-  receipt: ['receipt', 'receipts'], 'ration-list': ['ration list', 'ration lists'], inventory: ['inventory', 'inventories'], contract: ['contract', 'contracts'], 'letter-royal': ['letter of a king', 'letters of kings'],
-  'letter-private': ['private letter', 'private letters'], 'letter-merchant': ['merchant\u2019s letter', 'merchants\u2019 letters'], 'king-list': ['king list', 'king lists'], annals: ['book of annals', 'books of annals'],
-  'royal-inscription': ['royal inscription', 'royal inscriptions'], dedication: ['dedication', 'dedications'], treaty: ['treaty', 'treaties'], law: ['law', 'laws'], boundary: ['boundary stone', 'boundary stones'], epitaph: ['epitaph', 'epitaphs'],
-  curse: ['curse', 'curses'], hymn: ['hymn', 'hymns'], lament: ['lament', 'laments'], myth: ['tale of the gods', 'tales of the gods'], omen: ['omen', 'omens'], school: ['school text', 'school texts'], label: ['label', 'labels'],
-  graffito: ['scribble on a wall', 'scribbles on walls'], prayer: ['prayer', 'prayers'], proverb: ['collection of proverbs', 'collections of proverbs'], recipe: ['recipe', 'recipes'], 'last-word': ['last message', 'last messages'],
-};
 
 const ROUND: ReadonlySet<Support> = new Set<Support>(['cylinder', 'vessel', 'seal', 'ring']);
 /** What cannot be carried away stands where it was made. */

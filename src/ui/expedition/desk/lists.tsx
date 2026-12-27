@@ -1,6 +1,7 @@
 /** Two lists: the words of the texts, and the words one was told. */
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { english } from '../../../desk/plain.ts';
 import type { KnownWord, MoundId, Source } from '../../../desk/types.ts';
 import type { Rhyme } from '../../../speaker/types.ts';
 import { concept, hasConcept } from '../../../tongue/concepts/index.ts';
@@ -13,7 +14,7 @@ import { byHeart, nameOf, upper } from '../words.tsx';
 import { courseFor, layTogether, order, pick } from './along.ts';
 import { endingsOf, typesOf, type WordCard } from './corpus.ts';
 import { Sign } from './glyphs.tsx';
-import { english, readWord } from './reading.ts';
+import { readWord } from './reading.ts';
 import { Choice } from './signs.tsx';
 import { belief, corpus, open, script, write } from './state.ts';
 import { Says } from './text.tsx';

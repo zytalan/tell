@@ -1,8 +1,9 @@
 /** What the player believes, and every text as it reads under these beliefs. */
 import { apply } from '../tongue/phon/index.ts';
 import type { Form } from '../tongue/types.ts';
+import { english } from './plain.ts';
 import { keyOf } from './texts.ts';
-import type { Evidence, Notebook, ReadLine, ReadWord, Text, TypeId, Value } from './types.ts';
+import type { Evidence, KnownId, MoundId, Notebook, ReadLine, ReadWord, Text, TypeId, Value } from './types.ts';
 
 export const emptyNotebook = (): Notebook => ({ values: new Map(), meanings: new Map(), endings: new Map(), equations: [], laws: [], joins: [], facts: [] });
 
@@ -55,11 +56,35 @@ export function read(text: Text, n: Notebook, e: Evidence): ReadLine[] {
 
 /** Word by word, with what is not understood left as it sounds, or as a dash. */
 export const literal = (line: ReadLine, say: (f: Form) => string): string =>
-  line.words.map((w) => (w.gloss !== undefined ? w.gloss.replace(/^f:/, '') : w.complete && w.sound !== '' ? `*${say(w.sound)}*` : '–')).join(' ');
+  line.words.map((w) => (w.gloss !== undefined ? english(w.gloss) : w.complete && w.sound !== '' ? `*${say(w.sound)}*` : '–')).join(' ');
 
 /** How a word would sound in the other language if the laws of the notebook are right. */
 export function carry(form: Form, laws: readonly Notebook['laws'][number][]): Form {
   let f = form;
   for (const { rule } of laws) f = apply(rule, f);
   return f;
+}
+
+/** What is less likely than not is not written into a notebook, not even in pencil. */
+export const WORTH_A_PENCIL = 0.5;
+
+/** What can be written into a notebook of what somebody has found. */
+export interface Findings {
+  values: ReadonlyMap<TypeId, { form: Form; sure: number }>;
+  equations: readonly { word: string; known?: KnownId; mound?: MoundId; sure: number }[];
+  meanings: readonly { word: string; means: string; sure: number }[];
+}
+
+/** Findings written into a notebook in pencil. Of one sign or word one thing is said: what stood there in pencil gives way, and what stands there in ink stays. */
+export function jot(n: Notebook, r: Findings): Notebook {
+  const values = new Map(n.values), inked = new Set([...n.equations.filter((q) => q.hand === 'ink').map((q) => q.word), ...[...n.meanings].filter(([, m]) => m.hand === 'ink').map(([w]) => w)]);
+  for (const [t, v] of r.values) if (values.get(t)?.hand !== 'ink' && v.sure >= WORTH_A_PENCIL && v.form !== '') values.set(t, { value: { t: 'sound', form: v.form }, hand: 'pencil' });
+  const good = <T extends { word: string; sure: number }>(list: readonly T[]): T[] => list.filter((q) => q.sure >= WORTH_A_PENCIL && !inked.has(q.word));
+  const equations = good(r.equations).map(({ word, known, mound }) => ({ word, ...(known === undefined ? {} : { known }), ...(mound === undefined ? {} : { mound }), hand: 'pencil' as const })), equated = new Set(equations.map((q) => q.word));
+  const meanings = good(r.meanings).filter((m) => !equated.has(m.word)).map((m) => [m.word, { means: m.means, hand: 'pencil' as const }] as const), said = new Set([...equated, ...meanings.map(([w]) => w)]);
+  return {
+    ...n, values,
+    equations: [...n.equations.filter((q) => !said.has(q.word)), ...equations],
+    meanings: new Map([...[...n.meanings].filter(([w]) => !said.has(w)), ...meanings]),
+  };
 }

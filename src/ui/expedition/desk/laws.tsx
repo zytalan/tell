@@ -4,6 +4,7 @@
  */
 import { signal } from '@preact/signals';
 import { useMemo, useState } from 'preact/hooks';
+import { english } from '../../../desk/plain.ts';
 import type { KnownWord } from '../../../desk/types.ts';
 import { weighLaws } from '../../../desk/weigh.ts';
 import { bare, check, correspondences, scholar } from '../../../tongue/phon/index.ts';
@@ -12,7 +13,7 @@ import { Hear } from '../../parts/hear.tsx';
 import { desk } from '../play.ts';
 import { inWords } from '../words.tsx';
 import { typesOf } from './corpus.ts';
-import { carried, english, readWord, soundOf } from './reading.ts';
+import { carried, readWord, soundOf } from './reading.ts';
 import { inSentence, Scale } from './scale.tsx';
 import { Choice } from './signs.tsx';
 import { belief, corpus, notebook, open, script, write } from './state.ts';

@@ -16,6 +16,9 @@ const ARCHIVES: Readonly<Record<string, number>> = Object.fromEntries(
     .reduce<[string, number][]>((out, x, i, all) => (i % 2 === 0 ? [...out, [x, Number(all[i + 1])]] : out), []),
 );
 
+/** Numbers that have a word of their own in lists of words. */
+export const NUMBERS = new Map<number, string>([[1, 'one'], [2, 'two'], [3, 'three'], [4, 'four'], [5, 'five'], [6, 'six'], [7, 'seven'], [8, 'eight'], [9, 'nine'], [10, 'ten'], [20, 'twenty'], [100, 'hundred'], [1000, 'thousand']]);
+
 /** The share of all words of a text that a meaning may be expected to have. */
 export function commonness(means: string): number {
   const known = ARCHIVES[means];

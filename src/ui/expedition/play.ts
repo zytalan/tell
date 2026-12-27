@@ -3,7 +3,7 @@
  * engine writes the game down by itself after every action.
  */
 import { computed, signal } from '@preact/signals';
-import type { Action, DeskView, News, Outcome, Saved, TeamReport, View } from '../../game/types.ts';
+import type { Action, DeskView, Found, News, Outcome, Saved, TeamReport, View } from '../../game/types.ts';
 import { apply } from '../../worker/play/changes.ts';
 import type { Game } from '../../worker/play/games.ts';
 import type { Count, CutView, FromPlay, Places, ToPlay, WishName, Wishes } from '../../worker/play/protocol.ts';
@@ -59,7 +59,7 @@ function line(): Worker {
 
 /** While the interface is being worked on, something else may stand in for the engine. */
 let stand: ((m: ToPlay) => void) | undefined;
-const send = (m: ToPlay): void => (stand ? stand(m) : line().postMessage(m));
+const send = (m: ToPlay, transfer: Transferable[] = []): void => (stand ? stand(m) : line().postMessage(m, transfer));
 
 function hear(m: FromPlay): void {
   if (m.t === 'answer') {
@@ -139,11 +139,33 @@ export async function openPrepared(seed: string, name: string): Promise<void> {
 }
 
 /** Ask the engine for something. */
-export function wish<K extends WishName>(t: K, what: Wishes[K]['with']): Promise<Wishes[K]['back']> {
+export function wish<K extends WishName>(t: K, what: Wishes[K]['with'], transfer: Transferable[] = []): Promise<Wishes[K]['back']> {
   const id = ++count;
   const p = new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
-  send({ id, t, ...what } as ToPlay);
+  send({ id, t, ...what } as ToPlay, transfer);
   return p as Promise<Wishes[K]['back']>;
+}
+
+/** A night has five runs, and more cannot be made at once. One core is left to whoever goes on reading in the meantime. */
+const HANDS = 5;
+
+/** A night of reading, the student's or somebody else's. Others do the work beside the engine, which stays ready for everything else. */
+export async function overnight(on: Wishes['night']['with']['on']): Promise<Found> {
+  const n = Math.min(HANDS, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+  const workers = Array.from({ length: n }, () => new Worker(new URL('../../worker/night.worker.ts', import.meta.url), { type: 'module' }));
+  try {
+    const hands = workers.map((w) => {
+      const { port1, port2 } = new MessageChannel();
+      w.postMessage(port1, [port1]);
+      return port2;
+    });
+    const broken = new Promise<never>((_, failed) => {
+      for (const w of workers) w.onerror = (e) => failed(new Error(e.message || 'Nothing came of the night'));
+    });
+    return await Promise.race([wish('night', { on, hands }, hands), broken]);
+  } finally {
+    for (const w of workers) w.terminate();
+  }
 }
 
 function take(back: Wishes['do']['back'], after: Action['t'], since: number): Outcome {

@@ -4,6 +4,7 @@
  */
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { english } from '../../../desk/plain.ts';
 import type { Hand, MoundId, SpecimenId, TypeId, Value } from '../../../desk/types.ts';
 import type { DeskView, View } from '../../../game/types.ts';
 import { scholar } from '../../../tongue/phon/index.ts';
@@ -14,7 +15,7 @@ import { keyOf, number, times, type Corpus, type SignCard } from './corpus.ts';
 import { Ink, Sign } from './glyphs.tsx';
 import { Echo } from './match.tsx';
 import { choose } from './object.tsx';
-import { english, findMeanings, opened, written } from './reading.ts';
+import { findMeanings, opened, written } from './reading.ts';
 import type { Near } from './scales.worker.ts';
 import { askEye, corpus, eye, fellowsOf, heard, lookAlikes, looking, merge, notebook, open, setValue, split, tried, typeName, write } from './state.ts';
 import { SignOf, Word } from './things.tsx';

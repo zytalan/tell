@@ -14,22 +14,33 @@ kernel, `tongue/phon`, `tongue/concepts` (the dictionary of meanings) and of the
 | `types.ts` | evidence, sign list, texts, notebook, suggestions |
 | `truth.ts` | `excavate(world, dig)`: evidence straight from the corpus with damage in patches, and the truth beside it |
 | `shape.ts` | two drawings stroke by stroke: `lay`, the `Manner` of a hand (`Bearing`), `undo`, `blend` |
-| `sort.ts` | `sortSigns(e, { before, report })`: signs of one hand first, then whole texts against a growing standard |
-| `texts.ts` | direction from the margins, words from the gaps, dividers, figures |
+| `sort.ts` | `sortSigns(e, { before, report })`: signs of one hand first, then whole texts against a growing standard; what is worn last |
+| `texts.ts` | direction from the margins, words from the gaps or from the stroke between them, figures, marks that sit on letters |
 | `eye.ts` | `looksLike(drawings)`: what a sign is a picture of, with likelihoods; "nothing I know" is an answer |
 | `pictures.ts` | which signs beside figures are pictures of what is counted; takes them off the word they are glued to; what the word beside them then means |
-| `common.ts` | what is known of archives everywhere: how common a meaning is, what is counted, what it comes in |
+| `figures.ts` | what the signs of figures are worth, by their heaps, by sums and by rows that count from one |
 | `rows.ts` | `rowsOf(e, texts, script)`: rows of signs out of school texts; `odd(text, texts, figures)`: what is odd about a text, in plain words |
+| `lessons.ts` | the other exercises: rows of numbers, lists of wares |
+| `roles.ts` | what a word does (day, year, sum, to, from, king) by what stands around it; learnt from other worlds (`roles-table.ts`) |
 | `pairs.ts` | `pairHands`: which signs of two scripts of the sorting are the same; `joinHands`: all hands of one script |
 | `hands.ts` | `wholeOf`: a script in all its hands, texts, words, pictures and rows in the signs of one of them |
-| `lexis.ts` | the table of words; what archives talk about; the puzzle for the solver |
-| `notebook.ts` | beliefs, `read`, `literal`, `carry` (sound laws) |
+| `rhyme.ts`, `song.ts` | whether a rhyme may once have been the row; how it lies along the row (`Walks`) |
+| `echo-table.ts` | what a sound of the rhyme answers to in the words of the same language, over 196 lines of descent |
+| `common.ts` | what is known of archives everywhere: how common a meaning is, what is counted, what it comes in |
+| `company.ts` | what stands beside what in archives, and what each kind of text talks about; learnt from sixteen other worlds (`company-table.ts`) |
+| `clues.ts` | all that is known of a word before it can be read, in one form: `{ word, means, why }` |
+| `board.ts` | the desk as numbers: words, lists, chances of meanings, what the notebook says |
+| `neighbours.ts` | what each word may mean, by what stands beside it and by the kind of its texts |
+| `key.ts` | the reader itself: one state of affairs after the other (Gibbs sampling over words, signs, laws) |
+| `reader.ts` | a night: `nightOf` (board and runs), `runsOn` (one run, anywhere), `morning` (what it has brought, with reasons) |
+| `student.ts` | `Student`: `counts kind numbers endings grid names tryThis whereNext`; `sitDown` and `standUp` are the two halves of `tryThis` |
+| `follow.ts` | what would follow from an equation, at once; what to ask the speaker |
+| `notebook.ts` | beliefs, `read`, `literal`, `carry` (sound laws), `jot` (findings in pencil) |
+| `plain.ts` | meanings in plain English |
 | `weigh.ts` | each count beside what the same values dealt out at random give |
-| `solve.ts` | the search for values |
-| `student.ts` | `Student`: `counts kind numbers endings grid names tryThis whereNext`; `jot` writes an attempt in pencil |
 | `score.ts` | measures against the truth |
 
-`npm run cli -- student --seed a --lect 275 --script 3 --n 60 [--notebooks 38:8100] [--true]` shows the student at work; `--experiment --plan "name/seed/lect/script/notebooks/texts;..."` prints the table.
+`npm run cli -- student --seed a --lect 275 --script 3 --n 60 [--notebooks 38:8100] [--true]` shows the student at work on texts straight from the corpus; `student --reading --seeds f --years 8 --ways none,right,form,wrong [--chains 3] [--dealt 2] [--words 20]` on the desk of the automatic player, beside the truth, with the rhyme laid in that way (`tools/reading.ts`). `DESKS=<folder>` takes kept desks of `out/cache/<folder>`.
 
 ## Sorting (measured, 2026-12-25)
 
@@ -45,28 +56,6 @@ Drawings of one sign differ for three reasons, and each needs its own remedy:
 A text is compared as a whole, no two of its signs with one sign of the standard: this one-to-one rule is worth more than any threshold.
 Old sorting on `a`, language 275, 46 pieces: 378 types, 47 % of the drawings in the main type of their sign. New: 99 % pure and, within one
 ductus, 95 to 97 % together. 7000 signs take 2 to 6 s.
-
-## How the solver thinks
-
-`solve.ts` looks for one old value per sign (consonant and vowel, vowel and consonant, or one alone) and, for every list of words, for what became of the old sounds in that language. A word of the texts is either on no list or the ancestor of a listed word, perhaps
-with signs before and behind it. The odds of such a match are the product, over its signs, of *how much more often this sign says this stretch than all signs do*, summed over all ways of cutting the word up. What makes this honest, each point learnt from a wrong solution that looked good:
-
-- A word is judged by what all *other* words say about its signs, without its own kin (words that share most of its signs). Otherwise every word proves itself.
-- The odds are against signs standing there by habit: their place in the word and the sign before them count. Every language has favourite sequences.
-- The value of one sign lowers the worth of the same value for all others (`den`). Otherwise frequent syllables on rare signs win.
-- One known word goes back to one word of the past: claims of words that are no kin of each other share what it is worth.
-- A match may be wrong (`DOUBT`), so no single match can prove or exclude a value.
-- Beginnings are planted, not annealed: one equation on trust, see how far it carries (`sprout`), let it grow (`grow`), work out the best in full (`ripen`). Annealing from nothing never found even a clean toy.
-
-## Below which nothing can be read
-
-Fixing the values of 66 signs costs about 66 x ln(130) = 320 nats. A listed word that occurs in the texts pays about ln(66) for each sign it settles, less the log of the number of words it might have been, less what sound change and spelling blur: some 4 nats for the words of these languages. So
-fewer than about 80 *different* listed words that really occur in the texts cannot carry a decipherment, whoever tries. Measured with true sign types, "truth" being the state the solver keeps when it is shown all right words and then let go, "false" the best it reaches from wrong beginnings:
-
-| Texts | List | Listed words that occur | Truth | Best false |
-| --- | --- | --- | --- | --- |
-| a, language 38, 150 texts | 200 words of its own descendant | 61 | 0.92 | 0.96 |
-| the same | 346 words | 85 | 1.11 | 1.02 |
 
 ## The eye (measured, 2026-12-25)
 
@@ -90,17 +79,6 @@ other forms (`kin`, `length`), oftener than at the same edge of words without fi
 of a word sign. On which side of the word it stands is one habit per text, never both. `pictured` holds the fitted weights. Uses beside words
 found / wrong / missed, each world judged by weights of the other two: a script 5 33/1/2, a script 3 20/0/0, b script 1 151/99/10 (one sign),
 c script 0 223/65/229 and 376/61/128, c script 7 42/0/8.
-
-## What the pictures are worth to the solver
-
-Two things had to change before any anchor held.
-
-- *The speaker must be asked.* Of the counted things of the archives, wheat, barley, rice, donkey, ram, ox, bull, cow, jar, basket, copper, timber,
-  pig and pound are in **no** topic of the winter evenings. With evenings by topic one or two pictured words per seed have an answer; when the player
-  shows the pictures and asks for their names (eleven an evening), 8 of 9 kinds in b, 16 in c.
-- *Nobody else may speak yet.* `solve` lets the words of known meaning settle among themselves (`grow` with no other word), then `spread`: another word
-  speaks about its signs only when the others make it nearly certain. Letting all words speak at once (`ripen`) drowned right anchors in guesses that
-  proved each other: said 0.93, right 0.15.
 
 ## The table first: what a sensible player really has (2026-12-25, afternoon)
 
@@ -146,39 +124,70 @@ word of one hand asks for its like in the other. Rows, if there are any, are lai
 Takes 0.5 to 1.8 s with all scripts of a desk. Nothing foreign was ever joined. The student works on the whole and tells what it finds for each hand
 in its own signs. By that alone (nothing else changed) c after 8 years went from 25 to 31 running words, all right, b 15 of 15.
 
-## The joint solver (`joint.ts`): which way round
+## What opens a script here
 
-Each equation has one side in the texts (a word as sign types) and one side today (a listed word, a name on the map). Two directions are possible.
+Counted on the desks of nine worlds after eight years. No single key is enough; together they are, in some worlds.
 
-- *Every word of the texts chooses a word of today.* Degenerate: a reading in which all similar words are the same name beats the truth by a hundred
-  nats (b 37 against 130, c −41 against 119), and penalties for doubles do not cure it.
-- *Every word of today chooses a word of the texts, or none.* This is what `joint.ts` does. A form of today is explained once; the texts are given.
+- **The row and the rhyme.** Pupils wrote all signs in the order of a song their teachers made, and the last speaker still says that song without
+  knowing what it is. Laid under the row it gives some 30 signs a sound, as that sound is *today*. What it answers to in the words of the same
+  language is learnt from 196 lines of descent of other worlds (`echo-table.ts`, made by `student --echoes --write`). Laying it is left to the player:
+  the automatic player does not do it, so the tables say with "laid: right" what it is worth.
+- **Exercises**: rows of numbers with their figures, wares with their pictures. A word that stands there means what its figure says.
+- **Pictures beside figures**, and what the speaker calls the thing that is drawn.
+- **Names of mounds**, worn down by the same mouths. The word met most often on a mound with the class sign of towns is its name in 19 of 22 cases.
+- **Company**: archives are alike everywhere. Behind the number stands the measure, behind "king" a name, behind "in" a month.
+- **Kinds of texts**: a receipt is one before a sound of it is read, by its shape, its figures and what it is written on.
 
-Given the right equations the alignments come out nearly perfect (sign by sign 0-0-hi-yɛ-ɾū-ŋ-čā), so alignment is not what is in the way.
+## How it is read (`board.ts`, `key.ts`, `neighbours.ts`)
 
-## The names of the mounds open the script (`places.ts`, `read.ts`)
+One state of affairs after the other. A word of the texts (in all its spellings, its "clan") is rubbed out with all that it has said of its signs, looked at in
+the light of all others, and written in again as one of the things it may be, by their chances. What it is in most states is what it is. The state holds
 
-The way of Ventris (Knossos, Amnisos, Tylissos) is there in all three worlds, and it is made by the world and not by us:
+- per sign what it says in three parts, a consonant, a vowel, a second consonant, in the sounds of the rhyme; each part may say nothing or leave it open. How
+  many signs leave the vowel open is learnt on the way: that is the kind of script (`shares`), so that a syllabary and a script of consonants need no two readers;
+- per list the laws: which sound of the rhyme answers to which in its words, at five kinds of places. They begin as general knowledge (worth 1.5 signs), and every
+  *sign* has one voice in them, however many words it stands in;
+- per word what it may mean, whether somebody has told a word for it or not. By all of that, and not by the one thing it is taken for, it speaks to its neighbours.
 
-- One class sign stands before the towns. Its words are the longest of all groups (5.4 to 6.3 signs, others 2 to 5), few (5 to 25), and hardly ever
-  twice in one text. By that alone the right group comes first in b B, c A, c B, second in a A.
-- *Of these words the one met most often on a mound is the name of the mound itself or a form of it*: 19 of 22 cases (c mound 4 ɾbeeloa x12 =
-  biyiiɾoa, mound 10 wrəpɛuyerə x7 = ɾebauyɾu, b mound 6 isiyeɾɾūnčī and siyelulūsī x11 = hiyɛɾūŋčā). `namesAmong` turns that into chances.
-- A word with all its forms names one town, never two (`families`): without that rule two names that end alike share one word and win.
+What keeps it honest, each point learnt from a wrong solution that looked good:
 
-Evidence of the truth beside the best solution found, in nats over "no names here" (main script, group of the towns):
+- The odds of a pair are against *any word of that language*, by how its sounds follow each other. Otherwise short words with common sounds fit everything.
+- A told word is one witness, however many words of the texts are taken for it, and so are all spellings of one word.
+- What a neighbour has only from the word that is asked for is taken off before it is told back. Two words that only hold up each other fall out again.
+- The chances of all that may stand behind a word sum to one. So a neighbour of which nothing is known says nothing.
+- A name is a name by how rare a word is and how much is written, not by default; otherwise everything unknown becomes a person.
+- The notebook is only evidence where somebody has gone over it in ink, or has pencilled it in themselves. What the student has found on an earlier night is left out
+  (`withoutGuesses` in `src/game/autumn.ts`): with it in, every year was surer than the last and no better.
 
-| | right names on the desk | truth | found | of the found right |
-| --- | --- | --- | --- | --- |
-| all class-signed words as candidates, b 8 y / c 8 y | 4 / 6 | −18 / −10 | 12 / 10 | 0 of 3 / 0 of 5 |
-| only the group of towns, own names likelier, hand-made K | 4 / 6 | −13 / 0 | 6 / 12 | 2 of 3 / 3 of 5 |
-| the same with K learnt from worlds d, e, f, forms taken together | 4 / 6 | 11 / 16 | 12 / 19 | 3 of 4 / 3 of 6 |
-| a 8 y | 2 | −1 | 5 | 1 of 3 |
+## A night (`reader.ts`)
 
-So the model is now nearly right (truth and best solution within 1 to 5 nats), and it is the number of equations that is too small to decide.
+Three runs from nothing, eleven rounds until things have found their places and six that count, and two runs of eleven and three rounds with the same sounds dealt
+out among the same signs. A run is plain data in and plain data out and comes to the same wherever it is made, so the page has them made side by side
+(`src/worker/night.worker.ts`): 10 s for the desk of the fourth year, 25 s for that of the eighth on four cores, 70 s in one thread.
 
-What becomes of sounds is learnt: `npm run cli -- drift --write` counts 184 lines of descent of 2000 and 3000 years in worlds d, e, f (160 000 words,
-every line one voice) into `drift-table.ts`. First consonants stay in 0.74, others in 0.63 (lost 0.14), vowels in 0.65 (lost 0.10); 0.07 sounds grow
-per old sound; two cases of one sound in one line went the same way in 0.85.
+- *Three runs and not one*: each gets caught in its first guesses. What comes out of all three is right oftener than what comes out of one ever so surely.
+- *Whether the notebook is right* shows in how well everything goes together (`fits`), against the same sounds dealt out (`dealt`). From one run to the next that
+  scatters by a tenth without anything having changed (f, rightly laid, 395 ± 46 against 311 ± 27; b 206 ± 12 against 218 ± 11), so the sentence goes by the
+  difference of the means over a tenth of them times sqrt(1/m + 1/k): from 2 on "much better", from 1 "a little better" (`fitInWords`).
 
-Certainty: solutions are weighed with half their evidence (`HEAT`) and shaken (`Joint.shake`). `student --reading` prints the table below.
+## What it reads (world and desk after eight years, main script, rhyme rightly laid; 2026-12-27)
+
+TABLE
+
+## What the numbers are worth
+
+- Words that somebody has told: of those said with 0.7 and more 4 in 5 are right, with 0.5 to 0.7 6 in 10, with 0.3 to 0.5 4 in 10.
+- Meanings by company alone: with 0.7 and more 3 in 4, with 0.5 to 0.7 half, with 0.3 to 0.5 a third, with 0.1 to 0.3 a tenth. The mistakes are near misses: jar for oil,
+  pound for wool, donkey for sheep. That is why nothing of this kind is said with more than 0.85, and why it is taken at nine tenths of its value (`NEARLY`).
+- Kinds of texts: with 0.7 and more 3 in 4, with 0.5 to 0.7 half, with 0.3 to 0.5 two in five. Receipts, labels, school texts and epitaphs are told best.
+
+## Tried and taken out again
+
+- *Annealing over values* and a search for the one best reading (4900 lines until 2026-12-26). The best reading by any measure was wrong as often as right; what
+  comes out again and again is right as often as it says.
+- *Every word of the texts chooses one word of today and that is all*: a reading in which all similar words are the same name beats the truth by a hundred nats.
+- *Habits of languages* (whether "to" stands before or behind its noun, the verb at the beginning or at the end), learnt by the way: right on paper and on made-up desks, no
+  gain on real ones, because too few words are known at all when it would help.
+- *Pairs of two unknown words as evidence*: they agree with each other and with nothing else.
+- *A second gallery of worn pictures* for the eye; *a prior for every sign to say something else than all others*: a syllabary has homophones.
+- *A shorter dark age* (1000 years instead of 2300): helps a little, far less than two more pupils' tablets.

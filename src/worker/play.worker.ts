@@ -3,9 +3,11 @@
  * from the store, where the other worker may have put it, or makes it; lays the table; plays the game that was kept; and writes
  * it down again after every action.
  */
-import { Expedition, makeTable, type Chosen, type Saved, type Table } from '../game/index.ts';
+import type { Outcome } from '../desk/index.ts';
+import { Expedition, makeTable, type Chosen, type Found, type Nightwork, type Saved, type Table } from '../game/index.ts';
 import type { ProgressEvent } from '../kernel/progress.ts';
 import { STAGES, World } from '../world.ts';
+import type { FromHands, ToHands } from './night.worker.ts';
 import { pack, unpack } from './pack.ts';
 import { Sent } from './play/changes.ts';
 import { Games, type Game } from './play/games.ts';
@@ -124,6 +126,33 @@ function after(l: Laid, outcome: ReturnType<Expedition['do']>): { outcome: typeo
   return { outcome, changes: l.sent.changes(view), ...(fresh ? { cuts } : {}) };
 }
 
+/** Hands out the runs of a night, to each a new one when the last is done. In what order they come back makes no difference. */
+async function overnight({ board, runs, morning }: Nightwork, hands: readonly MessagePort[]): Promise<Found> {
+  const outcomes: Outcome[] = [], left = runs.map((_, i) => i);
+  if (board)
+    await Promise.all(
+      hands.slice(0, runs.length).map(
+        (line) =>
+          new Promise<void>((done, failed) => {
+            let at: number | undefined;
+            const next = (): void => {
+              at = left.shift();
+              if (at === undefined) done();
+              else line.postMessage({ run: runs[at]! } satisfies ToHands);
+            };
+            line.onmessage = ({ data }: MessageEvent<FromHands>) => {
+              if ('why' in data) return failed(new Error(data.why));
+              outcomes[at!] = data;
+              next();
+            };
+            line.postMessage({ board } satisfies ToHands);
+            next();
+          }),
+      ),
+    );
+  return morning(outcomes);
+}
+
 function answer(l: Laid, m: Wish): [value: unknown, transfer?: Transferable[]] {
   switch (m.t) {
     case 'do':
@@ -134,10 +163,13 @@ function answer(l: Laid, m: Wish): [value: unknown, transfer?: Transferable[]] {
       return [m.have === l.desk ? { stamp: l.desk } : { stamp: l.desk, desk: l.play.desk }];
     case 'photograph':
       return [l.play.photograph(m.piece)];
-    case 'study':
-      return [l.play.study(m.script)];
-    case 'errand':
-      return [l.play.errand(m.errand)];
+    case 'night':
+      return [
+        overnight(l.play.night(m.on), m.hands).then((found) => {
+          if (laid !== l) throw new Error('Another game was opened');
+          return found;
+        }),
+      ];
     case 'save':
       return [l.play.save() satisfies Saved];
     case 'reveal':
@@ -163,7 +195,7 @@ function rest(wait = 900): void {
   }, wait);
 }
 
-self.onmessage = ({ data: m }: MessageEvent<ToPlay>) => {
+self.onmessage = async ({ data: m }: MessageEvent<ToPlay>) => {
   if (m.t === 'open') {
     clearTimeout(quiet);
     void open(m);
@@ -175,7 +207,7 @@ self.onmessage = ({ data: m }: MessageEvent<ToPlay>) => {
     return;
   }
   try {
-    const [value, transfer] = answer(laid, m);
+    const [soon, transfer] = answer(laid, m), value = await soon;
     post({ t: 'answer', id: m.id, value, ms: performance.now() - start }, transfer);
   } catch (e) {
     post({ t: 'failed', id: m.id, why: e instanceof Error ? (e.stack ?? e.message) : String(e) });

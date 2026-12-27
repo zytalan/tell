@@ -7,7 +7,7 @@ import type { DeskView, LetterView, View } from '../../../game/types.ts';
 import { ordinal } from '../../../worker/play/standing.ts';
 import { Drawn } from '../house/signs.tsx';
 import type { PlaceProps } from '../index.tsx';
-import { act, desk, lookAtDesk, wish } from '../play.ts';
+import { act, desk, lookAtDesk, overnight } from '../play.ts';
 import { Sentence } from '../words.tsx';
 import { answered, headOf, howSure, inPrint, pile } from './letters.ts';
 import { Print } from './print.tsx';
@@ -21,7 +21,7 @@ export function Letters({ v }: PlaceProps) {
     const [errand] = v.errands;
     if (!errand || working.current) return;
     working.current = true;
-    void wish('errand', { errand })
+    void overnight({ errand })
       .then((found) => act({ t: 'post', found }))
       .finally(() => (working.current = false));
   }, [v.errands.length]);

@@ -15,8 +15,8 @@
  *  - The odds of a pair: how much more often the word would sound so today, if its signs say what they are taken for, than any
  *    word of that language does.
  *  - The meaning counts as well: what stands beside a picture of a sheep, what is written as often as "year".
- *  - And the company: behind "king" stands a name, before "barley" a measure (`neighbours.ts`). So every word has a meaning
- *    in each state of affairs, whether somebody has told a word for it or not, and helps to tell its neighbours.
+ *  - And the company: behind "king" stands a name, before "barley" a measure (`neighbours.ts`). So every word may mean this
+ *    or that, whether somebody has told a word for it or not, and by all that it may mean it helps to tell its neighbours.
  *  - The spellings of one word are one witness. What is told goes back to one of them.
  *  - A told word is one witness too, however many words of the texts are taken for it.
  *  - How the sounds have shifted is learnt from all pairs together, the same way under all signs.
@@ -30,7 +30,7 @@ import { clamp01, dexp, dlog, dpow, type Rng } from '../kernel/index.ts';
 import { distance, has, SEG_MASK } from '../tongue/phon/index.ts';
 import type { Form } from '../tongue/types.ts';
 import { FIRST, LAST, LATER, MORE, WITHIN, type EchoRow } from './echo-table.ts';
-import { Neighbours, type Rows } from './neighbours.ts';
+import { Neighbours, type Rows, type Voucher } from './neighbours.ts';
 
 /** A word of the texts in one spelling. */
 export interface KeyWord {
@@ -90,6 +90,16 @@ export interface KeyPair {
   clan: number;
   root: number;
   sure: number;
+}
+
+/** What was counted over some states. Plain data: runs that were made side by side are put together in the end. */
+export interface Counts {
+  states: number;
+  /** Per clan how often it was taken for each root; per part of what a sign says the sums of the chances of its sounds; per clan the sums of its labels, and per text those of its kinds. */
+  pairs: Map<number, number>[];
+  said: Float64Array[];
+  meant: Float64Array;
+  kinds: Float64Array;
 }
 
 /** Sounds by quality: vowels without length and nasality. */
@@ -247,12 +257,9 @@ export class Key {
   private readonly spoke: (number[] | undefined)[];
   private round = 0;
 
-  /** Sums over the states that count. */
-  private states = 0;
-  private readonly sums: Map<number, number>[];
-  private readonly saidSum: Float64Array[];
-  private readonly meantSum: Float64Array;
-  private readonly kindSum: Float64Array;
+  /** Of the states that count. */
+  private tally: Counts;
+  private recalled = false;
   /** ln of the odds of the present state against texts and lists that have nothing to do with each other, roughly. To be compared with that of other states of the same desk. */
   evidence = 0;
 
@@ -290,7 +297,7 @@ export class Key {
     this.found = this.general.map(() => new Float64Array(b.signs * W));
     this.rows = this.general.map(() => new Float64Array(b.signs * W));
     this.fresh = this.general.map(() => new Uint8Array(b.signs));
-    [this.says, this.saidSum] = [0, 0].map(() => Array.from({ length: PARTS }, () => new Float64Array(b.signs * (n + 1)))) as [Float64Array[], Float64Array[]];
+    this.says = Array.from({ length: PARTS }, () => new Float64Array(b.signs * (n + 1)));
     this.known = new Uint8Array(b.signs);
     this.tongue = b.lists.map(() => new Float64Array(b.texts));
     b.words.forEach((w, i) => { const x = (this.clans[w.clan] ??= { words: [], texts: [] }); x.words.push(i); x.texts.push(...w.texts); });
@@ -301,7 +308,6 @@ export class Key {
     this.taught = this.roots.map(() => new Map());
     this.odds = b.lists.map((l) => new Float64Array(l.words.length));
     this.touched = b.lists.map(() => []);
-    this.sums = this.clans.map(() => new Map());
     this.long = this.clans.map((c) => c.words.some((i) => b.words[i]!.signs.length > SHORT));
     const V = b.rows?.labels ?? 0;
     this.near = b.rows && new Neighbours(b.rows);
@@ -309,8 +315,7 @@ export class Key {
     if (b.labels) this.roots.forEach((r, i) => this.rootsBy[b.labels![r.means]!]!.push(i));
     this.left = new Float64Array(V);
     this.spoke = this.clans.map(() => undefined);
-    this.meantSum = new Float64Array(V * this.clans.length);
-    this.kindSum = new Float64Array((b.rows?.kinds ?? 0) * (b.rows?.texts.length ?? 0));
+    this.tally = this.nothing();
     this.begin(rng);
   }
 
@@ -321,6 +326,7 @@ export class Key {
     held.fill(undefined);
     taken.fill(0);
     this.near?.begin();
+    this.recalled = false;
     this.spoke.fill(undefined);
     this.round = 0;
     for (const t of taught) t.clear();
@@ -468,7 +474,7 @@ export class Key {
       if (all || this.long[g] || this.clear[g]!.length > 0) this.look(g, count, perText, !near || (g + this.round) % CLOSELY === 0);
       else if (near) [near.expect(g), near.take(g, near.likely)];
     }
-    near?.sort(count ? this.kindSum : undefined);
+    near?.sort(count ? this.tally.kinds : undefined);
     this.shift();
     // Each text is in one language, or its language is the mother of several.
     this.tongue.forEach((t, l) => {
@@ -476,9 +482,9 @@ export class Key {
       for (let x = 0; x < t.length; x++) t[x] = clamp01(0.03 + 0.94 / (1 + dexp(-(dlog(first / (1 - first)) + perText[l]![x]!))));
     });
     if (!count) return;
-    this.states++;
+    this.tally.states++;
     for (let t = 0; t < this.b.signs; t++) this.row(0, t);
-    this.says.forEach((q, part) => { const sum = this.saidSum[part]!; for (let i = 0; i < q.length; i++) sum[i]! += q[i]!; });
+    this.says.forEach((q, part) => { const sum = this.tally.said[part]!; for (let i = 0; i < q.length; i++) sum[i]! += q[i]!; });
   }
 
   /** The chance that a word is this root, by its meaning alone. */
@@ -549,13 +555,13 @@ export class Key {
     sum = pin !== undefined && all > 0 ? all : near ? all + rest : Math.max(sum, all + 0.02);
     this.evidence += dlog(Math.max(0.02, sum));
     for (let l = 0; l < L; l++) { const nats = dlog(Math.max(0.05, 1 + mine[l]!)); for (const x of clan.texts) perText[l]![x]! += nats; }
-    if (count) for (let i = 0; i < which.length; i++) if (scores[i]! > 1e-3 * sum) this.sums[g]!.set(which[i]!, (this.sums[g]!.get(which[i]!) ?? 0) + scores[i]! / sum);
+    if (count) { const met = this.tally.pairs[g]!; for (let i = 0; i < which.length; i++) if (scores[i]! > 1e-3 * sum) met.set(which[i]!, (met.get(which[i]!) ?? 0) + scores[i]! / sum); }
     if (near) {
       // What it means, by its sounds and its company together.
       if (sum <= all) left.fill(0);
       for (let i = 0; i < which.length; i++) left[labels![this.roots[which[i]!]!.means]!]! += scores[i]!;
       near.take(g, left);
-      if (count) for (let a = 0, at = g * left.length; a < left.length; a++) this.meantSum[at + a]! += left[a]! / sum;
+      if (count) for (let a = 0, at = g * left.length; a < left.length; a++) this.tally.meant[at + a]! += left[a]! / sum;
     }
     // Written in again.
     let r = this.rng.float() * sum;
@@ -754,33 +760,70 @@ export class Key {
 
   // --- What has come of it -----------------------------------------------------------------------------------------
 
-  /** All pairs that were met in more than so many of the states, the surest first. */
-  pairs(least = 0.02): KeyPair[] {
-    return this.sums.flatMap((s, clan) => [...s].flatMap(([root, n]) => (n > least * this.states ? [{ clan, root, sure: n / this.states }] : []))).sort((a, b) => b.sure - a.sure || a.clan - b.clan || a.root - b.root);
+  private nothing(): Counts {
+    const { rows, signs } = this.b;
+    return {
+      states: 0, pairs: this.clans.map(() => new Map()), said: Array.from({ length: PARTS }, () => new Float64Array(signs * (this.n + 1))),
+      meant: new Float64Array((rows?.labels ?? 0) * this.clans.length), kinds: new Float64Array((rows?.kinds ?? 0) * (rows?.texts.length ?? 0)),
+    };
   }
 
-  /** What words mean, whether somebody has told a word for it or not: per clan the labels that it had in more than so many of the states, the surest first. */
-  meanings(least = 0.1): { clan: number; label: number; sure: number }[] {
-    const V = this.b.rows?.labels ?? 0, N = Math.max(1, this.states);
+  /** What has been counted. From now on it is counted anew. */
+  counted(): Counts {
+    const { tally } = this;
+    this.tally = this.nothing();
+    this.recalled = false;
+    return tally;
+  }
+
+  /** Puts to it what was counted in another run on the same board. */
+  add(c: Counts): void {
+    const { tally } = this, plus = (a: Float64Array, b: Float64Array): void => { for (let i = 0; i < a.length; i++) a[i]! += b[i]!; };
+    tally.states += c.states;
+    c.pairs.forEach((from, g) => { const to = tally.pairs[g]!; for (const [root, n] of from) to.set(root, (to.get(root) ?? 0) + n); });
+    tally.said.forEach((x, part) => plus(x, c.said[part]!));
+    plus(tally.meant, c.meant);
+    plus(tally.kinds, c.kinds);
+    this.recalled = false;
+  }
+
+  /** All pairs that were met in more than so many of the states, the surest first. */
+  pairs(least = 0.02): KeyPair[] {
+    const { states, pairs } = this.tally;
+    return pairs.flatMap((s, clan) => [...s].flatMap(([root, n]) => (n > least * states ? [{ clan, root, sure: n / states }] : []))).sort((a, b) => b.sure - a.sure || a.clan - b.clan || a.root - b.root);
+  }
+
+  /** What words mean, whether somebody has told a word for it or not: per clan the labels that it had in more than so many of the states, the surest first. `as`: per label the one under which it is told. */
+  meanings(least = 0.1, as?: ArrayLike<number>): { clan: number; label: number; sure: number }[] {
+    const V = this.b.rows?.labels ?? 0, N = Math.max(1, this.tally.states), { meant } = this.tally, by = new Float64Array(V);
     return this.clans.flatMap((_, clan) => {
       const out: { clan: number; label: number; sure: number }[] = [];
-      for (let label = 1; label < V; label++) { const sure = this.meantSum[clan * V + label]! / N; if (sure > least) out.push({ clan, label, sure }); }
+      by.fill(0);
+      for (let label = 1; label < V; label++) by[as?.[label] ?? label]! += meant[clan * V + label]! / N;
+      by.forEach((sure, label) => { if (sure > least) out.push({ clan, label, sure }); });
       return out;
     }).sort((a, b) => b.sure - a.sure || a.clan - b.clan || a.label - b.label);
   }
 
+  /** What stands beside a word and speaks for it that it means this, if every other word is what it was in the mean of all states that counted. */
+  because(clan: number, label: number): Voucher[] {
+    if (!this.near || this.tally.states === 0) return [];
+    if (!this.recalled) [this.recalled] = [true, this.near.recall(this.tally.meant, this.tally.kinds)];
+    return this.near.why(clan, label);
+  }
+
   /** What kind of text each text is, the likeliest first. */
   kinds(least = 0.1): { kind: number; sure: number }[][] {
-    const { rows } = this.b, K = rows?.kinds ?? 0, N = Math.max(1, this.states);
-    return (rows?.texts ?? []).map((_, t) => Array.from({ length: K }, (_, kind) => ({ kind, sure: this.kindSum[t * K + kind]! / N })).filter((x) => x.sure > least).sort((a, b) => b.sure - a.sure || a.kind - b.kind));
+    const { rows } = this.b, { kinds } = this.tally, K = rows?.kinds ?? 0, N = Math.max(1, this.tally.states);
+    return (rows?.texts ?? []).map((_, t) => Array.from({ length: K }, (_, kind) => ({ kind, sure: kinds[t * K + kind]! / N })).filter((x) => x.sure > least).sort((a, b) => b.sure - a.sure || a.kind - b.kind));
   }
 
   /** What a sign says today, the likeliest first. A vowel that the sign leaves open is not said. */
   today(sign: number, most = 3): { form: Form; sure: number }[] {
-    const { n, saidSum } = this, { ids } = this.mine, Y = n + 1, N = Math.max(1, this.states);
+    const { n } = this, { said, states } = this.tally, { ids } = this.mine, Y = n + 1, N = Math.max(1, states);
     const top = (part: number): [string, number][] => {
       const by = new Map<string, number>();
-      for (let c = 0; c < Y; c++) { const s = c > 0 && c < n ? String.fromCharCode(ids[c]!) : ''; by.set(s, (by.get(s) ?? 0) + saidSum[part]![sign * Y + c]! / N); }
+      for (let c = 0; c < Y; c++) { const s = c > 0 && c < n ? String.fromCharCode(ids[c]!) : ''; by.set(s, (by.get(s) ?? 0) + said[part]![sign * Y + c]! / N); }
       return [...by].sort((a, b) => b[1] - a[1]).slice(0, most);
     };
     const [on, vowel, close] = [top(0), top(1), top(2)], by = new Map<string, number>();
@@ -795,9 +838,8 @@ export class Key {
     return out as Form[];
   }
 
-  /** For experiments beside the truth: begins with these pairs, and with these labels. */
-  hold(pairs: readonly { clan: number; root: number }[], meant?: ArrayLike<number>): void {
-    if (meant && this.near) for (let g = 0, V = this.left.length; g < meant.length; g++) if (meant[g]! > 0) this.near.take(g, new Float64Array(V).fill(1, meant[g]!, meant[g]! + 1));
+  /** Takes it that these pairs hold: what the signs say is then learnt from them alone. */
+  hold(pairs: readonly { clan: number; root: number }[]): void {
     for (let round = 0; round < 2; round++) {
       for (const p of pairs) {
         this.rub(p.clan);

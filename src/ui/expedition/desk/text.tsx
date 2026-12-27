@@ -14,8 +14,8 @@ import { pieceFrom, pieceName } from '../words.tsx';
 import { keyOf, type Sum } from './corpus.ts';
 import { figureDrawn, Ink, reachOfInk } from './glyphs.tsx';
 import { beside } from './object.tsx';
-import { readWord, soundOf, written, type Believed, type Cell, type Read } from './reading.ts';
-import { NARROW, belief, card, corpusFor, notebook, open, openScript, piece, spot, sumsOfScript, width } from './state.ts';
+import { readWord, soundOf, translated, written, type Believed, type Cell, type Read } from './reading.ts';
+import { NARROW, belief, card, corpusFor, notebook, open, openScript, piece, spot, sumsOfScript, takenFor, width } from './state.ts';
 
 /** What stands under a sign: a point where nobody knows. */
 export function Under({ c }: { c: Cell }) {
@@ -28,11 +28,12 @@ export function Says({ r }: { r: Read }) {
   // The sound of a single sign stands under it already.
   const sound = r.cells.length > 1 ? soundOf(r) : undefined;
   if (sound === undefined && r.means === undefined && r.name === undefined) return null;
+  const guessed = r.hand === 'pencil' && !r.trial ? ' pencil' : '';
   return (
     <span class={r.trial ? 'trial' : undefined}>
       {sound !== undefined && <i class="ipa">{scholar(sound)}</i>}
       {sound !== undefined && (r.means !== undefined || r.name !== undefined) && ' '}
-      {r.name !== undefined ? <span class="name">{nameCase(r.name)}</span> : r.means !== undefined && <span class="means">‘{r.means}’</span>}
+      {r.name !== undefined ? <span class={`name${guessed}`}>{nameCase(r.name)}</span> : r.means !== undefined && <span class={`means${guessed}`}>{r.kind ? r.means : `‘${r.means}’`}</span>}
     </span>
   );
 }
@@ -115,10 +116,36 @@ export function Runs({ of }: { of: ScriptView }) {
 /** So many pieces are named, the rest is counted. */
 const NAMED = 8;
 
+/** Pieces by their numbers, to be turned to. */
+export function Pieces({ ids }: { ids: readonly PieceId[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all || ids.length <= NAMED + 1 ? ids : ids.slice(0, NAMED);
+  return (
+    <>
+      {shown.map((x, i) => (
+        <span key={x}>
+          {i > 0 && (i === shown.length - 1 && shown.length === ids.length ? ' and ' : ', ')}
+          <button type="button" class="link" onClick={() => turnTo(x)}>
+            {x + 1}
+          </button>
+        </span>
+      ))}
+      {shown.length < ids.length && (
+        <>
+          {' and '}
+          <button type="button" class="link" onClick={() => setAll(true)}>
+            {ids.length - shown.length} more
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
+
 /** What is so in this text and in hardly another. What it means is for whoever reads it. */
 function Odd({ s, t }: { s: ScriptView; t: Text }) {
   const values = notebook.value?.values;
-  const [all, setAll] = useState(false);
   const list = useMemo(() => {
     const worth = new Map([...(values ?? [])].flatMap(([type, v]) => (v.value.t === 'num' ? [[type, v.value.n] as const] : [])));
     // A heap of strokes says how many it is before anybody has read a figure: what is not known at all is left to that.
@@ -130,30 +157,13 @@ function Odd({ s, t }: { s: ScriptView; t: Text }) {
     <ul class="odd">
       {list.map((o) => {
         const others = [...new Set((o.with ?? []).map((x) => x.piece).filter((x) => x !== t.piece))].sort((x, y) => x - y);
-        const shown = all ? others : others.slice(0, NAMED);
         return (
           <li key={o.what}>
             {o.what}
             {others.length > 0 && (
               <span class="others">
                 {others.length === 1 ? ' The other is on ' : ' The others are on '}
-                {shown.map((x, i) => (
-                  <span key={x}>
-                    {i > 0 && (i === shown.length - 1 && shown.length === others.length ? ' and ' : ', ')}
-                    <button type="button" class="link" onClick={() => turnTo(x)}>
-                      {x + 1}
-                    </button>
-                  </span>
-                ))}
-                {shown.length < others.length && (
-                  <>
-                    {' and '}
-                    <button type="button" class="link" onClick={() => setAll(true)}>
-                      {others.length - shown.length} more
-                    </button>
-                  </>
-                )}
-                .
+                <Pieces ids={others} />.
               </span>
             )}
           </li>
@@ -181,6 +191,7 @@ function TextOf({ d, s, t, alone }: { d: DeskView; s: ScriptView; t: Text; alone
         </button>
         <Runs of={s} />
       </p>
+      {takenFor(t.piece, t.block) && <p class="kind">{takenFor(t.piece, t.block)}</p>}
       <Odd key={`${t.piece}/${t.block}`} s={s} t={t} />
       <ol class="lines">
         {lines.map(({ line, words }) => (
@@ -204,10 +215,10 @@ function TextOf({ d, s, t, alone }: { d: DeskView; s: ScriptView; t: Text; alone
                 <p>
                   {words.map((i) => {
                     const r = reads[i]!;
-                    const what = r.number !== undefined ? String(r.number) : r.name !== undefined ? nameCase(r.name) : t.words[i]!.picture ? undefined : r.means;
+                    const what = t.words[i]!.picture && r.number === undefined && r.name === undefined ? undefined : translated(r);
                     if (what === undefined && t.words[i]!.picture) return null;
                     return (
-                      <span key={i} class={what === undefined ? 'dash' : r.trial ? 'trial' : undefined}>
+                      <span key={i} class={what === undefined ? 'dash' : r.trial ? 'trial' : r.hand === 'pencil' ? 'pencil' : undefined}>
                         {what ?? '\u2014'}{' '}
                       </span>
                     );

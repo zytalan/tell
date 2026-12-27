@@ -12,13 +12,13 @@
  * together first, for five spellings of one name are one clue and not five.
  */
 import { clamp01, dexp, dlog } from '../kernel/index.ts';
-import { drawn, isCounted, MEASURES } from './common.ts';
+import { drawn, isCounted, MEASURES, NUMBERS } from './common.ts';
 import type { Entry } from './lexis.ts';
 import type { Lesson, NumberWord } from './lessons.ts';
 import { agreed, sameWord, type Shown } from './pictures.ts';
 import { rolesOf } from './roles.ts';
 import { ROLES } from './roles-table.ts';
-import type { Evidence, MoundId, Notebook, Text, TypeId } from './types.ts';
+import type { Evidence, Hand, MoundId, Notebook, Text, TypeId } from './types.ts';
 
 export type ClueKind = 'mound' | 'number' | 'ware' | 'picture' | 'company' | 'notebook';
 
@@ -170,8 +170,6 @@ function townNames(all: readonly Clan[], p: Pool, classes: ReadonlyMap<TypeId, n
   return out;
 }
 
-/** Numbers that have a word of their own in lists of words. */
-export const NUMBERS = new Map<number, string>([[1, 'one'], [2, 'two'], [3, 'three'], [4, 'four'], [5, 'five'], [6, 'six'], [7, 'seven'], [8, 'eight'], [9, 'nine'], [10, 'ten'], [20, 'twenty'], [100, 'hundred'], [1000, 'thousand']]);
 /** The key of a number in the dictionary of meanings; larger numbers are told in figures. */
 const numberKey = (n: number): string => NUMBERS.get(n) ?? `#${n}`;
 
@@ -184,6 +182,26 @@ const within = (is: string): Map<string, number> => {
 
 /** The class to which a meaning belongs in the table of roles. */
 const classOf = (means: string): string => (MEASURES.has(means) ? 'measure' : ROLES.classes.includes(means) ? means : isCounted(means) ? 'goods' : 'other');
+
+/** How far the notebook is believed when it says what a word means. */
+const SAID: Readonly<Record<Hand, number>> = { ink: 0.95, pencil: 0.6 };
+/** The chance that a town of which one only knows that it is one still has a name on the map. */
+const ON_THE_MAP = 0.4;
+
+/** What the notebook says that a word means: outright, or because it is written with one sign and that stands for a word. */
+function saidOf(x: Entry, { notebook: n, named }: Pool): Hint | undefined {
+  const sign = x.types.length === 1 ? n?.values.get(x.types[0]!) : undefined;
+  const said = n?.meanings.get(x.key) ?? (sign?.value.t === 'word' ? { means: sign.value.means, hand: sign.hand } : undefined);
+  if (!said) return undefined;
+  const sure = SAID[said.hand], hint: Hint = { kind: 'notebook', means: new Map([[said.means, sure]]), why: 'the notebook says so' };
+  // "A number" is any of those that have a word of their own, and "the name of a town" may be the name of a mound.
+  if (said.means === 'number') hint.means = new Map([...NUMBERS.values()].map((m) => [m, sure / NUMBERS.size]));
+  if (said.means === 'name:settlement' && named.size > 0) {
+    hint.means = new Map([[said.means, sure * (1 - ON_THE_MAP)]]);
+    hint.names = new Map([...named].map((m) => [m, (sure * ON_THE_MAP) / named.size]));
+  }
+  return hint;
+}
 
 /** All that is known of words before anything can be read. */
 export function gather(p: Pool): { clues: Clue[]; clans: Clan[]; classes: Map<TypeId, number>; roles: ReadonlyMap<Clan, readonly { is: string; sure: number }[]> } {
@@ -217,8 +235,8 @@ export function gather(p: Pool): { clues: Clue[]; clans: Clan[]; classes: Map<Ty
     for (const r of role) for (const [m, q] of within(r.is)) means.set(m, (means.get(m) ?? 0) + q * r.sure);
     if ([...means.values()].some((x) => x > 0.05)) add(c, { kind: 'company', means, why: 'keeps the company that such a word keeps in all archives' });
     for (const x of c.members) {
-      const said = p.notebook?.meanings.get(x.key);
-      if (said) add(c, { kind: 'notebook', means: new Map([[said.means, said.hand === 'ink' ? 0.95 : 0.6]]), why: 'the notebook says so' });
+      const said = saidOf(x, p);
+      if (said) add(c, said);
     }
   }
   const clues: Clue[] = [];

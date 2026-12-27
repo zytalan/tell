@@ -19,7 +19,7 @@ export function deskView(s: State, d: Desk): DeskView {
     signs: d.signs,
     scripts,
     values: [...s.values].map(([type, v]) => ({ type, ...v })),
-    meanings: [...s.meanings].map(([word, means]) => ({ word, means })),
+    meanings: [...s.meanings].map(([word, m]) => ({ word, ...m })),
     endings: [...s.endings].map(([ending, does]) => ({ ending, does })),
     equations: s.equations,
     laws: s.laws,

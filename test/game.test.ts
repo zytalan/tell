@@ -4,7 +4,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as kit from './fixtures/game.ts';
-import type { Action, Expedition, Outcome, Table, View } from './fixtures/game.ts';
+import type { Action, Expedition, Found, Outcome, Table, View } from './fixtures/game.ts';
 
 let t: Table;
 let g: Expedition;
@@ -86,6 +86,33 @@ describe('replay', () => {
     for (const a of rest) ok(again.do(a));
     expect(again.view).toEqual(g.view);
     expect(again.undo().ok).toBe(false);
+  }, 60_000);
+});
+
+describe('what the student finds', () => {
+  it('stands in pencil, gives way to what they find later, and is no witness for itself', () => {
+    const play = new kit.Expedition(t);
+    for (const a of g.save().actions) if (play.view.season !== 'autumn') ok(play.do(a));
+    const { script, texts } = play.desk.scripts.reduce((a, b) => (b.texts.length > a.texts.length ? b : a));
+    const words = [...new Set(texts.flatMap((x) => x.words.filter((w) => w.types.length > 1 && w.types.every((y) => y >= 0)).map((w) => w.types.join('-'))))];
+    const [a, b] = words as [string, string], [one, two] = [...new Set(words.flatMap((w) => w.split('-').map(Number)))] as [number, number];
+    const night = (found: Pick<Found, 'values' | 'equations' | 'meanings'>): void => {
+      ok(play.do({ t: 'student', task: 'try', script, found: { ...found, sure: 0.5 } }));
+      ok(play.do({ t: 'jot', report: play.view.student.done.at(-1)!.id }));
+    };
+    const given = (): number => play.night({ script }).board!.given?.length ?? 0;
+    night({ values: [[one, 'ta', 0.9], [two, 'ku', 0.4]], equations: [{ word: a, known: 0, sure: 0.8 }], meanings: [{ word: b, means: 'sheep', sure: 0.7 }] });
+    expect(play.desk.values).toEqual([{ type: one, value: { t: 'sound', form: 'ta' }, hand: 'pencil' }]);
+    expect(play.desk.equations).toEqual([{ word: a, known: 0, hand: 'pencil' }]);
+    expect(play.desk.meanings).toEqual([{ word: b, means: 'sheep', hand: 'pencil' }]);
+    // The next night does not begin with what they thought in this one, unless somebody has gone over it in ink.
+    expect(given()).toBe(0);
+    ok(play.do({ t: 'value', type: one, value: { t: 'sound', form: 'ta' }, hand: 'ink' }));
+    expect(given()).toBe(1);
+    night({ values: [[two, 'mi', 0.9]], equations: [{ word: b, known: 1, sure: 0.6 }] });
+    expect(play.desk.values.map((v) => [v.type, v.hand])).toEqual([[one, 'ink'], [two, 'pencil']]);
+    expect(play.desk.equations).toEqual([{ word: b, known: 1, hand: 'pencil' }]);
+    expect(play.desk.meanings).toEqual([]);
   }, 60_000);
 });
 

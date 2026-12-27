@@ -138,7 +138,7 @@ export interface State {
   words: WordState[];
   desk: DeskOp[];
   values: Map<TypeId, { value: Value; hand: 'pencil' | 'ink' }>;
-  meanings: Map<string, string>;
+  meanings: Map<string, { means: string; hand: 'pencil' | 'ink' }>;
   endings: Map<string, string>;
   equations: { word: string; known?: KnownId; mound?: MoundId; hand: 'pencil' | 'ink' }[];
   laws: { from: number; to: number; rule: string }[];

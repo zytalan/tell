@@ -13,6 +13,7 @@
  */
 import { dexp, dlog } from '../kernel/index.ts';
 import type { Support } from '../text/types.ts';
+import { NUMBERS } from './common.ts';
 import { BEHIND, KINDS, LABELS, ON, SAID, SUPPORTS, USES } from './company-table.ts';
 
 /** So many words away one still hears a word. */
@@ -38,10 +39,13 @@ export interface Company {
   on: (support: Support) => Float64Array;
 }
 
-const NUMBERS: ReadonlySet<string> = new Set(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'twenty', 'hundred', 'thousand']);
+const COUNTING: ReadonlySet<string> = new Set(NUMBERS.values());
 
 /** The label of a meaning: numbers go together, and so do the names of mounds. */
-export const labelOf = (means: string): string => (NUMBERS.has(means) || means.startsWith('#') ? 'number' : means.startsWith('mound:') ? 'name:settlement' : means);
+export const labelOf = (means: string): string => (COUNTING.has(means) || means.startsWith('#') ? 'number' : means.startsWith('mound:') ? 'name:settlement' : means);
+
+/** People known to history and people like everybody have names of their own kinds. To whoever finds one it is the name of a person. */
+export const plainly = (label: string): string => (label === 'name:small' ? 'name:person' : label);
 
 let known: Company | undefined;
 

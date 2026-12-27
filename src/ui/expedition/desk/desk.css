@@ -463,6 +463,13 @@
   color: var(--ink-2);
 }
 
+.desk .means.pencil,
+.desk .name.pencil,
+.literal .pencil {
+  color: var(--ink-3);
+  font-style: italic;
+}
+
 .desk .trial .means {
   color: inherit;
 }
@@ -1881,6 +1888,14 @@
 
 .because-of .because {
   margin: 0 0 6px;
+}
+
+.kinds-of {
+  margin: 4px 0 14px;
+}
+
+.kinds-of > li {
+  padding: 2px 0;
 }
 
 .values-of {

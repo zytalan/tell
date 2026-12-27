@@ -7,7 +7,9 @@
  *  - `form`: as the lines of the rhyme and of the row would have it, without a thought for sounds;
  *  - `wrong`: somewhere else.
  */
+import { labelOf, plainly } from '../src/desk/company.ts';
 import { emptyNotebook, Student, type Notebook, type Reading } from '../src/desk/index.ts';
+import { called } from '../src/desk/plain.ts';
 import { rowHeard } from '../src/desk/rhyme.ts';
 import { OWN, openings, placesOf, verseOf, Walks } from '../src/desk/song.ts';
 import type { TypeId } from '../src/desk/types.ts';
@@ -17,11 +19,15 @@ import { bare, scholar } from '../src/tongue/phon/index.ts';
 import type { Form } from '../src/tongue/types.ts';
 import { World } from '../src/world.ts';
 import { mainScripts } from './clues.ts';
+import { labelOfToken } from './company.ts';
+import { loadDesk } from './desk.ts';
 import { playerDesk, tokenOf, type Kept } from './evidence.ts';
 import { loadScripts } from './scripts.ts';
 import { columns } from './tongues.ts';
 
 export type Way = 'none' | 'right' | 'form' | 'wrong';
+
+export const mean = (x: readonly number[]): number => x.reduce((a, b) => a + b, 0) / Math.max(1, x.length);
 
 /** The rhyme beside the row of a script, and where each beat belongs. */
 interface Lesson {
@@ -38,6 +44,8 @@ interface Real {
   mound: number;
   form: string;
   means: string;
+  /** What kind of word it is, or what it means, as the company of words tells it. */
+  label: string;
 }
 
 function lessonOf(k: Kept, seed: string, st: Student): Lesson | undefined {
@@ -91,7 +99,7 @@ function realWords(k: Kept, st: Student): Map<string, Real> {
     if (!x || x.share < 0.5) continue;
     const { token } = x, mound = token.name?.t === 'settlement' ? mounds.indexOf(token.name.id) : -1;
     const own = votes.get(w.types.join('-')) ?? votes.set(w.types.join('-'), new Map()).get(w.types.join('-'))!, key = `${token.lexeme}/${mound}`;
-    (own.get(key) ?? own.set(key, { n: 0, x: { lexeme: token.lexeme, mound, form: token.form, means: token.concept ?? (token.func !== undefined ? `f:${token.func}` : token.name ? 'name' : '') } }).get(key)!).n++;
+    (own.get(key) ?? own.set(key, { n: 0, x: { lexeme: token.lexeme, mound, form: token.form, means: token.concept ?? (token.func !== undefined ? `f:${token.func}` : token.name ? 'name' : ''), label: plainly(labelOf(labelOfToken(token))) } }).get(key)!).n++;
   }
   return new Map([...votes].map(([key, own]) => [key, [...own.values()].sort((a, b) => b.n - a.n)[0]!.x]));
 }
@@ -107,6 +115,10 @@ export interface Read {
   words: [right: number, said: number][];
   /** Of all running words the share that is read rightly, and wrongly, from 0.5 on. */
   share: [right: number, wrong: number];
+  /** The same for what words mean, by the surest that is said of each, and for the kinds of the texts. */
+  meanings: [right: number, said: number][];
+  understood: [right: number, wrong: number];
+  kinds: [right: number, said: number][];
   ms: number;
 }
 
@@ -120,7 +132,7 @@ export function readingOf(seed: string, year: number, way: Way, o: { script?: nu
   const r = st.tryThis({ notebook, ...(o.chains === undefined ? {} : { chains: o.chains }), ...(o.dealt === undefined ? {} : { dealt: o.dealt }) }).data, ms = performance.now() - T;
   const real = realWords(k, st), { known } = k.truth.open();
   const words = STEPS.map((): [number, number] => [0, 0]), share: [number, number] = [0, 0];
-  const uses = new Map(st.whole().entries.flatMap((x) => (st.whole().keys.get(x.key) ?? [x.key]).map((key) => [key, x.count] as const)));
+  const uses = new Map(st.whole().entries.flatMap((x) => (st.whole().keys.get(x.key) ?? [x.key]).map((key, i) => [key, i === 0 ? x.count : 0] as const)));
   const all = st.whole().entries.reduce((n, x) => n + x.count, 0), met = new Set<string>();
   for (const q of r.equations) {
     // Who takes "seven" for seven has read it, also where people have another word for it today.
@@ -136,17 +148,42 @@ export function readingOf(seed: string, year: number, way: Way, o: { script?: nu
     if (ok) words[step]![0]++;
     if (met.size <= (o.verbose ?? 0)) console.log(`   ${ok ? '+' : '-'} ${q.sure.toFixed(2)} ${x ? `${scholar(x.form as Form)} ${x.means}` : '?'} = ${q.known !== undefined ? k.evidence.words[q.known]!.means : `mound ${q.mound}`}: ${q.why.join('; ')}`);
   }
+  // What is said of the meaning of each word, whether by way of an equation or not.
+  const meanings = STEPS.map((): [number, number] => [0, 0]), understood: [number, number] = [0, 0], surest = new Map<string, { means: string; sure: number; why: string[] }>();
+  for (const { word, sure, why, ...q } of [...r.equations.map((x) => ({ ...x, means: x.known !== undefined ? k.evidence.words[x.known]!.means : 'name:settlement' })), ...r.meanings]) if (sure > (surest.get(word)?.sure ?? 0)) surest.set(word, { means: q.means, sure, why });
+  let shown = 0;
+  const once = new Set<string>();
+  for (const [word, m] of [...surest].sort((a, b) => b[1].sure - a[1].sure)) {
+    const x = real.get(word), ok = x?.label === plainly(labelOf(m.means));
+    if (m.sure >= 0.5) understood[ok ? 0 : 1] += (uses.get(word) ?? 0) / all;
+    const id = `${m.means}/${m.sure}`, step = STEPS.findIndex((s) => m.sure >= s);
+    if (once.has(id) || step < 0) continue;
+    once.add(id);
+    meanings[step]![1]++;
+    if (ok) meanings[step]![0]++;
+    if (shown++ < (o.verbose ?? 0)) console.log(`   ${ok ? '+' : '-'} ${m.sure.toFixed(2)} ${x ? `${scholar(x.form as Form)} ${called(x.label)}` : '?'} means ${called(m.means)}: ${m.why.join('; ')}`);
+  }
+  const kinds = STEPS.map((): [number, number] => [0, 0]), { corpus } = loadDesk(seed), { blocks } = k.truth.open();
+  for (const t of r.texts) {
+    const step = STEPS.findIndex((s) => t.sure >= s), of = blocks[t.piece]![t.block];
+    if (step < 0 || !of) continue;
+    kinds[step]![1]++;
+    if (corpus.doc(of.doc).plan.genre === t.kind) kinds[step]![0]++;
+  }
   const hit = l ? [...notebook.values].filter(([t, v]) => v.value.t === 'sound' && l.truly.some((x, beat) => x === t && l.beats[beat] === (v.value as { form: Form }).form)).length : 0;
-  return { desk: `${seed}, ${year} y, ${st.whole().scripts.map((x) => k.signs.scripts[x]!.name).join('+')}`, way, beats: l ? `${hit} of ${notebook.values.size}` : '', reading: r, words, share, ms };
+  return { desk: `${seed}, ${year} y, ${st.whole().scripts.map((x) => k.signs.scripts[x]!.name).join('+')}`, way, beats: l ? `${hit} of ${notebook.values.size}` : '', reading: r, words, share, meanings, understood, kinds, ms };
 }
 
 export function readingTable(seeds: readonly string[], years: readonly number[], ways: readonly Way[], o: { chains?: number; dealt?: number; verbose?: number }): void {
   const rows = [['desk', 'rhyme laid', 'signs right', ...STEPS.map((s) => `from ${s}`), 'words read', 'wrongly', 'fit', 'dealt out', 'seconds']];
+  const more = [['desk', 'rhyme laid', ...STEPS.map((s) => `meanings from ${s}`), 'understood', 'wrongly', ...STEPS.map((s) => `kinds of text from ${s}`)]];
   for (const seed of seeds) for (const year of years) for (const way of ways) {
     const r = readingOf(seed, year, way, o);
     if (!r) { rows.push([`${seed}, ${year} y`, way, 'no rhyme or no row']); continue; }
-    rows.push([r.desk, way, r.beats, ...r.words.map(([a, b]) => `${a} of ${b}`), `${(100 * r.share[0]).toFixed(1)} %`, `${(100 * r.share[1]).toFixed(1)} %`, r.reading.fit.toFixed(0), r.reading.dealt.map((x) => x.toFixed(0)).join(' '), (r.ms / 1000).toFixed(0)]);
+    rows.push([r.desk, way, r.beats, ...r.words.map(([a, b]) => `${a} of ${b}`), `${(100 * r.share[0]).toFixed(1)} %`, `${(100 * r.share[1]).toFixed(1)} %`, mean(r.reading.fits).toFixed(0), r.reading.dealt.map((x) => x.toFixed(0)).join(' '), (r.ms / 1000).toFixed(0)]);
+    more.push([r.desk, way, ...r.meanings.map(([a, b]) => `${a} of ${b}`), `${(100 * r.understood[0]).toFixed(1)} %`, `${(100 * r.understood[1]).toFixed(1)} %`, ...r.kinds.map(([a, b]) => `${a} of ${b}`)]);
   }
   console.log(columns(rows));
+  console.log(columns(more));
 }
 

@@ -3,13 +3,14 @@
  * the first time, so these questions go to the second worker (see src/ui/client.ts).
  */
 import { GENRES, type DocId, type DocPlan, type Genre } from '../../text/index.ts';
+import { GENRE } from '../../text/kinds.ts';
 import type { ObjectSpec } from '../../view/tablet/types.ts';
 import type { World } from '../../world.ts';
 import { libraryOf } from './library.ts';
 import { count, grouped } from './prose.ts';
 import { query } from './query.ts';
 import { glue, listed, rich, type Part } from './rich.ts';
-import { GENRE, paper, paperRef, THING } from './sheets/document.ts';
+import { paper, paperRef, THING } from './sheets/document.ts';
 import { Teller } from './teller.ts';
 import { isAlive, lastOf } from './writing.ts';
 

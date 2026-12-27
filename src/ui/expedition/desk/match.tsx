@@ -4,6 +4,7 @@
  */
 import { batch, computed, signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { english } from '../../../desk/plain.ts';
 import type { Hand, TypeId, Weight } from '../../../desk/types.ts';
 import { bare, nameCase, scholar } from '../../../tongue/phon/index.ts';
 import type { Form } from '../../../tongue/types.ts';
@@ -13,7 +14,7 @@ import { count, nameOf, upper } from '../words.tsx';
 import { view } from '../play.ts';
 import { typesOf } from './corpus.ts';
 import { Prose, Sign } from './glyphs.tsx';
-import { english, follow, illLaid, type Candidate, type Consequence } from './reading.ts';
+import { follow, illLaid, type Candidate, type Consequence } from './reading.ts';
 import { FEW, inWeight, Scale } from './scale.tsx';
 import { corpus, equate, notebook, open, script, shown, trial, tried, tryOut, typeName, withTried } from './state.ts';
 

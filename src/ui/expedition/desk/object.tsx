@@ -13,7 +13,7 @@ import { desk, view, wish } from '../play.ts';
 import { layerOf, nameOf, numeral, pieceFrom, pieceName } from '../words.tsx';
 import { keyOf, type Corpus } from './corpus.ts';
 import { boxesOn, reachOf, type Box } from './register.ts';
-import { card, corpusFor, lit, open, openScript, piece, pointed, script, spot, together, write } from './state.ts';
+import { card, corpusFor, lit, open, openScript, piece, pointed, script, spot, takenFor, together, write } from './state.ts';
 
 const drawn = signal(false);
 
@@ -299,7 +299,7 @@ function Contact({ id, c, d, v }: { id: PieceId; c?: Corpus; d: DeskView; v: Vie
       }),
     [frame, c],
   );
-  const now = piece.value === id;
+  const now = piece.value === id, taken = takenFor(id, 0);
   // The same frame as `snapshot` gives the picture: the piece, and a fiftieth of black around it.
   const [x0, y0, x1, y1] = frame?.reach ?? [0, 0, p.size * 10, p.size * 8];
   const long = Math.max(x1 - x0, y1 - y0);
@@ -315,7 +315,7 @@ function Contact({ id, c, d, v }: { id: PieceId; c?: Corpus; d: DeskView; v: Vie
         aria-current={now ? 'true' : undefined}
         draggable
         onDragStart={(e) => e.dataTransfer?.setData(PIECE, String(id))}
-        title={`${pieceName(p)}. ${pieceFrom(v, p)}. Draw it onto the object above to try whether the edges fit.`}
+        title={`${pieceName(p)}. ${pieceFrom(v, p)}. ${taken === undefined ? '' : `${taken} `}Draw it onto the object above to try whether the edges fit.`}
         aria-label={`${pieceName(p)}. ${pieceFrom(v, p)}`}
         style={{ width: `${wide}px`, height: `${HIGH}px` }}
         onClick={() => {

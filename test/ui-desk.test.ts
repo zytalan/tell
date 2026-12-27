@@ -5,7 +5,7 @@ import type { DeskView } from '../src/game/types.ts';
 import { bare, ipa, parse, scholar } from '../src/tongue/phon/ipa.ts';
 import { SEGMENTS } from '../src/tongue/phon/segments.ts';
 import { company, concordance, corpusOf, endingsOf, formsOf, placeNames, sumsOf, type Corpus } from '../src/ui/expedition/desk/corpus.ts';
-import { believed, candidatesFor, english, findMeanings, follow, illLaid, notebookOf, readWord, reasonsFor, shownIn, soundOf, soundsLike } from '../src/ui/expedition/desk/reading.ts';
+import { believed, candidatesFor, findMeanings, follow, illLaid, notebookOf, readWord, reasonsFor, shownIn, soundOf, soundsLike } from '../src/ui/expedition/desk/reading.ts';
 import { noted, placeOf, thingOf } from '../src/ui/expedition/desk/state.ts';
 import { rareLetters, readTyped, soundsIn } from '../src/ui/expedition/desk/typed.ts';
 
@@ -244,7 +244,8 @@ describe('the notebook', () => {
     expect(first).toMatchObject({ means: 'jar', lists: 2 });
     expect(rest.every((m) => m.en.includes('jar'))).toBe(true);
     expect(findMeanings(evidence, 'xyzzy')).toEqual([]);
-    expect(english('f:total')).toBe('total');
+    // What kinds of words there are can be looked up as well.
+    expect(findMeanings(evidence, 'name').map((m) => m.means)).toContain('name:person');
   });
 });
 

@@ -65,8 +65,8 @@ export interface Wishes {
   undo: { with: object; back: { outcome: Outcome; changes?: Changes; cuts?: CutView[] } };
   desk: { with: { have?: number }; back: { stamp: number; desk?: DeskView } };
   photograph: { with: { piece: PieceId }; back: ObjectSpec | undefined };
-  study: { with: { script: number }; back: Found };
-  errand: { with: { errand: Errand }; back: Found };
+  /** A night of reading: the student's, or that of somebody who writes letters. `hands`: lines to those who make the runs (`night.worker.ts`). */
+  night: { with: { on: { script: number } | { errand: Errand }; hands: MessagePort[] }; back: Found };
   save: { with: object; back: Saved };
   reveal: { with: object; back: Reveal };
   ground: { with: object; back: GroundModel };

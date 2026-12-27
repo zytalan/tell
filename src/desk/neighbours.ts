@@ -97,6 +97,11 @@ export class Neighbours {
   private readonly open: Float64Array[][];
   private readonly met: Float64Array[];
   private readonly there: Float64Array;
+  /** Per distance the pairs of labels that say something: `a * labels + b`, and how much more than others they are met. */
+  private readonly telling: { at: Int32Array; more: Float32Array }[];
+  /** Words of which one knows the same beforehand have the same number; and per number one of them. */
+  private readonly alike: Int32Array;
+  private readonly sample: number[];
   private stale = 0;
   private readonly tolls = new Map<string, Float64Array>();
   private readonly heard: Float64Array;
@@ -136,6 +141,11 @@ export class Neighbours {
     this.open = BESIDE.map(() => this.grades.map(() => new Float64Array(V)));
     this.met = BESIDE.map(() => new Float64Array(V));
     this.there = new Float64Array(kinds * V);
+    this.telling = rows.behind.map((x) => {
+      const at = Int32Array.from(x.keys()).filter((i) => x[i] !== 1);
+      return { at, more: Float32Array.from(at, (i) => x[i]! - 1) };
+    });
+    [this.alike, this.sample] = alikeOf(rows.usual, V);
   }
 
   /** From nothing: every word means what it may mean by itself, and every text is what it looks like. */
@@ -194,6 +204,14 @@ export class Neighbours {
     for (let a = 0; a < V; a++) likely[a] = (usual[at + a]! + 1e-9) * (much > 0.9 ? likely[a]! * toll[a]! : dexp(much * dlog(likely[a]! * toll[a]! + 1e-300)));
     even(likely);
     for (let a = 0; a < V; a++) lift[a] = likely[a]! / (usual[at + a]! + 1e-9);
+  }
+
+  /** Every word and every text is taken for what it was in the mean of many states, of which these are the sums. */
+  recall(words: Float64Array, texts: Float64Array): void {
+    const { labels: V, kinds } = this.rows;
+    for (let g = 0; g < this.other.length; g++) this.take(g, words.subarray(g * V, g * V + V));
+    for (let t = 0; t < this.within.length; t++) { this.kind.set(texts.subarray(t * kinds, t * kinds + kinds), t * kinds); even(this.kind.subarray(t * kinds, t * kinds + kinds)); }
+    this.stale = 0;
   }
 
   /** What speaks for it that a word means this, as the others are read at the moment, the strongest first. */
@@ -284,24 +302,26 @@ export class Neighbours {
 
   /** What is met behind each label, and before it, if it stands anywhere on the desk as that is read at the moment; and what the texts are about. */
   private count(): void {
-    const { labels: V, same, kinds, said, usual } = this.rows, { may, by, other, tables, there, kind } = this;
+    const { labels: V, same, kinds, said, usual } = this.rows, { may, by, other, there, kind, alike, sample } = this;
     this.stale = STALE;
     this.tolls.clear();
     for (let d = 0; d < BESIDE.length; d++) {
-      const { [2 * d]: on, [2 * d + 1]: back } = tables, met = this.met[d]!, any = new Float64Array(V), from = new Float64Array(V), to = new Float64Array(V);
+      const { at, more } = this.telling[d]!, met = this.met[d]!, all = this.all[d]!, from = new Float64Array(V), to = new Float64Array(V);
+      const restFrom = new Float64Array(sample.length), restTo = new Float64Array(sample.length);
       for (let g = 0; g < other.length; g++) {
         const out = this.out[d]![g]! * same[g]!, into = this.into[d]![g]!, rest = other[g]!;
         for (let i = g * TOP, end = i + TOP; i < end && by[i]! > 0; i++) [from[may[i]!]! += out * by[i]!, to[may[i]!]! += into * by[i]!];
-        // What nothing is known of is what such words usually are.
-        if (rest > 0) for (let a = 0, u = g * V; a < V; a++) [from[a]! += out * rest * usual[u + a]!, to[a]! += into * rest * usual[u + a]!];
+        restFrom[alike[g]!]! += out * rest;
+        restTo[alike[g]!]! += into * rest;
       }
-      for (let b = 0; b < V; b++) if (to[b]! > 0) { const x = to[b]! / this.all[d]!, at = b * V; for (let a = 0; a < V; a++) any[a]! += x * back![at + a]!; }
-      met.fill(0);
-      for (let a = 0; a < V; a++) if (from[a]! > 0) { const x = from[a]! / any[a]! / this.all[d]!, at = a * V; for (let b = 0; b < V; b++) met[b]! += x * on![at + b]!; }
+      // What nothing is known of is what such words usually are.
+      sample.forEach((g, k) => { const x = restFrom[k]!, y = restTo[k]!; for (let a = 0, u = g * V; a < V; a++) [from[a]! += x * usual[u + a]!, to[a]! += y * usual[u + a]!]; });
+      const any = new Float64Array(V).fill(to.reduce((n, x) => n + x, 0) / all);
+      for (let i = 0; i < at.length; i++) { const a = Math.floor(at[i]! / V); any[a]! += (to[at[i]! - a * V]! / all) * more[i]!; }
       // Where words are not always the same, what is said of them counts less.
-      let sum = 0;
-      for (let a = 0; a < V; a++) sum += from[a]!;
-      for (let b = 0; b < V; b++) met[b]! += 1 - sum / this.all[d]!;
+      const share = from.map((x, a) => x / any[a]! / all);
+      met.fill(share.reduce((n, x) => n + x, 0) + 1 - from.reduce((n, x) => n + x, 0) / all);
+      for (let i = 0; i < at.length; i++) { const a = Math.floor(at[i]! / V); met[at[i]! - a * V]! += share[a]! * more[i]!; }
       this.grades.forEach((x, i) => { const open = this.open[d]![i]!, both = x * this.mean[d]!; for (let a = 0; a < V; a++) open[a] = dlog(1 - both + both * any[a]!); });
     }
     const texts = new Float64Array(kinds), here = new Float64Array(V);
@@ -310,6 +330,16 @@ export class Neighbours {
     for (let k = 0; k < kinds; k++) if (texts[k]! > 0) for (let a = 0; a < V; a++) here[a]! += (texts[k]! / all) * said[k * V + a]!;
     for (let k = 0; k < kinds; k++) for (let a = 0; a < V; a++) there[k * V + a] = said[k * V + a]! / here[a]!;
   }
+}
+
+/** Rows of a table that are the same: per row the number of its like, and per number the first of them. */
+function alikeOf(table: Float64Array, V: number): [Int32Array, number[]] {
+  const by = new Map<number, number[]>(), first: number[] = [];
+  return [Int32Array.from({ length: table.length / V }, (_, g) => {
+    const row = table.subarray(g * V, g * V + V), key = row.reduce((n, x, a) => n + x * (a % 97), 0), seen = by.get(key) ?? by.set(key, []).get(key)!;
+    const had = seen.find((k) => row.every((x, a) => x === table[first[k]! * V + a]));
+    return had ?? (seen.push(first.length), first.push(g) - 1);
+  }), first];
 }
 
 /** Odds to the power of so many quarters. */

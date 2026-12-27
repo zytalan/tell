@@ -1,12 +1,19 @@
 /** The student: what they offer to do, what it costs, what they found, each finding with its reasons, to be taken over or left. */
 import { signal } from '@preact/signals';
-import type { Action, DeskView, ReportView, StudentTask, View } from '../../../game/types.ts';
+import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
+import { called } from '../../../desk/plain.ts';
+import { WORTH_A_PENCIL } from '../../../desk/notebook.ts';
+import type { PieceId } from '../../../desk/types.ts';
+import type { Action, DeskView, Found as FoundThings, ReportView, StudentTask, View } from '../../../game/types.ts';
+import { aText, GENRE } from '../../../text/kinds.ts';
+import type { Genre } from '../../../text/types.ts';
 import { bare, scholar } from '../../../tongue/phon/index.ts';
-import { act, busy, desk, view, wish } from '../play.ts';
-import { count, nameOf, upper } from '../words.tsx';
+import { act, busy, desk, overnight, view } from '../play.ts';
+import { count, inWords, nameOf, upper } from '../words.tsx';
 import { Prose, Sign } from './glyphs.tsx';
-import { english } from './reading.ts';
 import { notebook, open, past, script, typeName, write } from './state.ts';
+import { Pieces } from './text.tsx';
 import { Word } from './things.tsx';
 
 /** What they could do, as they would say it, and what one gets of it. */
@@ -32,7 +39,7 @@ async function ask(task: StudentTask, what: string): Promise<void> {
   why.value = '';
   working.value = what;
   try {
-    const found = task === 'try' ? await wish('study', { script: n }) : undefined;
+    const found = task === 'try' ? await overnight({ script: n }) : undefined;
     const o = await act({ t: 'student', task, script: n, ...(found ? { found } : {}) });
     if (!o.ok) why.value = o.why;
     // The engine keeps the student's work among the steps that can be taken back.
@@ -107,47 +114,95 @@ function Because({ why }: { why: readonly string[] | undefined }) {
   );
 }
 
+/** So many lines of a report are shown before one asks for the rest. */
+const LINES = 24;
+
+/** One thing that the student has found of a word, in all its spellings. */
+interface Line {
+  words: string[];
+  is: ComponentChildren;
+  sure: number;
+  why: readonly string[] | undefined;
+  there: boolean;
+  /** What is written down when it is taken over. */
+  notes: Action[];
+}
+
+/** What words may be: the word of a list, the name of a mound, or only what it means. The spellings of one word are one line. */
+function linesOf(f: FoundThings, d: DeskView, v: View): Line[] {
+  const n = notebook.value!, out = new Map<string, Line>();
+  const add = (key: string, word: string, there: boolean, note: Action, x: Pick<Line, 'is' | 'sure' | 'why'>): void => {
+    const had = out.get(key);
+    if (!had) out.set(key, { ...x, words: [word], there, notes: [note] });
+    else out.set(key, { ...had, words: [...had.words, word], there: had.there && there, notes: [...had.notes, note] });
+  };
+  for (const { word, known, mound, sure, why } of f.equations) {
+    const k = known === undefined ? undefined : d.evidence.words[known], m = mound === undefined ? undefined : v.mounds[mound], q = { ...(known === undefined ? {} : { known }), ...(mound === undefined ? {} : { mound }) };
+    add(`${known}/${mound}/${sure}`, word, n.equations.some((x) => x.word === word && x.known === known && x.mound === mound), { t: 'equate', word, ...q, hand: 'pencil' }, {
+      is: k ? <><i class="ipa">{scholar(k.form)}</i> {called(k.means)}</> : m && <i class="ipa">{nameOf(m)}</i>, sure, why,
+    });
+  }
+  for (const { word, means, sure, why } of f.meanings ?? []) add(`${means}/${sure}`, word, n.meanings.get(word)?.means === means, { t: 'meaning', word, means, hand: 'pencil' }, { is: called(means), sure, why });
+  return [...out.values()].sort((a, b) => b.sure - a.sure);
+}
+
+const chance = (x: number): string => (x >= 0.75 ? 'quite sure' : x >= WORTH_A_PENCIL ? 'likely' : x >= 0.2 ? 'perhaps' : 'a guess');
+
+/** What the texts seem to be, by kind, the commonest first, with the way to each of them. */
+function Kinds({ of }: { of: NonNullable<FoundThings['texts']> }) {
+  const by = new Map<Genre, PieceId[]>();
+  for (const { kind, piece } of of) by.set(kind, [...new Set([...(by.get(kind) ?? []), piece])]);
+  if (by.size === 0) return null;
+  return (
+    <>
+      <p>Of {count(of.length, 'text')} they can say what they seem to be without reading them.</p>
+      <ul class="kinds-of">
+        {[...by].sort((a, b) => b[1].length - a[1].length).map(([kind, pieces]) => (
+          <li key={kind}>
+            {upper(pieces.length === 1 ? aText(kind) : `${inWords(pieces.length)} ${GENRE[kind][1]}`)}: <Pieces ids={[...pieces].sort((a, b) => a - b)} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 function Found({ r, d, v }: { r: ReportView; d: DeskView; v: View }) {
+  const [all, setAll] = useState(false);
   const n = notebook.value!;
   const f = r.found;
   if (!f) return null;
   const values = f.values.filter(([type]) => d.signs.types[type]).sort((a, b) => b[2] - a[2]).slice(0, 40);
-  const words = [...f.equations].sort((a, b) => b.sure - a.sure).slice(0, 24);
-  if (values.length + words.length === 0 && r.task !== 'numbers') return null;
-  const chance = (x: number): string => (x >= 0.75 ? 'quite sure' : x >= 0.45 ? 'likely' : x >= 0.2 ? 'perhaps' : 'a guess');
+  const lines = linesOf(f, d, v), some = all || lines.length <= LINES + 2 ? lines : lines.slice(0, LINES);
+  if (values.length + lines.length === 0 && r.task !== 'numbers') return null;
+  const likely = r.task === 'numbers' || [...values.map((x) => x[2]), ...lines.map((x) => x.sure)].some((x) => x >= WORTH_A_PENCIL);
   return (
     <>
-      {words.length > 0 && (
+      {f.texts && <Kinds of={f.texts} />}
+      {some.length > 0 && (
         <ul class="lines-of">
-          {words.map((q) => {
-            const k = q.known === undefined ? undefined : d.evidence.words[q.known];
-            const m = q.mound === undefined ? undefined : v.mounds[q.mound];
-            const there = n.equations.some((x) => x.word === q.word && x.known === q.known && x.mound === q.mound);
-            return (
-              <li key={q.word}>
-                <Word of={q.word} says={false} />
-                <span class="is">
-                  {k ? (
-                    <>
-                      <i class="ipa">{scholar(k.form)}</i> ‘{english(k.means)}’
-                    </>
-                  ) : (
-                    m && <i class="ipa">{nameOf(m)}</i>
-                  )}{' '}
-                  <small>{chance(q.sure)}</small>
-                </span>
-                {there ? (
-                  <span class="quiet">in the notebook</span>
-                ) : (
-                  <button type="button" class="link" onClick={() => void write('a line of the student', [{ t: 'equate', word: q.word, ...(q.known === undefined ? {} : { known: q.known }), ...(q.mound === undefined ? {} : { mound: q.mound }), hand: 'pencil' }])}>
-                    Pencil it in
-                  </button>
-                )}
-                <Because why={q.why} />
-              </li>
-            );
-          })}
+          {some.map((x, i) => (
+            <li key={i}>
+              <Word of={x.words[0]!} says={false} />
+              <span class="is">
+                {x.is} <small>{chance(x.sure)}{x.words.length > 1 && `, also in ${x.words.length === 2 ? 'another spelling' : `${inWords(x.words.length - 1)} other spellings`}`}</small>
+              </span>
+              {x.there ? (
+                <span class="quiet">in the notebook</span>
+              ) : (
+                <button type="button" class="link" onClick={() => void write('a line of the student', x.notes)}>
+                  Pencil it in
+                </button>
+              )}
+              <Because why={x.why} />
+            </li>
+          ))}
         </ul>
+      )}
+      {some.length < lines.length && (
+        <button type="button" class="link more" onClick={() => setAll(true)}>
+          {lines.length - some.length} more
+        </button>
       )}
       {values.length > 0 && (
         <ul class="values-of">
@@ -158,16 +213,18 @@ function Found({ r, d, v }: { r: ReportView; d: DeskView; v: View }) {
               <li key={type}>
                 <button type="button" class={`c s${type}${there ? ' there' : ''}`} data-s={type} disabled={there} title={`${typeName(type)}, ${chance(sure)}. ${there ? 'In the notebook' : 'Pencil it in'}`} onClick={() => void write('a line of the student', [{ t: 'value', type, value: { t: 'sound', form }, hand: 'pencil' }])}>
                   <Sign type={type} size={26} />
-                  <span class={`v ${sure > 0.5 ? '' : 'pencil'}`}>{scholar(form)}</span>
+                  <span class={`v ${sure >= WORTH_A_PENCIL ? '' : 'pencil'}`}>{scholar(form)}</span>
                 </button>
               </li>
             );
           })}
         </ul>
       )}
-      <button type="button" class="step" disabled={busy.value} onClick={() => void write('what the student found', [{ t: 'jot', report: r.id }])}>
-        Take it all over, in pencil
-      </button>
+      {likely && (
+        <button type="button" class="step" disabled={busy.value} onClick={() => void write('what the student found', [{ t: 'jot', report: r.id }])}>
+          {r.task === 'numbers' ? 'Take it over, in pencil' : 'Take over what is likely, in pencil'}
+        </button>
+      )}
     </>
   );
 }

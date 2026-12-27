@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { emptyNotebook, inWords, jot, literal, read, sortSigns, Student, textsOf, weighAll, weighOrder, weighSums, weighWords, withValue, type Notebook } from '../src/desk/index.ts';
+import { emptyNotebook, fitInWords, inWords, jot, literal, read, runsOn, sortSigns, Student, textsOf, weighAll, weighOrder, weighSums, weighWords, withValue, WORTH_A_PENCIL, type Notebook } from '../src/desk/index.ts';
 import { apply, parse, scholar } from '../src/tongue/phon/index.ts';
 import { LAWS, SYLLABLES, toyDig } from './fixtures/desk.ts';
 
@@ -25,7 +25,7 @@ describe('the wall between evidence and truth', () => {
         const [, type, from] = m;
         expect(from, `${f} imports ${from}`).not.toMatch(/truth|score/);
         // Of the scripts only how shapes are compared, what things look like when drawn, and what a tool makes of a line.
-        if (!type) expect(from, `${f} imports ${from}`).toMatch(/^(\.\/|\.\.\/kernel\/|\.\.\/tongue\/phon\/|\.\.\/tongue\/concepts\/|\.\.\/script\/(compare|draw|pictograms|tools))/);
+        if (!type) expect(from, `${f} imports ${from}`).toMatch(/^(\.\/|\.\.\/kernel\/|\.\.\/tongue\/phon\/|\.\.\/tongue\/concepts\/|\.\.\/script\/(compare|draw|pictograms|tools)|\.\.\/text\/kinds)/);
       }
     }
   });
@@ -75,6 +75,23 @@ describe('the notebook', () => {
     const inked = withValue(emptyNotebook(), 3, { t: 'sound', form: 'x' }, 'ink');
     expect(withValue(inked, 3, { t: 'sound', form: 'y' }, 'pencil')).toBe(inked);
     expect(withValue(inked, 3, { t: 'sound', form: 'y' }, 'ink').values.get(3)!.value).toEqual({ t: 'sound', form: 'y' });
+  });
+  it('takes findings in pencil: ink stays, pencil gives way, and what is hardly likely is left out', () => {
+    const [ink, pencil] = ['ink', 'pencil'] as const, says = (form: string) => ({ t: 'sound', form: parse(form) }) as const;
+    const n: Notebook = {
+      ...emptyNotebook(),
+      values: new Map([[1, { value: says('ta'), hand: ink }], [2, { value: says('ku'), hand: pencil }]]),
+      equations: [{ word: '1-2', known: 4, hand: ink }, { word: '2-3', known: 5, hand: pencil }, { word: '3-4', known: 6, hand: pencil }],
+      meanings: new Map([['5-6', { means: 'sheep', hand: ink }], ['6-7', { means: 'wool', hand: pencil }]]),
+    };
+    const { values, equations, meanings } = jot(n, {
+      values: new Map([[1, { form: parse('ma'), sure: 0.9 }], [2, { form: parse('mi'), sure: 0.9 }], [3, { form: parse('mu'), sure: 0.4 }]]),
+      equations: [{ word: '1-2', known: 9, sure: 0.9 }, { word: '6-7', known: 7, sure: 0.8 }],
+      meanings: [{ word: '2-3', means: 'goat', sure: 0.6 }, { word: '5-6', means: 'goat', sure: 0.9 }, { word: '6-7', means: 'sheep', sure: 0.9 }, { word: '8-9', means: 'oil', sure: 0.4 }],
+    });
+    expect([...values]).toEqual([[1, { value: says('ta'), hand: ink }], [2, { value: says('mi'), hand: pencil }]]);
+    expect(equations).toEqual([{ word: '1-2', known: 4, hand: ink }, { word: '3-4', known: 6, hand: pencil }, { word: '6-7', known: 7, hand: pencil }]);
+    expect([...meanings]).toEqual([['5-6', { means: 'sheep', hand: ink }], ['2-3', { means: 'goat', hand: pencil }]]);
   });
 });
 
@@ -130,15 +147,29 @@ describe('the student', () => {
     }
     expect(hits).toBe(3);
   });
-  it('says that nothing would hold where no sign has a sound yet', () => {
-    const t = student.tryThis({ chains: 2 });
-    expect(t.data.equations.length).toBe(0);
-    expect(t.sure).toBe(0);
+  it('knows no word where no sign has a sound yet, and does not think any meaning likely where words stand beside each other by chance', { timeout: 60000 }, () => {
+    const { data } = student.tryThis({ chains: 2 });
+    expect(data.equations.length).toBe(0);
+    expect(Math.max(0, ...data.meanings.map((m) => m.sure), ...data.texts.map((x) => x.sure))).toBeLessThan(WORTH_A_PENCIL);
   });
-  it('reads words once two signs in three have a sound, and sees that the sounds are where they belong', () => {
-    // Every syllable as the rhyme has it, that is as it is spoken today.
-    const today = (s: number): string => LAWS.reduce((f, l) => apply(l, f), parse(SYLLABLES[s]!));
-    const values: Notebook['values'] = new Map(truly.flatMap(([s], t) => (s < 0 || s % 3 === 0 ? [] : [[t, { value: { t: 'sound', form: today(s) }, hand: 'ink' }] as const])));
+  // Every syllable as the rhyme has it, that is as it is spoken today.
+  const today = (s: number): string => LAWS.reduce((f, l) => apply(l, f), parse(SYLLABLES[s]!));
+  const values: Notebook['values'] = new Map(truly.flatMap(([s], t) => (s < 0 || s % 3 === 0 ? [] : [[t, { value: { t: 'sound', form: today(s) }, hand: 'ink' }] as const])));
+  it('comes to the same in a night, wherever and in whatever order its runs are made', { timeout: 60000 }, () => {
+    const { laid, runs } = student.sitDown({ notebook: { ...emptyNotebook(), values }, chains: 1, dealt: 1 })!;
+    const here = runs.map(runsOn(laid.board)), elsewhere = [...runs].reverse().map(runsOn(structuredClone(laid.board))).reverse();
+    expect(runs.map((r) => r.dealt)).toEqual([false, true]);
+    expect(elsewhere).toEqual(here);
+  });
+  it('says how much better the sounds do than chance by how far such runs scatter', () => {
+    const how = (fits: number[], dealt: number[]): string => /goes together (.*) than/.exec(fitInWords({ given: 30, fits, dealt })![0]!)![1]!;
+    expect(how([395, 440, 350], [311, 290])).toBe('much better');
+    expect(how([206, 218, 194], [180, 185])).toBe('a little better');
+    expect(how([206, 218, 194], [218, 207])).toBe('no better');
+    expect(how([192, 186, 198], [240, 250])).toBe('worse');
+    expect(fitInWords({ given: 3, fits: [40], dealt: [] })).toBeUndefined();
+  });
+  it('reads words once two signs in three have a sound, and sees that the sounds are where they belong', { timeout: 60000 }, () => {
     const { data, why } = student.tryThis({ notebook: { ...emptyNotebook(), values }, chains: 2 });
     const really = new Map(toy.words.flat().map((w) => [w.key, w.known] as const));
     const right = data.equations.filter((q) => {
@@ -147,7 +178,7 @@ describe('the student', () => {
     });
     expect(data.equations.length).toBeGreaterThan(20);
     expect(right.length).toBeGreaterThan(0.8 * data.equations.length);
-    expect(data.fit).toBeGreaterThan(Math.max(...data.dealt) + 30);
+    expect(Math.min(...data.fits)).toBeGreaterThan(Math.max(...data.dealt) + 30);
     expect(why[0]).toMatch(/goes together much better/);
     // What the student writes is in pencil, and what stands in ink stays.
     const n = jot({ ...emptyNotebook(), values }, data);

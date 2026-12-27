@@ -18,7 +18,7 @@ serve the copy statically. A second build goes to another `outDir` while a brows
 | `src/worker/play/protocol.ts` | every message between page and engine |
 | `src/worker/play.worker.ts` | makes or fetches world and table, replays the saved game, answers wishes, saves after every action, prepares pieces when idle |
 | `src/worker/play/{games,changes,sight,standing}.ts` | games in IndexedDB (three to a world); the view as differences; what a view lacks (holes in the trench walls, places on the globe); "Third summer, week 4 of 12" |
-| `play.ts` | the page's end: signals `view`, `news`, `lastWeek`, `cuts`, `places`; `act(action)`, `wish(what)`, `lookAtDesk()` |
+| `play.ts` | the page's end: signals `view`, `news`, `lastWeek`, `cuts`, `places`; `act(action)`, `wish(what)`, `lookAtDesk()`, `overnight(on)` |
 | `frame.tsx`, `turning.ts` | the line above, the step forward, the page between two seasons and its sentences |
 | `opening.tsx`, `morning.tsx`, `questions.tsx` | prologue, the first morning, the seven questions |
 | `teams.tsx`, `photograph.tsx`, `words.tsx` | the notes of the week; small photographs and the lamp; names, numbers and sentences |
@@ -62,7 +62,9 @@ serve the copy statically. A second build goes to another `outDir` while a brows
 - `lastWeek` holds the reports of the last week while new orders are given; after a reload it is empty (reports are news, not view).
 - Style sheets are global. `.under`, `.word`, `.letter`, `.signs`, `.read`, `.told sup`, `.strokes`, `.lost` belong to other pages; scope your own.
 - `desk/index.tsx` exports `said` and `Reading`, `house/index.tsx` exports `SceneText`: sentences with words that can be heard.
-- The student's `try` runs in the worker for 20 to 30 s and blocks it: a week clicked meanwhile waits. The desk page says so.
+- The student's `try` and what the rival works out are nights of five runs (`src/desk/reader.ts`). `overnight()` in `play.ts` starts up to five workers
+  (`src/worker/night.worker.ts`), gives each a line to the engine and lets them go in the morning: 10 to 25 s, and the engine answers meanwhile. The night is about
+  the desk as it lay when it was asked for. If another game is opened before it is over, nothing comes of it.
 - The contract lacks holes in the trench walls (cuts) and places on the globe; `src/worker/play/sight.ts` works them out from the world for
   what has been dug. If `types.ts` gets them, `sight.ts` can go.
 

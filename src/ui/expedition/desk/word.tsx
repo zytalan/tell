@@ -4,6 +4,8 @@
  */
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { NUMBERS } from '../../../desk/common.ts';
+import { called, isKind } from '../../../desk/plain.ts';
 import type { Hand, TextWord, TypeId, Value } from '../../../desk/types.ts';
 import type { DeskView, View } from '../../../game/types.ts';
 import { scholar } from '../../../tongue/phon/index.ts';
@@ -14,7 +16,7 @@ import { count, layerOf, listed, nameOf, numeral, upper } from '../words.tsx';
 import { company, concordance, formsOf, homes, keyOf, sameEnd, telling, times, typesOf, type Context, type Corpus, type WordCard } from './corpus.ts';
 import { figureDrawn, Ink, Sign } from './glyphs.tsx';
 import { Echo, Follows, held, hold, Laid, trying } from './match.tsx';
-import { candidatesFor, candidatesOf, english, findMeanings, kindred, opened, readWord, reasonsFor, soundOf, soundsLike, written, type Candidate } from './reading.ts';
+import { candidatesFor, candidatesOf, findMeanings, kindred, opened, readWord, reasonsFor, soundOf, soundsLike, written, type Candidate } from './reading.ts';
 import { askEye, belief, corpus, eye, figureAt, heard, looking, notebook, open, setValue, shown, spot, sums, tried, typeName, write } from './state.ts';
 import { bringIn, Says } from './text.tsx';
 import { SignOf, Word } from './things.tsx';
@@ -192,7 +194,7 @@ function Matched({ word, d }: { word: string; d: DeskView }) {
     <div class="matched">
       {q && (
         <p>
-          Matched with {k ? <><i class="ipa">{scholar(k.form)}</i> ‘{english(k.means)}’, {d.evidence.sources[k.source]?.title}</> : mound && <>the name of the mound, <i class="ipa">{nameOf(mound)}</i></>}, in {q.hand}.{' '}
+          Matched with {k ? <><i class="ipa">{scholar(k.form)}</i> {called(k.means)}, {d.evidence.sources[k.source]?.title}</> : mound && <>the name of the mound, <i class="ipa">{nameOf(mound)}</i></>}, in {q.hand}.{' '}
           {q.hand === 'pencil' && (
             <button type="button" class="link" onClick={() => void write('the ink', [{ t: 'equate', word, ...(q.known === undefined ? {} : { known: q.known }), ...(q.mound === undefined ? {} : { mound: q.mound }), hand: 'ink' }, ...typesOf(word).filter((t, i, all) => all.indexOf(t) === i).flatMap((t) => { const x = notebook.peek()!.values.get(t); return x && x.hand === 'pencil' ? [{ t: 'value' as const, type: t, value: x.value, hand: 'ink' as const }] : []; })])}>
               Ink it
@@ -205,7 +207,12 @@ function Matched({ word, d }: { word: string; d: DeskView }) {
       )}
       {said && (
         <p>
-          It means ‘{english(said.means)}’.{' '}
+          {isKind(said.means) ? 'It is' : 'It means'} {called(said.means)}, in {said.hand}.{' '}
+          {said.hand === 'pencil' && (
+            <button type="button" class="link" onClick={() => void write('the ink', [{ t: 'meaning', word, means: said.means, hand: 'ink' }])}>
+              Ink it
+            </button>
+          )}{' '}
           <button type="button" class="link" onClick={() => void write('striking it out', [{ t: 'meaning', word }])}>
             Strike it out
           </button>
@@ -251,7 +258,8 @@ function Question({ w, d, c }: { w: WordCard; d: DeskView; c: Corpus }) {
   const see = shown.value;
   const reasons = useMemo(() => reasonsFor(c, w, see, sums.value, figureAt).map((r) => ({ ...r, list: candidatesFor(e, n, w.key, ...r.means) })), [e, c, w, see, sums.value, n]);
   const unseen = [...w.beside].sort((a, b) => b[1] - a[1]).filter(([t]) => !n.values.has(t) && !eye.value.has(t))[0]?.[0];
-  const list = useMemo((): Candidate[] => (means === undefined ? [] : candidatesFor(e, n, w.key, means)), [e, n, w, means]);
+  // Of a number one can ask which it is, and of a town whether it is on the map.
+  const list = useMemo((): Candidate[] => (means === undefined ? [] : means === 'name:settlement' ? candidatesOf(e, n, w.key, homes(w)) : candidatesFor(e, n, w.key, ...(means === 'number' ? NUMBERS.values() : [means]))), [e, n, w, means]);
   const names = useMemo(() => (means === undefined ? candidatesOf(e, n, w.key, homes(w)) : []), [e, n, w, means]);
   const tells = homes(w).some((m) => telling(c, w, m) > 1.5);
   const echo = useMemo(() => {
@@ -270,13 +278,13 @@ function Question({ w, d, c }: { w: WordCard; d: DeskView; c: Corpus }) {
       <h3>What is it?</h3>
       {means !== undefined && text === '' ? (
         <p class="meant">
-          <span>Perhaps ‘{english(means)}’.</span>
+          <span>Perhaps {called(means)}.</span>
           <button type="button" class="link" onClick={() => ask(w.key, undefined)}>
             Something else
           </button>
           {n.meanings.get(w.key)?.means !== means && known !== means && (
-            <button type="button" class="link" title="The meaning without a word of today" onClick={() => void write('the meaning', [{ t: 'meaning', word: w.key, means }])}>
-              Write only the meaning
+            <button type="button" class="link" title={isKind(means) ? undefined : 'The meaning without a word of today'} onClick={() => void write('the meaning', [{ t: 'meaning', word: w.key, means }])}>
+              {isKind(means) ? 'Write it down' : 'Write only the meaning'}
             </button>
           )}
         </p>
@@ -309,7 +317,7 @@ function Question({ w, d, c }: { w: WordCard; d: DeskView; c: Corpus }) {
               {found.map((m, i) => (
                 <li key={m.means} role="option" aria-selected={i === at}>
                   <button type="button" onClick={() => take(m.means)}>
-                    {m.en} <small>{m.lists === 0 ? 'nobody told a word for it' : m.lists === 1 ? 'in one list' : `in ${m.lists} lists`}</small>
+                    {m.en} {!isKind(m.means) && <small>{m.lists === 0 ? 'nobody told a word for it' : m.lists === 1 ? 'in one list' : `in ${m.lists} lists`}</small>}
                   </button>
                 </li>
               ))}
@@ -318,8 +326,8 @@ function Question({ w, d, c }: { w: WordCard; d: DeskView; c: Corpus }) {
           {text !== '' && found.length === 0 && <p class="quiet">Nothing by that name.</p>}
         </div>
       )}
-      {list.length > 0 && <Rows word={w.key} list={list} plain />}
-      {means !== undefined && list.length === 0 && (
+      {list.length > 0 && <Rows word={w.key} list={list} plain={means === undefined || !isKind(means)} />}
+      {means !== undefined && !isKind(means) && list.length === 0 && (
         <p>
           Nobody told a word for it.{' '}
           {akin.length > 0 && (
@@ -356,7 +364,7 @@ function Question({ w, d, c }: { w: WordCard; d: DeskView; c: Corpus }) {
               )}
               {r.list.length > 0 ? ':' : '.'}
             </p>
-            {r.list.length > 0 ? <Rows word={w.key} list={r.list} /> : <p class="quiet">Nobody told a word for {listed(r.means.map((m) => `‘${english(m)}’`))}.</p>}
+            {r.list.length > 0 ? <Rows word={w.key} list={r.list} /> : <p class="quiet">Nobody told a word for {listed(r.means.map(called))}.</p>}
           </div>
         ))}
       {free && unseen !== undefined && (

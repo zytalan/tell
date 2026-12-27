@@ -10,7 +10,7 @@ import type { Direction, Evidence, Fact, Hand, KnownId, MoundId, PieceId, SignLi
 import type { PictureSign } from '../desk/pictures.ts';
 import type { ConceptId } from '../history/types.ts';
 import type { Soil } from '../ruin/types.ts';
-import type { Support } from '../text/types.ts';
+import type { Genre, Support } from '../text/types.ts';
 import type { NameTopic, Portrait, Relic, Rhyme, Scene, SentenceChange, When, Leavings } from '../speaker/types.ts';
 import type { Form } from '../tongue/types.ts';
 
@@ -49,7 +49,7 @@ export type Action =
   // The desk
   /** Written in ink if `hand` does not say otherwise: pencil is a guess, which the student may rub out. */
   | { t: 'value'; type: TypeId; value?: Value; hand?: Hand }
-  | { t: 'meaning'; word: string; means?: string }
+  | { t: 'meaning'; word: string; means?: string; hand?: Hand }
   | { t: 'ending'; ending: string; does?: string }
   | { t: 'equate'; word: string; known?: KnownId; mound?: MoundId; hand?: Hand }
   | { t: 'unequate'; word: string }
@@ -112,6 +112,10 @@ export interface Found {
   values: [TypeId, Form, number][];
   /** Word of the texts, known word or mound, how sure, and what speaks for it. */
   equations: { word: string; known?: KnownId; mound?: MoundId; sure: number; why?: string[] }[];
+  /** What words mean by the company they keep, where nobody has told a word that they could be; "name:person" and the like say what kind of word it is. */
+  meanings?: { word: string; means: string; sure: number; why?: string[] }[];
+  /** What kinds of texts they seem to be. */
+  texts?: { piece: PieceId; block: number; kind: Genre; sure: number }[];
   sure: number;
   /** Whether the sounds that stood in the notebook did better than the same sounds dealt out at random. */
   because?: string;
@@ -409,7 +413,7 @@ export interface DeskView {
   scripts: ScriptView[];
   /** The notebook as lists. */
   values: { type: TypeId; value: Value; hand: 'pencil' | 'ink' }[];
-  meanings: { word: string; means: string }[];
+  meanings: { word: string; means: string; hand: Hand }[];
   endings: { ending: string; does: string }[];
   equations: { word: string; known?: KnownId; mound?: MoundId; hand: 'pencil' | 'ink' }[];
   laws: { from: number; to: number; rule: string }[];

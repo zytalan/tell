@@ -8,9 +8,9 @@ import { dlog } from '../kernel/index.ts';
 import { concept, hasConcept } from '../tongue/concepts/index.ts';
 import { bare } from '../tongue/phon/index.ts';
 import type { Form } from '../tongue/types.ts';
-import { gather, NUMBERS, type Clan, type Clue, type Pool } from './clues.ts';
-import { chancesOf } from './common.ts';
-import { companyOf, labelOf, type Company } from './company.ts';
+import { gather, type Clan, type Clue, type Pool } from './clues.ts';
+import { chancesOf, NUMBERS } from './common.ts';
+import { companyOf, labelOf, plainly, type Company } from './company.ts';
 import type { Whole } from './hands.ts';
 import type { Given, KeyBoard, KeyList, KeyWord } from './key.ts';
 import type { Entry } from './lexis.ts';
@@ -107,18 +107,18 @@ export function boardOf(e: Evidence, whole: Whole, pool: Pool, o: { sources?: re
     had.add(at);
     given.push({ sign: at, form: bare(value.form), sure: SAID[hand] });
   }
-  const pins = new Map<number, number>(), wordAt = new Map([...whole.keys].flatMap(([key, own]) => own.map((x) => [x, key] as const)));
+  const pins = new Map<number, number>(), pencilled = new Map<number, number>(), wordAt = new Map([...whole.keys].flatMap(([key, own]) => own.map((x) => [x, key] as const)));
   for (const q of o.notebook?.equations ?? []) {
     const g = clanOf.get(wordAt.get(q.word) ?? q.word), k = meaningAt.get(q.known !== undefined ? e.words[q.known]!.means : `mound:${q.mound}`);
     if (g === undefined || k === undefined) continue;
     const own = prior.subarray(g * M, g * M + M), sure = q.hand === 'ink' ? 0.95 : PENCILLED;
     for (let i = 0; i < M; i++) own[i]! *= 1 - sure;
     own[k]! += sure;
-    if (q.hand === 'ink') pins.set(g, k);
+    (q.hand === 'ink' ? pins : pencilled).set(g, k);
   }
   const board: KeyBoard = {
     signs: typeAt.size, words, texts: Math.max(1, running.length), lists: lists.map((l) => l.list), means: M, prior, keeps: Float64Array.from(meanings, keeps), given, pins,
-    rows: rowsOf(e, companyOf(), running, clanOf, clans, clueOf, pins, meanings), labels: Int32Array.from(meanings, (m) => companyOf().at.get(labelOf(m)) ?? 0),
+    rows: rowsOf(e, companyOf(), running, clanOf, clans, clueOf, pins, pencilled, meanings), labels: Int32Array.from(meanings, (m) => companyOf().at.get(labelOf(m)) ?? 0),
   };
   return { board, types: [...typeAt.keys()], entries, lists: lists.map(({ source, items }) => ({ source, items })), meanings, clans: clans.map((c) => c.members), why: clans.map((c) => clueOf.get(c)?.why ?? []) };
 }
@@ -130,12 +130,17 @@ const RARE = [0.05, 0.015, 0.005, 0.001] as const;
 /** By how many signs it has, up to four: the chance that a word is the same word wherever it is written so. */
 const SAME = [0.77, 0.77, 0.84, 0.87] as const;
 
-/** The texts as rows of words, and per word the chances of everything that it may mean, whether somebody has told a word for that or not. */
-function rowsOf(e: Evidence, c: Company, running: readonly Text[], clanOf: ReadonlyMap<string, number>, clans: readonly Clan[], clueOf: ReadonlyMap<Clan, Clue>, pins: ReadonlyMap<number, number>, meanings: readonly string[]): Rows {
+/** The texts as rows of words, and per word the chances of everything that it may mean, whether somebody has told a word for that or not: by how often it is written, by what is known of it (`clues.ts`), and by what somebody has written down. */
+function rowsOf(e: Evidence, c: Company, running: readonly Text[], clanOf: ReadonlyMap<string, number>, clans: readonly Clan[], clueOf: ReadonlyMap<Clan, Clue>, pins: ReadonlyMap<number, number>, pencilled: ReadonlyMap<number, number>, meanings: readonly string[]): Rows {
   const V = c.labels.length, K = c.kinds.length, usual = new Float64Array(clans.length * V), label = (m: string): number => c.at.get(labelOf(m)) ?? 0, number = label('number');
   const plain = c.labels.flatMap((m, a) => (a > 0 && a !== number && !m.startsWith('name:') ? [a] : [])), names = c.labels.flatMap((m, a) => (m.startsWith('name:') ? [a] : []));
   const numbers = [...NUMBERS.values()], all = clans.reduce((n, x) => n + x.count, 0), chances = chancesOf([...plain.map((a) => c.labels[a]!), ...numbers], all);
   const named = names.reduce((n, a) => n + c.share[a]!, 0);
+  // Somebody's name may be that of a king or that of a shepherd.
+  const under = new Map<string, [label: number, share: number][]>();
+  c.labels.forEach((l, a) => { if (a > 0) (under.get(plainly(l)) ?? under.set(plainly(l), []).get(plainly(l))!).push([a, c.share[a]!]); });
+  for (const x of under.values()) { const sum = x.reduce((n, [, share]) => n + share, 0); for (const y of x) y[1] /= sum; }
+  const among = (m: string): readonly (readonly [label: number, share: number])[] => under.get(plainly(labelOf(m))) ?? [[0, 1]];
   clans.forEach((x, g) => {
     const own = usual.subarray(g * V, g * V + V), ps = chances(x.count), k = often(x.count), rest = (1 - NAMES[k] - RARE[k]) / ps.reduce((n, p) => n + p, 0);
     plain.forEach((a, i) => (own[a] = rest * ps[i]!));
@@ -145,9 +150,9 @@ function rowsOf(e: Evidence, c: Company, running: readonly Text[], clanOf: Reado
     const clue = clueOf.get(x), said = [...(clue?.means ?? []), ...[...(clue?.names ?? [])].map(([m, p]) => [`mound:${m}`, p] as const)];
     const left = Math.max(0.05, 1 - said.reduce((n, [, p]) => n + CLUE * p, 0));
     for (let a = 0; a < V; a++) own[a]! *= left;
-    for (const [m, p] of said) own[label(m)]! += CLUE * p;
-    const pin = pins.get(g);
-    if (pin !== undefined) { own.fill(0); own[label(meanings[pin]!)] = 1; }
+    for (const [m, p] of said) for (const [a, share] of among(m)) own[a]! += CLUE * p * share;
+    const pin = pins.get(g) ?? pencilled.get(g), sure = pins.has(g) ? 1 : PENCILLED;
+    if (pin !== undefined) { for (let a = 0; a < V; a++) own[a]! *= 1 - sure; for (const [a, share] of among(meanings[pin]!)) own[a]! += sure * share; }
     const sum = own.reduce((n, p) => n + p, 0);
     for (let a = 0; a < V; a++) own[a]! /= sum;
   });

@@ -8,10 +8,12 @@ import type { Trial } from '../../../desk/follow.ts';
 import type { FullRow } from '../../../desk/rows.ts';
 import type { Hand, KnownId, MoundId, Notebook, PieceId, SpecimenId, TypeId, Value, Weight } from '../../../desk/types.ts';
 import type { Action, DeskView, ScriptView } from '../../../game/types.ts';
+import { aText } from '../../../text/kinds.ts';
+import type { Genre } from '../../../text/types.ts';
 import { bare } from '../../../tongue/phon/ipa.ts';
 import type { Form } from '../../../tongue/types.ts';
 import { address, go, point, type Digging } from '../../router.ts';
-import { act, desk, lookAtDesk, undo } from '../play.ts';
+import { act, desk, lookAtDesk, undo, view } from '../play.ts';
 import { corpusOf, figureOf, keyOf, sumsOf, typesOf, type Corpus, type Sum } from './corpus.ts';
 import { believed, notebookOf, shownIn, type Tried } from './reading.ts';
 import type { Appearing } from './ear.ts';
@@ -91,6 +93,18 @@ export const script = computed((): ScriptView | undefined => {
   const no = type === undefined ? picked.value : d.signs.types[type]?.script;
   return d.scripts.find((s) => s.script === no) ?? scriptOfPiece(d, place.value.piece ?? lamp.value) ?? main.value;
 });
+
+/** What the student takes the texts for, by the last night that was spent on each script: `piece/block`. */
+export const kinds = computed((): ReadonlyMap<string, { kind: Genre; sure: number }> => {
+  const last = new Map((view.value?.student.done ?? []).flatMap((r) => (r.found?.texts ? [[r.script, r.found.texts] as const] : [])));
+  return new Map([...last.values()].flatMap((texts) => texts.map((t) => [`${t.piece}/${t.block}`, t] as const)));
+});
+
+/** The same in a sentence. */
+export function takenFor(piece: PieceId, block: number): string | undefined {
+  const x = kinds.value.get(`${piece}/${block}`);
+  return x && `The student ${x.sure >= 0.7 ? 'takes it for' : 'thinks it may be'} ${aText(x.kind)}.`;
+}
 
 export const piece = computed((): PieceId | undefined => {
   const d = desk.value;
@@ -379,14 +393,15 @@ export function noted(d: DeskView, a: Action): DeskView | undefined {
       return { ...d, pairs: (d.pairs ?? []).filter((p) => !p.includes(a.type)) };
     case 'meaning': {
       const rest = d.meanings.filter((m) => m.word !== a.word);
-      return { ...d, meanings: a.means === undefined ? rest : [...rest, { word: a.word, means: a.means }] };
+      if (a.means === undefined) return { ...d, meanings: rest };
+      return { ...d, meanings: [...rest, { word: a.word, means: a.means, hand: a.hand ?? 'ink' }], equations: d.equations.filter((q) => q.word !== a.word || q.hand === 'ink') };
     }
     case 'ending': {
       const rest = d.endings.filter((m) => m.ending !== a.ending);
       return { ...d, endings: a.does === undefined ? rest : [...rest, { ending: a.ending, does: a.does }] };
     }
     case 'equate':
-      return { ...d, equations: [...d.equations.filter((q) => q.word !== a.word), { word: a.word, ...(a.known === undefined ? {} : { known: a.known }), ...(a.mound === undefined ? {} : { mound: a.mound }), hand: a.hand ?? 'ink' }] };
+      return { ...d, meanings: d.meanings.filter((m) => m.word !== a.word || m.hand === 'ink'), equations: [...d.equations.filter((q) => q.word !== a.word), { word: a.word, ...(a.known === undefined ? {} : { known: a.known }), ...(a.mound === undefined ? {} : { mound: a.mound }), hand: a.hand ?? 'ink' }] };
     case 'unequate':
       return { ...d, equations: d.equations.filter((q) => q.word !== a.word) };
     case 'laws':

@@ -1,6 +1,6 @@
 /** The desk: the notebook, and the student's work. Nothing here says whether anything is right. */
-import { emptyNotebook, fitInWords, Student, type Reading } from '../desk/index.ts';
-import type { Evidence, Notebook, SignList, Suggestion, Value } from '../desk/types.ts';
+import { emptyNotebook, fitInWords, jot, runsOn, Student, whatWasRead, WORTH_A_PENCIL, type KeyBoard, type Outcome, type Reading, type Run } from '../desk/index.ts';
+import type { Evidence, Hand, Notebook, SignList, Suggestion, Value } from '../desk/types.ts';
 import type { Drawer, Drawings } from './evidence.ts';
 import { FREE_WORK } from './rules.ts';
 import type { ReportState, State } from './state.ts';
@@ -19,7 +19,7 @@ export function notebookOf(s: State, joins: Notebook['joins'] = []): Notebook {
   return {
     ...emptyNotebook(),
     values: s.values,
-    meanings: new Map([...s.meanings].map(([k, means]) => [k, { means, hand: 'ink' as const }])),
+    meanings: s.meanings,
     endings: s.endings,
     equations: s.equations,
     laws: s.laws,
@@ -100,7 +100,11 @@ export function write(t: Table, s: State, desk: () => Desk, drawer: Drawer, a: A
     case 'meaning':
       if (!isWord(desk(), a.word)) return 'There is no such word.';
       if (a.means === undefined) s.meanings.delete(a.word);
-      else s.meanings.set(a.word, a.means);
+      else {
+        s.meanings.set(a.word, { means: a.means, hand: a.hand ?? 'ink' });
+        // Of one word one thing is said: what stood there in pencil gives way.
+        s.equations = s.equations.filter((q) => q.word !== a.word || q.hand === 'ink');
+      }
       return undefined;
     case 'ending':
       if (!isWord(desk(), a.ending)) return 'There is no such ending.';
@@ -113,6 +117,7 @@ export function write(t: Table, s: State, desk: () => Desk, drawer: Drawer, a: A
       if (a.known !== undefined && !s.words[a.known]) return 'Nobody has told us that word.';
       if (a.mound !== undefined && !t.mounds[a.mound]) return 'There is no such mound on the map.';
       s.equations = [...s.equations.filter((q) => q.word !== a.word), { word: a.word, ...(a.known === undefined ? {} : { known: a.known }), ...(a.mound === undefined ? {} : { mound: a.mound }), hand: a.hand ?? 'ink' }];
+      if (s.meanings.get(a.word)?.hand === 'pencil') s.meanings.delete(a.word);
       return undefined;
     case 'unequate':
       s.equations = s.equations.filter((q) => q.word !== a.word);
@@ -165,20 +170,58 @@ const groupOf = (d: Desk, piece: number): number[] | undefined => d.drawings.gro
 
 /** What an attempt comes down to: small enough to be kept, large enough to be written into a notebook. */
 export function boiled(a: Suggestion<Reading>): Found {
-  const { values, equations } = a.data;
+  const { values, equations, meanings, texts } = a.data;
   const two = (x: number): number => Math.round(100 * x) / 100;
   const because = fitInWords(a.data)?.[0];
   return {
     values: [...values].flatMap(([type, v]) => (v.form === '' ? [] : [[type, v.form, two(v.sure)] as [number, string, number]])),
     equations: equations.map(({ word, known, mound, sure, why }) => ({ word, ...(known === undefined ? {} : { known }), ...(mound === undefined ? {} : { mound }), sure: two(sure), why })),
+    meanings: meanings.map(({ word, means, sure, why }) => ({ word, means, sure: two(sure), why })),
+    texts: texts.filter((t) => t.sure >= WORTH_A_PENCIL).map((t) => ({ ...t, sure: two(t.sure) })),
     sure: two(a.sure),
     ...(because === undefined ? {} : { because }),
   };
 }
 
-/** The student's night of reading. Up to a minute: to be run beside the game, and handed in with the action. */
-export function search(d: Desk, script: number, notebook: Notebook, seed: string): Found {
-  return boiled(new Student(d.evidence, d.signs, script, { seed }).tryThis({ notebook }));
+/** A night of reading, by the student or by somebody who has only what was printed. It takes a minute, but in parts that can be made side by side. */
+export interface Nightwork {
+  /** What is read, and the runs on it. Whoever makes one needs nothing else (`runsOn`). */
+  board?: KeyBoard;
+  runs: readonly Run[];
+  /** What it has brought, when all runs are made; their outcomes in the order of the runs. It is handed in with the action. */
+  morning: (outcomes: readonly Outcome[]) => Found;
+}
+
+export function nightwork(reader: Student, notebook: Notebook): Nightwork {
+  const night = reader.sitDown({ notebook });
+  return { ...(night ? { board: night.laid.board } : {}), runs: night?.runs ?? [], morning: (outcomes) => boiled(reader.standUp(night && { night, outcomes }, notebook)) };
+}
+
+/** All of it at once, for whoever has the time. */
+export const allNight = ({ board, runs, morning }: Nightwork): Found => morning(board ? runs.map(runsOn(board)) : []);
+
+export function search(s: State, d: Desk, script: number, seed: string): Nightwork {
+  return nightwork(new Student(d.evidence, d.signs, script, { seed }), withoutGuesses(s, d.joins));
+}
+
+/**
+ * The notebook without what the student has found on another night and what stands there in pencil since: nobody has looked at
+ * that, and a guess must not become its own witness from one year to the next. What somebody has put in ink counts, whoever said it first.
+ */
+function withoutGuesses(s: State, joins: Notebook['joins'], reports: readonly ReportState[] = s.reports): Notebook {
+  const n = notebookOf(s, joins), guessed = new Set<string>();
+  for (const { found } of reports) if (found) {
+    for (const [type, form] of found.values) for (const x of fellows(s, type)) guessed.add(`${x} says ${form}`);
+    for (const q of found.equations) guessed.add(`${q.word} is ${q.known}/${q.mound}`);
+    for (const m of found.meanings ?? []) guessed.add(`${m.word} means ${m.means}`);
+  }
+  const own = (hand: Hand, what: string): boolean => hand === 'ink' || !guessed.has(what);
+  return {
+    ...n,
+    values: new Map([...n.values].filter(([type, { value, hand }]) => value.t !== 'sound' || own(hand, `${type} says ${value.form}`))),
+    equations: n.equations.filter((q) => own(q.hand, `${q.word} is ${q.known}/${q.mound}`)),
+    meanings: new Map([...n.meanings].filter(([word, m]) => own(m.hand, `${word} means ${m.means}`))),
+  };
 }
 
 /** One piece of work. Costs one of the free ones, or a team-week of the next summer. */
@@ -245,8 +288,9 @@ export function study(t: Table, s: State, d: Desk, drawer: Drawer, task: Student
     }
     case 'try': {
       report.found = found!;
-      const words = new Set(found!.equations.map((q) => q.known ?? `mound ${q.mound}`)).size;
-      report.what = words === 0 ? 'Nothing that would hold' : `${words} ${words === 1 ? 'word' : 'words'} that may be known, and sounds for ${found!.values.filter((v) => v[2] > 0.3).length} signs`;
+      // A word in several spellings is one word, and all of them are equally sure.
+      const words = new Set(found!.equations.map((q) => q.known ?? `mound ${q.mound}`)).size, meanings = new Set((found!.meanings ?? []).map((m) => `${m.means} ${m.sure}`)).size;
+      report.what = whatWasRead(words, meanings, found!.values.filter((v) => v[2] >= WORTH_A_PENCIL).length);
       report.why = found!.because === undefined ? [] : [found!.because];
       report.sure = found!.sure;
       break;
@@ -271,7 +315,7 @@ function edges(t: Table, s: State, d: Desk, drawer: Drawer): { a: number; b: num
   return out;
 }
 
-/** The student's attempt in pencil: ink is not touched. */
+/** What the student has found, in pencil, as far as it is more likely than not. Ink is not touched. */
 export function jotDown(s: State, d: Desk, report: number): string | undefined {
   const r = s.reports[report];
   if (!r) return 'There is no such report.';
@@ -281,9 +325,13 @@ export function jotDown(s: State, d: Desk, report: number): string | undefined {
     return undefined;
   }
   if (!r.found) return 'There is nothing in it to write down.';
-  for (const [type, form, sure] of r.found.values) if (sure > 0.3) put(s, type, { t: 'sound', form });
-  const ink = new Set(s.equations.filter((q) => q.hand === 'ink').map((q) => q.word));
-  s.equations = [...s.equations.filter((q) => q.hand === 'ink'), ...r.found.equations.filter((q) => !ink.has(q.word)).map(({ sure: _, why: __, ...q }) => ({ ...q, hand: 'pencil' as const }))];
+  const { values, equations, meanings = [] } = r.found;
+  if (![...values.map((x) => x[2]), ...equations.map((x) => x.sure), ...meanings.map((x) => x.sure)].some((x) => x >= WORTH_A_PENCIL)) return 'Nothing in it is likely enough to be written down.';
+  // What the student thought of the same script on another night is rubbed out, if nobody has gone over it in ink.
+  const sheet = sameSheet(s, d, r.script), older = r.task === 'try' ? s.reports.filter((x) => x.task === 'try' && sameSheet(s, d, x.script) === sheet) : [];
+  const n = jot(withoutGuesses(s, [], older), { values: new Map(values.map(([type, form, sure]) => [type, { form, sure }])), equations, meanings });
+  [s.values, s.equations, s.meanings] = [n.values, n.equations, n.meanings];
+  for (const [type, { value, hand }] of [...n.values]) if (hand === 'pencil') put(s, type, value);
   return undefined;
 }
 

@@ -10,7 +10,7 @@ import { relicsOf } from '../../src/speaker/index.ts';
 import { str, type Command } from '../args.ts';
 import { playerDesk } from '../evidence.ts';
 import { loadTable } from '../game.ts';
-import { readingOf } from '../reading.ts';
+import { mean, readingOf } from '../reading.ts';
 
 const FOLDER = join(import.meta.dirname, '..', '..', 'out', 'survey');
 const YEARS = 8;
@@ -27,7 +27,17 @@ interface Found {
   rhyme?: [was: number, now: number];
   desk?: { pieces: number; told: number };
   /** The main script, read with the rhyme rightly laid, or without one where there is nothing to lay it beside. */
-  reading?: { laid: string; words: [right: number, said: number][]; right: number; wrong: number; fit: number; dealt: number[] };
+  reading?: {
+    laid: string;
+    /** Words that were told and what words mean, by certainty; and the share of the running words of which the meaning is said with 0.5 and more, rightly and wrongly. */
+    words: [right: number, said: number][];
+    meanings: [right: number, said: number][];
+    right: number;
+    wrong: number;
+    texts: number;
+    fit: number;
+    dealt: number[];
+  };
   /** Seconds. */
   took?: number;
   fails?: string;
@@ -45,7 +55,7 @@ function look(seed: string): Found {
   const desk = playerDesk(seed, YEARS);
   out.desk = { pieces: desk.evidence.pieces.length, told: desk.evidence.words.length };
   const o = { desk, chains: 3, dealt: 1 }, r = readingOf(seed, YEARS, 'right', o) ?? readingOf(seed, YEARS, 'none', o);
-  if (r) out.reading = { laid: r.beats, words: r.words, right: r.share[0], wrong: r.share[1], fit: r.reading.fit, dealt: r.reading.dealt };
+  if (r) out.reading = { laid: r.beats, words: r.words, meanings: r.meanings, right: r.understood[0], wrong: r.understood[1], texts: r.reading.texts.filter((x) => x.sure >= 0.5).length, fit: mean(r.reading.fits), dealt: r.reading.dealt };
   out.took = Math.round((Date.now() - T) / 1000);
   return out;
 }
@@ -59,10 +69,10 @@ function line(f: Found): string {
   const { reading: r, rhyme } = f;
   return [
     head, String(f.mounds).padStart(7), String(f.winters).padStart(8), (rhyme ? `${rhyme[1]} of ${rhyme[0]}` : 'none').padStart(10), String(f.desk.pieces).padStart(7), String(f.desk.told).padStart(6),
-    (r?.laid || 'none').padStart(10), (r ? r.words.map(([a, b]) => `${a}/${b}`).join(' ') : '').padStart(26), (r ? pc(r.right) : '').padStart(8), (r ? pc(r.wrong) : '').padStart(8), (r ? `${r.fit.toFixed(0)} against ${r.dealt.map((x) => x.toFixed(0)).join(' ')}` : '').padStart(18), `${f.took} s`.padStart(8),
+    (r?.laid || 'none').padStart(10), (r ? r.meanings.map(([a, b]) => `${a}/${b}`).join(' ') : '').padStart(26), (r ? pc(r.right) : '').padStart(8), (r ? pc(r.wrong) : '').padStart(8), (r ? `${r.fit.toFixed(0)} against ${r.dealt.map((x) => x.toFixed(0)).join(' ')}` : '').padStart(18), `${f.took} s`.padStart(8),
   ].join(' ');
 }
-const HEAD = 'seed     score  mounds  winters      rhyme  pieces   told       laid   right/said from .7 .5 .3 .1    right    wrong                fit     took';
+const HEAD = 'seed     score  mounds  winters      rhyme  pieces   told       laid   right/said from .7 .5 .3 .1 understood wrongly              fit     took';
 
 export default {
   name: 'survey',

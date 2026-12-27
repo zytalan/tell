@@ -3,6 +3,7 @@
  * nothing to do with it. Every number and every name in these letters is so: the letters of the Institute say what was found, printed
  * and spent, and for the foreman the rains have really been there.
  */
+import { english } from '../desk/plain.ts';
 import { scholar } from '../tongue/phon/index.ts';
 import { secondNotebook } from '../ruin/notebooks.ts';
 import type { Support } from '../text/types.ts';
@@ -331,7 +332,7 @@ export function rivalLetter(s: State, d: Desk, found: Found): LetterState {
     if (otherwise.length > 0) text.push({ text: `${otherwise.length === 1 ? 'One of your signs I would read' : `${inFigures(Math.min(5, otherwise.length)).replace(/^./, (x) => x.toUpperCase())} of your signs I would read`} otherwise: ${otherwise.slice(0, 5).map(([type, form]) => `${nameOf(type)} as ${scholar(form)}`).join(', ')}.` });
     if (fresh.length > 0) text.push({ text: `And some you have left open: ${fresh.slice(0, 5).map(([type, form]) => `${nameOf(type)} could be ${scholar(form)}`).join(', ')}.` });
     const words = found.equations.filter((q) => q.known !== undefined && q.sure > 0.5).slice(0, 2);
-    if (words.length > 0) text.push({ text: `With that I get ${words.map((q) => `"${s.words[q.known!]!.means.replace(/^f:/, '')}"`).join(' and ')} where I would expect them. I print it in autumn. Better you hear it from me.` });
+    if (words.length > 0) text.push({ text: `With that I get ${words.map((q) => `"${english(s.words[q.known!]!.means)}"`).join(' and ')} where I would expect them. I print it in autumn. Better you hear it from me.` });
     else text.push({ text: 'I have fewer texts than you, and I know it. I still think so.' });
   }
   return { year: s.year, from: 'rival', text, ...(show.length > 0 ? { reading: show.map(([type, form]) => ({ sign: nameOf(type), form })) } : {}) };

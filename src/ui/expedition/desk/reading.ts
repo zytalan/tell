@@ -5,10 +5,11 @@
 import { COMES_AS, isCounted } from '../../../desk/common.ts';
 import { alikeSounds, deal, whatFollows, type Following, type Trial } from '../../../desk/follow.ts';
 import type { Shown } from '../../../desk/pictures.ts';
+import { called, english, isKind, KINDS_OF_WORDS } from '../../../desk/plain.ts';
 import type { Evidence, Hand, KnownId, KnownWord, MoundId, Notebook, TextWord, TypeId, Value } from '../../../desk/types.ts';
 import type { DeskView } from '../../../game/types.ts';
 import { concept, CONCEPTS, hasConcept } from '../../../tongue/concepts/index.ts';
-import { apply, bare, scholar } from '../../../tongue/phon/index.ts';
+import { apply, bare, nameCase, scholar } from '../../../tongue/phon/index.ts';
 import type { Form } from '../../../tongue/types.ts';
 import { keyOf, times, typesOf, type Corpus, type Sum, type WordCard } from './corpus.ts';
 
@@ -16,7 +17,7 @@ import { keyOf, times, typesOf, type Corpus, type Sum, type WordCard } from './c
 export function notebookOf(d: DeskView): Notebook {
   return {
     values: new Map(d.values.map(({ type, value, hand }) => [type, { value, hand }])),
-    meanings: new Map(d.meanings.map(({ word, means }) => [word, { means, hand: 'ink' as const }])),
+    meanings: new Map(d.meanings.map(({ word, means, hand }) => [word, { means, hand }])),
     endings: new Map(d.endings.map(({ ending, does }) => [ending, does])),
     equations: d.equations,
     laws: d.laws,
@@ -24,12 +25,6 @@ export function notebookOf(d: DeskView): Notebook {
     joins: d.joins,
     facts: d.facts,
   };
-}
-
-/** A meaning in plain English. */
-export function english(means: string): string {
-  if (!hasConcept(means)) return means.replace(/^f:/, '').replace(/[-:]/g, ' ');
-  return concept(means).en.s;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -50,10 +45,13 @@ export interface Read {
   sounds: (Form | null)[];
   /** Every sign has a value. */
   complete: boolean;
-  /** What it means, in English, and what that rests on. */
+  /** What it means, in English; and whether that says no more than what kind of word it is: a number, or a name. */
   means?: string;
+  kind?: 'number' | 'name';
   /** The name of a mound. */
   name?: Form;
+  /** In which hand it stands there that it means this, or is the name of that. */
+  hand?: Hand;
   number?: number;
   /** Something in it is only being tried. */
   trial: boolean;
@@ -99,15 +97,26 @@ export function readWord(w: Pick<TextWord, 'types' | 'figure'>, b: Believed): Re
     out.number = number;
     return out;
   }
-  const key = keyOf(w.types);
-  const eq = b.trial?.word === key ? b.trial : b.equated.get(key);
-  const said = n.meanings.get(key);
-  if (said) out.means = english(said.means);
-  else if (eq?.known !== undefined && e.words[eq.known]) out.means = english(e.words[eq.known]!.means);
+  // What is being tried goes before what stands in the notebook.
+  const key = keyOf(w.types), trying = b.trial?.word === key ? b.trial : undefined, said = trying ? undefined : n.meanings.get(key), equated = trying || said ? undefined : b.equated.get(key);
+  const eq = trying ?? equated, hand = said?.hand ?? equated?.hand;
+  if (said) {
+    out.means = english(said.means);
+    if (isKind(said.means)) out.kind = said.means === 'number' ? 'number' : 'name';
+  } else if (eq?.known !== undefined && e.words[eq.known]) out.means = english(e.words[eq.known]!.means);
   else if (eq?.mound !== undefined) out.name = e.mounds.find((m) => m.id === eq.mound)?.name ?? '';
   else if (meant !== undefined) out.means = meant;
-  if (b.trial?.word === key) out.trial = true;
+  if (hand) out.hand = hand;
+  if (trying) out.trial = true;
   return out;
+}
+
+/** What stands for a word in a translation. Somebody's name is left as it sounds, as far as one can say how. */
+export function translated(r: Read): string | undefined {
+  if (r.number !== undefined) return String(r.number);
+  if (r.name !== undefined) return nameCase(r.name);
+  const sound = r.kind === 'name' ? soundOf(r) : undefined;
+  return sound === undefined ? r.means : nameCase(sound);
 }
 
 /** All sounds of a word that has all of them. */
@@ -327,8 +336,9 @@ export interface Meaning {
 }
 
 let all: { means: string; en: string; low: string }[] | undefined;
+/** All that a word can be said to mean, and what kinds of words there are besides: names and numbers. */
 const every = (): NonNullable<typeof all> =>
-  (all ??= CONCEPTS.map((c) => ({ means: c.id, en: c.en.s, low: c.en.s.toLowerCase() })));
+  (all ??= [...CONCEPTS.map((c) => ({ means: c.id, en: c.en.s, low: c.en.s.toLowerCase() })), ...KINDS_OF_WORDS.map((means) => ({ means, en: called(means), low: called(means) }))]);
 
 const listsWith = (words: readonly KnownWord[]): Map<string, Set<number>> => {
   const out = new Map<string, Set<number>>();
