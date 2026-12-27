@@ -171,7 +171,7 @@ function townNames(all: readonly Clan[], p: Pool, classes: ReadonlyMap<TypeId, n
 }
 
 /** Numbers that have a word of their own in lists of words. */
-const NUMBERS = new Map<number, string>([[1, 'one'], [2, 'two'], [3, 'three'], [4, 'four'], [5, 'five'], [6, 'six'], [7, 'seven'], [8, 'eight'], [9, 'nine'], [10, 'ten'], [20, 'twenty'], [100, 'hundred'], [1000, 'thousand']]);
+export const NUMBERS = new Map<number, string>([[1, 'one'], [2, 'two'], [3, 'three'], [4, 'four'], [5, 'five'], [6, 'six'], [7, 'seven'], [8, 'eight'], [9, 'nine'], [10, 'ten'], [20, 'twenty'], [100, 'hundred'], [1000, 'thousand']]);
 /** The key of a number in the dictionary of meanings; larger numbers are told in figures. */
 const numberKey = (n: number): string => NUMBERS.get(n) ?? `#${n}`;
 
