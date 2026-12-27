@@ -71,6 +71,14 @@
   text-wrap: pretty;
 }
 
+.how-it-is-drawn {
+  margin-top: 18px;
+  font-size: 17px;
+  line-height: 26px;
+  max-width: 36em;
+  text-wrap: pretty;
+}
+
 .question-sheet > ol {
   margin-top: 34px;
 }
@@ -108,7 +116,7 @@
   border-top: 1px solid var(--rule);
 }
 
-.length .ink {
+.length .drawn-line {
   position: absolute;
   left: 0;
   top: 5px;
@@ -116,7 +124,7 @@
   background: var(--ink);
 }
 
-.drawn-out .ink::after {
+.drawn-out .drawn-line::after {
   content: '';
   position: absolute;
   right: -1px;
@@ -135,12 +143,12 @@
   font-variant-numeric: lining-nums;
   color: var(--ink-2);
   /* It hides the hair behind it and nothing of the words above. */
-  background: linear-gradient(var(--paper), var(--paper)) 0 13px / 100% 9px no-repeat;
+  background: linear-gradient(var(--paper), var(--paper)) 0 10px / 100% 6px no-repeat;
   padding: 0 5px 0 0;
 }
 
-.drawn-out:focus-visible .ink,
-.drawn-out:focus-visible .ink::after {
+.drawn-out:focus-visible .drawn-line,
+.drawn-out:focus-visible .drawn-line::after {
   background: var(--accent);
 }
 
@@ -242,10 +250,6 @@
   visibility: hidden;
 }
 
-.dig:has(.last-aloud) > .line:not(:hover, :focus-within) {
-  opacity: 0.42;
-}
-
 .last-aloud .said {
   font-family: var(--sound);
   font-style: italic;
@@ -257,13 +261,25 @@
 .last-aloud .said span {
   opacity: 0;
   transition: opacity 420ms ease-out;
+  scroll-margin-bottom: 16vh;
 }
 
 .last-aloud .said .come {
   opacity: 1;
 }
 
+.last-aloud .all-at-once {
+  position: fixed;
+  inset: auto 0 22px;
+  text-align: center;
+  font-size: 16px;
+  color: var(--ink-3);
+  pointer-events: none;
+  animation: turned 900ms ease-out 2.4s backwards;
+}
+
 .last-aloud footer {
+  scroll-margin-bottom: 48px;
   margin-top: 60px;
   font-size: 18px;
   color: var(--ink-3);
@@ -275,6 +291,10 @@
 .last-aloud footer.read-out {
   opacity: 1;
   visibility: visible;
+}
+
+.last-aloud .finally {
+  margin-top: 10px;
 }
 
 .last-aloud .verdict {
@@ -347,10 +367,11 @@
 
 /* -------------------------------------------------------------------------------------------------- the book of the end --- */
 
+/* A row and not a grid: in a grid the foot could not leave its own area, and would go up with a long page. */
 .openings {
   position: relative;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;
@@ -366,6 +387,7 @@
 
 /* Two pages and the fold between them. The outer margins are wider than the inner ones, the lower wider than the upper. */
 .spread {
+  flex: 1 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 34rem) minmax(0, 34rem);
   justify-content: center;
@@ -397,7 +419,7 @@
   }
 }
 
-.foot {
+.openings .foot {
   position: sticky;
   bottom: 0;
   display: grid;
@@ -411,36 +433,36 @@
   line-height: 24px;
 }
 
-.foot ol {
+.openings .foot ol {
   display: flex;
   flex-wrap: wrap;
   gap: 0 1.5rem;
 }
 
-.foot button {
+.openings .foot button {
   color: var(--ink-3);
   transition: color var(--quick);
 }
 
-.foot button:hover,
-.foot .step,
-.foot [aria-current] {
+.openings .foot button:hover,
+.openings .foot .step,
+.openings .foot [aria-current] {
   color: var(--ink);
 }
 
-.foot > button {
+.openings .foot > button {
   justify-self: start;
 }
 
-.foot > .step {
+.openings .foot > .step {
   justify-self: end;
 }
 
-.foot > button {
+.openings .foot > button {
   white-space: nowrap;
 }
 
-.foot > [disabled] {
+.openings .foot > [disabled] {
   visibility: hidden;
 }
 
@@ -544,11 +566,11 @@
   text-underline-offset: 0.2em;
 }
 
-.was {
+.spread .was {
   margin-top: 26px;
 }
 
-.was li {
+.spread .was li {
   position: relative;
   padding: 11px 2.6rem 0 0;
   font-size: 18.5px;
@@ -556,28 +578,28 @@
   color: var(--ink-3);
 }
 
-.was .length {
+.spread .was .length {
   margin-top: 4px;
 }
 
-.was .length .ink {
+.spread .was .length .drawn-line {
   background: var(--hair);
 }
 
-.was .so {
+.spread .was .so {
   color: var(--ink);
 }
 
-.was .so .length .ink {
+.spread .was .so .length .drawn-line {
   background: var(--accent);
 }
 
-.was .so .nr {
+.spread .was .so .nr {
   color: var(--ink);
 }
 
 /* The one that was so has a mark in the margin, as a proof-reader makes it. */
-.was .so::before {
+.spread .was .so::before {
   content: '';
   position: absolute;
   left: -1.3rem;
@@ -588,17 +610,17 @@
   background: var(--accent);
 }
 
-.way + .way {
+.spread .way + .way {
   margin-top: 26px;
 }
 
-.way h3 {
+.spread .way h3 {
   font-size: 19px;
   line-height: 28px;
   font-style: italic;
 }
 
-.way li {
+.spread .way li {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
   column-gap: 20px;
@@ -609,25 +631,25 @@
   line-height: 26px;
 }
 
-.way .sight {
+.spread .way .sight {
   display: grid;
   place-items: center;
 }
 
-.way .photo {
+.spread .way .photo {
   display: block;
   width: 84px;
   height: 66px;
   background: #050505;
 }
 
-.way .photo img {
+.spread .way .photo img {
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
 
-.way .missed p:first-child {
+.spread .way .missed p:first-child {
   color: var(--ink-2);
 }
 
@@ -653,7 +675,7 @@
   overflow: visible;
 }
 
-.where-it-lay .mound {
+.where-it-lay .whole {
   fill: var(--shade);
 }
 
@@ -845,9 +867,14 @@
 
 /* What is said by heart: line against line, and a thread from each to where it comes from. */
 
+/* Both stay within their page: where the lines are long the letters get smaller, and the threads shorter. */
+.verso:has(.then-now) {
+  container-type: inline-size;
+}
+
 .then-now {
   display: grid;
-  grid-template-columns: max-content var(--between) max-content;
+  grid-template-columns: max-content minmax(34px, var(--between)) max-content;
   row-gap: 14px;
   margin-top: 28px;
 }
@@ -881,11 +908,11 @@
   grid-template-columns: repeat(var(--beats), max-content);
   column-gap: 0.72em;
   align-content: start;
-  font: 400 20px/var(--high) var(--sound);
+  font: 400 min(20px, (100cqw - 40px) / var(--wide)) / var(--high) var(--sound);
 }
 
 .then-now.single ol {
-  font-size: 25px;
+  font-size: min(25px, (100cqw - 40px) / var(--wide));
 }
 
 .then-now li,
@@ -911,6 +938,7 @@
 
 .then-now svg {
   display: block;
+  width: 100%;
 }
 
 .then-now path {
@@ -1105,13 +1133,20 @@
 
 /* Near the edge of the page the words stand before their place, not behind it. */
 .field .mark.back {
-  margin-left: 0;
+  margin-left: -7px;
   transform: translateX(-100%);
 }
 
 .field .mark.none {
   margin: 5px 0 0;
   color: var(--ink);
+}
+
+/* From words that stand higher than the line down to the step they speak of. */
+.field .down {
+  position: absolute;
+  margin-top: -22px;
+  border-left: 1px solid var(--hair);
 }
 
 /* What is left. */
@@ -1132,6 +1167,10 @@
   font-size: 20px;
   line-height: 32px;
   color: var(--ink-2);
+}
+
+.stays-open + .stays-open {
+  margin-top: 10px;
 }
 
 .recto:has(.languages) {
@@ -1181,14 +1220,14 @@
   .as-was {
     margin-top: 5px;
   }
-  .foot ol {
+  .openings .foot ol {
     display: none;
   }
-  .foot {
+  .openings .foot {
     grid-template-columns: 1fr 1fr;
     padding-inline: 24px;
   }
-  .was .so::before,
+  .spread .was .so::before,
   .years-of .elsewhere::before {
     left: -0.95rem;
   }
@@ -1210,11 +1249,11 @@
     font-size: 25px;
     line-height: 38px;
   }
-  .way li {
+  .spread .way li {
     grid-template-columns: 70px minmax(0, 1fr);
     column-gap: 14px;
   }
-  .way .photo {
+  .spread .way .photo {
     width: 70px;
     height: 58px;
   }
@@ -1223,12 +1262,6 @@
     font-size: 16px;
   }
   /* Two columns stand beside each other as long as their lines are short; else one under the other, without the threads. */
-  .then-now {
-    grid-template-columns: max-content minmax(30px, var(--between)) max-content;
-  }
-  .then-now svg {
-    width: 100%;
-  }
   .then-now ol {
     font-size: 17px;
     column-gap: 0.5em;
@@ -1237,13 +1270,26 @@
     font-size: 21px;
   }
   .then-now.long {
-    display: block;
+    display: flex;
+    flex-direction: column;
   }
   .then-now.long svg {
     display: none;
   }
+  .then-now.long .said-now {
+    order: 1;
+  }
   .then-now.long .over-then {
-    margin-top: 22px;
+    order: 2;
+    margin-top: 16px;
+  }
+  .then-now.long .said-then {
+    order: 3;
+  }
+  .then-and-now li {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto;
+    column-gap: 10px;
+    font-size: 18px;
   }
   .way-down li {
     grid-template-columns: minmax(0, 1fr);

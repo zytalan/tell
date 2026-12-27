@@ -7,7 +7,7 @@ import { scholar } from '../../../tongue/phon/index.ts';
 import { SEG_MASK, SEGMENTS } from '../../../tongue/phon/segments.ts';
 import type { Form } from '../../../tongue/types.ts';
 import { desk } from '../play.ts';
-import { count } from '../words.tsx';
+import { count, upper } from '../words.tsx';
 import { courseFor, layTogether, order, type Order } from './along.ts';
 import { times, type Corpus } from './corpus.ts';
 import { Sign } from './glyphs.tsx';
@@ -63,7 +63,7 @@ export function SignsSheet() {
       <header>
         <h1>The signs of script {s.name}</h1>
         <p class="quiet">
-          {types.length} different ones, {valued === 0 ? 'none with a value' : `${valued} with a value`}.
+          {types.length} different ones, {valued === 0 ? 'none of them read yet' : `${valued} of them read`}. What you write under one stands under it in every text.
         </p>
         <Choice
           label="Order"
@@ -85,7 +85,7 @@ export function SignsSheet() {
           {valued > 0 && (
             <p class="only">
               <button type="button" class="link" onClick={() => (only.value = !only.value)}>
-                {only.value ? 'All of them' : 'Only those without a value'}
+                {only.value ? 'All of them' : 'Only those that are not read'}
               </button>
             </p>
           )}
@@ -108,7 +108,7 @@ function Row({ c }: { c: Course }) {
   return (
     <>
       <p class="only quiet">
-        {count(c.signs.length - lost, 'sign')}, put together from {count(c.witnesses.length, 'piece')}{lost > 0 ? `; ${count(lost, 'place')} ${lost === 1 ? 'is' : 'are'} empty` : ''}.
+        {upper(count(c.signs.length - lost, 'sign'))} in one order, put together from {count(c.witnesses.length, 'piece')} on which somebody wrote nothing else. So pupils learn their signs, line by line.{lost > 0 && ` ${upper(count(lost, 'place'))} ${lost === 1 ? 'is' : 'are'} empty.`}
       </p>
       <RowSheet c={c} />
       <Witnesses c={c} />

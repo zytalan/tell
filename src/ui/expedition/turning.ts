@@ -8,6 +8,8 @@ export interface Turning {
   head: string;
   text: string[];
   on: string;
+  /** Something has come that wants to be read before one goes on. */
+  post?: string;
 }
 
 /** Where most of this summer's pieces come from: the layer, and what stood there. */
@@ -50,11 +52,11 @@ export function turning(v: View, to: Season): Turning {
     case 'spring': {
       const mine = v.speaker.evenings.filter((e) => e.when.year === v.year);
       const words = mine.reduce((n, e) => n + e.scene.told.words.length + e.scene.told.names.length, 0);
-      return { head: 'Spring', text: [mine.length === 0 ? 'No evening was spent at the house.' : words > 0 ? `${upper(count(words, 'word'))} went into the notebook in ${count(mine.length, 'evening')}.` : `${upper(count(mine.length, 'evening'))} were spent at the house.`], on: 'To the letters' };
+      return { head: 'Spring', text: [mine.length === 0 ? 'No evening was spent at the house.' : words > 0 ? `${upper(count(words, 'word'))} went into the notebook in ${count(mine.length, 'evening')}.` : `${upper(count(mine.length, 'evening'))} ${mine.length === 1 ? 'was' : 'were'} spent at the house.`], on: 'To the letters' };
     }
     case 'summer': {
       const post = v.letters.filter((l) => l.year === v.year - 1).length;
-      return { head: `${ordinal(v.year)} summer`, text: [`There is money for ${v.money} team-weeks, and there are ${inWords(v.teams.length)} teams.`, ...(post > 0 ? [`${upper(count(post, 'letter'))} ${post === 1 ? 'has' : 'have'} come.`] : [])], on: 'Unfold the map' };
+      return { head: `${ordinal(v.year)} summer`, text: [`There is money for ${v.money} team-weeks, and there are ${inWords(v.teams.length)} teams.`, ...(post > 0 ? [`${upper(count(post, 'letter'))} ${post === 1 ? 'has' : 'have'} come.`] : [])], on: 'Unfold the map', ...(post > 0 ? { post: post === 1 ? 'Read the letter' : 'Read the letters' } : {}) };
     }
     case 'answers':
       return { head: 'The digging is done', text: ['What is left are the answers, and one last text to be read aloud.'], on: 'To the questions' };

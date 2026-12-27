@@ -246,6 +246,10 @@
   font-size: 15.5px;
 }
 
+.order .quiet ~ p.quiet {
+  margin-top: 8px;
+}
+
 .order .row {
   display: grid;
   grid-template-columns: 68px minmax(0, 1fr);
@@ -339,7 +343,10 @@
   background: var(--paper);
 }
 
+/* It lies on the lower edge of the card, over the room that is left free there. */
 .card .order .off-they-go {
+  bottom: -26px;
+  padding-bottom: 16px;
   background: var(--sheet);
 }
 
@@ -373,109 +380,6 @@
 .teams + .layers-of,
 .teams + .layer {
   margin-top: 26px;
-}
-
-.teams ul {
-  margin-top: 4px;
-}
-
-.teams li {
-  padding: 8px 0 9px;
-  border-top: 1px solid var(--rule);
-  font-size: 16px;
-  line-height: 23px;
-}
-
-.teams .who {
-  display: grid;
-  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
-  gap: 0 6px;
-  align-items: baseline;
-}
-
-.teams .who b {
-  font: 600 13px/1 var(--letter);
-  font-variant-numeric: lining-nums;
-}
-
-.teams .idle .who {
-  color: var(--ink-2);
-}
-
-.teams .first {
-  padding-top: 8px;
-  border-top: 1px solid var(--rule);
-  font-size: 15.5px;
-  line-height: 22px;
-}
-
-.teams .off {
-  font-size: 14px;
-  color: var(--ink-3);
-}
-
-.teams .report {
-  margin: 6px 0 2px 1.5rem;
-}
-
-.foreman {
-  font-size: 17.5px;
-  line-height: 25px;
-  font-style: italic;
-  text-wrap: pretty;
-}
-
-.how-far {
-  margin-top: 3px;
-  font-size: 15px;
-  line-height: 22px;
-  color: var(--ink-2);
-}
-
-.numerals button {
-  margin-left: 9px;
-  color: var(--ink);
-}
-
-.numerals button.on {
-  color: var(--accent);
-}
-
-.photos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.photos .rest {
-  align-self: end;
-  font-size: 15px;
-  color: var(--ink-2);
-}
-
-.photo {
-  display: block;
-  width: 70px;
-  height: 70px;
-  background: #050505;
-}
-
-.photo img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.photo .dark {
-  display: block;
-  height: 100%;
-}
-
-.photo:hover {
-  outline: 1.5px solid var(--ink);
-  outline-offset: 1.5px;
 }
 
 .layers-of ol {

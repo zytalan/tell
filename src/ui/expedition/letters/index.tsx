@@ -7,9 +7,9 @@ import type { DeskView, LetterView, View } from '../../../game/types.ts';
 import { ordinal } from '../../../worker/play/standing.ts';
 import { Drawn } from '../house/signs.tsx';
 import type { PlaceProps } from '../index.tsx';
-import { act, desk, lookAtDesk, overnight } from '../play.ts';
+import { act, desk, game, lookAtDesk, overnight } from '../play.ts';
 import { Sentence } from '../words.tsx';
-import { answered, headOf, howSure, inPrint, pile } from './letters.ts';
+import { answered, headOf, howSure, inPrint, onTop, pile, unread } from './letters.ts';
 import { Print } from './print.tsx';
 import './letters.css';
 
@@ -41,13 +41,26 @@ export function Letters({ v }: PlaceProps) {
 /** Heads of older letters that look out from under the one on top. More than that would be a list. */
 const SEEN = 6;
 
+/** Letters that have lain on top, game by game, for as long as the browser stays on the page. */
+const had = new Map<string, Set<number>>();
+const hadIn = (v: View): Set<number> => {
+  const key = `${v.seed}/${game.peek()?.no ?? ''}`;
+  return had.get(key) ?? had.set(key, new Set()).get(key)!;
+};
+
 function Pile({ v, d }: { v: View; d: DeskView | undefined }) {
-  const [on, setOn] = useState<number | undefined>();
+  const [on, setOn] = useState(() => onTop(v.letters, hadIn(v)));
   const [all, setAll] = useState(false);
   const sheet = useRef<HTMLElement>(null);
-  // What has just come lies on top, whatever was read before.
-  useEffect(() => setOn(undefined), [v.letters.length]);
+  const many = useRef(v.letters.length);
+  // What has just come lies on top, whatever was being read.
+  useEffect(() => {
+    if (v.letters.length !== many.current) setOn(onTop(v.letters, hadIn(v)));
+    many.current = v.letters.length;
+  }, [v.letters.length]);
   const { top, under } = pile(v.letters, on);
+  if (top) hadIn(v).add(top.id);
+  const fresh = new Set(unread(v.letters, hadIn(v)));
   if (!top) return <p class="no-post">Nothing has come yet.</p>;
   const seen = all ? under : under.slice(-SEEN);
   return (
@@ -66,7 +79,7 @@ function Pile({ v, d }: { v: View; d: DeskView | undefined }) {
             {seen.map((l) => {
               const h = headOf(v.letters, l);
               return (
-                <li key={l.id} class={`from-${l.from}`} style={{ '--aside': `${((l.id * 37) % 9) - 4}px` }}>
+                <li key={l.id} class={`from-${l.from}${fresh.has(l) ? ' unread' : ''}`} style={{ '--aside': `${((l.id * 37) % 9) - 4}px` }}>
                   <button
                     type="button"
                     onClick={() => {

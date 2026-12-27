@@ -492,6 +492,13 @@ function WouldPair({ of }: { of: ScriptView }) {
   );
 }
 
+/** What one is doing here, before anything is laid and while it lies there. */
+const WHY = {
+  rhyme: 'What is learnt in a row is often learnt with a verse. If this was theirs, each beat is what the sign above it is called, or how it sounds. Laid under the signs it can be slid along until it says something. It may as well have nothing to do with them.',
+  row: 'Two scripts may have been learnt in the same order. Then signs that come to stand beside each other say the same.',
+};
+const HOW = 'Take a beat and slide it, with the hand or with the arrow keys: everything behind it goes along. Where one has been forgotten, what follows lies one sign off.';
+
 /** What one has to lay along the row, in the place of the card while none is in hand. */
 export function Along() {
   const all = things.value;
@@ -528,6 +535,7 @@ export function Along() {
         )}
       </header>
       <div class="body">
+        <p class="quiet">{l ? HOW : t.t === 'rhyme' ? WHY.rhyme : WHY.row}</p>
         <Lines t={t} l={l} />
         {t.t === 'rhyme' && who && (
           <p class="aloud-line">

@@ -32,7 +32,8 @@ serve the copy statically. A second build goes to another `outDir` while a brows
 | `voice.tsx` | the hearing mark for names: the old voice as long as there is one |
 | `src/view/section/geometry.ts` | layers as curves. Pure, tested |
 | `src/view/section/{pen,fills,draw,hill}.ts` | the pen; the conventions of the earths, walls, floors, ash; the sheet; hachures |
-| `desk/`, `house/`, `letters/`, `end/` (`index.tsx` each), `pages.css` | plain working pages, to be replaced |
+| `expedition.css` | the line above, the page between the seasons, and every class that more than one page uses |
+| `desk/`, `house/`, `letters/`, `end/` | the other pages: see `ui-desk.md` and `ui-house.md` |
 
 ## Decisions
 
@@ -56,12 +57,34 @@ serve the copy statically. A second build goes to another `outDir` while a brows
 - Hills on the map are some seventy times too large, in true proportion to each other, moved apart where they would cover each other, with
   a thin line back to the true place.
 
+## What somebody who knows nothing stumbles over
+
+Two years were played with that question. What came of it, so that it is not undone by accident:
+
+- **The step forward says what it costs.** In winter the step reads "Let the winter pass" and is quiet as long as there are evenings
+  left; it is "Wait for the spring" when there are none, or when somebody has learnt that nobody opens. "Hand in the answers" is there only when every
+  question has been answered: before, the button that had been "go on" for ten years ended the game on the first question. In autumn the line
+  above shows team-weeks only while some are left, for the student is paid from them.
+- **Letters are noticed.** The page before the summer has two ways on, "Read the letters" first and "Unfold the map" beside it. The mark at
+  *Letters* stays until the page was opened (`visit` asks for the page when the effect runs, not when it was drawn), and in the pile unread
+  letters are marked. The Institute's lies on top, because it says what the money is for.
+- **What a thing is for stands where it is done**, in one sentence: the sheets of the desk beside the texts of the first autumn, printing over the kinds of
+  paper, the drawn lines on the first of the seven sheets.
+- **One word for one thing.** "Untouched ground" and not "the ground"; the height of a mound is its top from the relief (`peak` in `mound/start.ts`),
+  everywhere; "beside the house" and not "0 km"; wares with one title are put together (`commonest` in `country/card.tsx`).
+- In the card of a mound the plan and the order come first, what a day of walking showed after them: the order is what one came for.
+- "To the mound" leads to the square that was dug last, or to the one that was pointed at.
+- The first week of the first two summers says that the way takes no time then: otherwise nobody notices that it does later.
+
 ## For whoever writes the other pages
 
 - `view.contexts` and `view.pieces` are indexed by id. `view.layers` is not: struck-off layers are missing. Use `layerOf(v, id)`.
 - `lastWeek` holds the reports of the last week while new orders are given; after a reload it is empty (reports are news, not view).
-- Style sheets are global. `.under`, `.word`, `.letter`, `.signs`, `.read`, `.told sup`, `.strokes`, `.lost` belong to other pages; scope your own.
-- `desk/index.tsx` exports `said` and `Reading`, `house/index.tsx` exports `SceneText`: sentences with words that can be heard.
+- **Style sheets are global, and in the built page all of them are there at once**; the development server has only those of the pages
+  visited so far, so a clash never shows in its pictures. Therefore the sheet of a page (`expedition/<page>/*.css`) may only have selectors with
+  at least one class that no component of another folder uses. What several pages share stands in `expedition.css`. `test/ui-styles.test.ts`
+  reads sheets and components and names whatever breaks this. The order is fixed in `expedition/index.tsx`: the four sheets of `src/ui` first,
+  then `expedition.css`, then the pages. (`src/ui/main.tsx` imports its sheets after `app.tsx`; moved to its top, the order would be right by itself.)
 - The student's `try` and what the rival works out are nights of five runs (`src/desk/reader.ts`). `overnight()` in `play.ts` starts up to five workers
   (`src/worker/night.worker.ts`), gives each a line to the engine and lets them go in the morning: 10 to 25 s, and the engine answers meanwhile. The night is about
   the desk as it lay when it was asked for. If another game is opened before it is over, nothing comes of it.

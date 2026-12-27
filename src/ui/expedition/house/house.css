@@ -4,48 +4,6 @@
  * one sees and hears is indented, in italics, dimmer.
  */
 
-/* The lamp is turned down when one comes in, and up when one goes: the colours of the paper themselves are moved. */
-@property --paper {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #e2e7e0;
-}
-@property --ink {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #1c2220;
-}
-@property --ink-2 {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #4c5852;
-}
-@property --ink-3 {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #5c6761;
-}
-@property --rule {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #c2cdc3;
-}
-
-:root[data-dusk] {
-  transition: --paper 900ms ease-out, --ink 900ms ease-out, --ink-2 900ms ease-out, --ink-3 900ms ease-out, --rule 900ms ease-out;
-}
-
-/* Darker than the night paper of the desk: it is evening here for those as well who work on dark paper by day. */
-:root[data-dusk='in'] {
-  --paper: #0f1312;
-  --sheet: #151a18;
-  --ink: #d9ded4;
-  --ink-2: #a5afa5;
-  --ink-3: #7f8b83;
-  --rule: #2a322e;
-  --hair: #4d5852;
-}
-
 .house {
   --size: 25px;
   --lead: 38px;
@@ -64,28 +22,6 @@
   scrollbar-color: var(--rule) transparent;
   /* What was said goes up into the dark, it is not cut off. */
   mask-image: linear-gradient(transparent, #000 84px);
-}
-
-.dig > .line {
-  transition: opacity 600ms;
-}
-
-/* While somebody talks the line above the page steps back. */
-.dig:has(.house.talking) > .line:not(:hover, :focus-within) {
-  opacity: 0.42;
-}
-
-.line .spoken-now {
-  margin-left: 1.4em;
-  color: var(--ink);
-  font-variant-numeric: lining-nums;
-}
-
-/* The line has room for one thing more only if the teams that wait are left out. */
-@media (max-width: 1620px) {
-  .line:has(.spoken-now) .purse .rest {
-    display: none;
-  }
 }
 
 .house .column {
@@ -256,13 +192,15 @@
 /* A drawing that lies on the table, and what is said to it. */
 .telling .shown {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  /* A few drawings are half as broad again as others: then the words make room. */
+  grid-template-columns: minmax(72px, max-content) minmax(0, 1fr);
   align-items: center;
   margin-top: calc(var(--lead) * 0.5);
 }
 
 .telling .shown .drawn {
   justify-self: start;
+  margin-right: 14px;
 }
 
 /* --------------------------------------------------------------------------------------------- words of the language --- */
@@ -293,218 +231,6 @@
 
 .house button.word.on {
   color: var(--accent);
-}
-
-/* ------------------------------------------------------------------------------------------------------- choosing --- */
-
-.choosing {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: calc(var(--lead) * 0.5) 0.42em;
-}
-
-.choosing > * {
-  grid-column: 1 / -1;
-}
-
-/* The beginning of the sentence stands on the left of an axis, its ends on the right of it, as on the title page of a book. */
-.choosing .begun {
-  display: grid;
-  grid-template-columns: subgrid;
-}
-
-.choosing .lead {
-  text-align: right;
-  white-space: nowrap;
-  color: var(--ink-3);
-}
-
-.choosing ul {
-  display: grid;
-  gap: 2px;
-}
-
-.choosing .end {
-  text-decoration: none;
-}
-
-.choosing li {
-  text-wrap: pretty;
-}
-
-.choosing button.end:hover,
-.choosing .many button:hover,
-.choosing .sentences button:hover,
-.choosing .to-read button:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--hair);
-  text-decoration-thickness: 1px;
-}
-
-.with-stop {
-  white-space: nowrap;
-}
-
-.choosing .laying {
-  margin-top: var(--lead);
-  font-size: 19px;
-  line-height: 28px;
-  font-style: italic;
-  color: var(--ink-3);
-  animation: said 900ms ease-out 900ms backwards;
-}
-
-.choosing .had {
-  color: var(--ink-3);
-}
-
-/* What was opened stays bright, everything beside it steps back. */
-.choosing.opened .begun > ul > li:not(.open) {
-  color: var(--ink-3);
-}
-
-.choosing .begun > ul > li {
-  transition: color var(--calm);
-}
-
-.choosing .many,
-.choosing .sentences,
-.choosing .to-read {
-  margin: 7px 0 15px;
-  font-size: 20px;
-  line-height: 31px;
-  color: var(--ink);
-  animation: opened var(--calm) var(--laid);
-}
-
-@keyframes opened {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-
-.choosing .sentences li {
-  padding-left: 1.1em;
-  text-indent: -1.1em;
-}
-
-.choosing .rest {
-  color: var(--ink-2);
-  font-style: italic;
-}
-
-.choosing .to-read li {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: 0 16px;
-  align-items: center;
-  padding: 5px 0;
-}
-
-.choosing .to-read .photo,
-.choosing .read-small .photo {
-  display: block;
-  width: 64px;
-  height: 56px;
-  background: #050505;
-}
-
-.choosing .to-read .photo img,
-.choosing .read-small .photo img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.choosing .to-read button:not(.photo) {
-  line-height: 27px;
-}
-
-.choosing.finished {
-  gap: calc(var(--lead) * 0.7);
-  animation: opened var(--calm) var(--laid);
-}
-
-.choosing .whole {
-  font-size: 34px;
-  line-height: 46px;
-  letter-spacing: -0.004em;
-  text-wrap: balance;
-}
-
-.choosing .changes,
-.choosing .which {
-  font-size: 21px;
-  line-height: 32px;
-  color: var(--ink-2);
-}
-
-.choosing .changes button,
-.choosing .which button {
-  color: var(--ink-2);
-}
-
-.choosing .changes [aria-pressed='true'],
-.choosing .which [aria-pressed='true'] {
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.22em;
-}
-
-.choosing .read-small {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: 0 20px;
-  font-size: 21px;
-  line-height: 33px;
-  color: var(--ink-2);
-}
-
-.choosing .read-small .photo {
-  width: 64px;
-  margin-top: 4px;
-}
-
-.choosing .lesson {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
-  gap: 16px 10px;
-  font-size: 19px;
-  line-height: 26px;
-}
-
-.choosing .which + .lesson {
-  margin-top: 14px;
-}
-
-.choosing .lesson li {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-}
-
-.choosing .lesson button {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  padding: 8px 0 9px;
-  border-bottom: 1.5px solid transparent;
-}
-
-.choosing .lesson [aria-pressed='true'] {
-  border-bottom-color: var(--accent);
-}
-
-.choosing .lesson [disabled] {
-  opacity: 0.4;
-}
-
-.choosing .refused {
-  font-size: 19px;
-  line-height: 28px;
 }
 
 .house .go {
@@ -681,7 +407,8 @@
   align-self: start;
   max-height: calc(100vh - 52px);
   overflow-y: auto;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
   padding: 92px 0 40px;
   font-size: 16px;
   line-height: 24px;
@@ -868,25 +595,6 @@
     --in: 1.5rem;
     padding: 0 20px 0 26px;
     mask-image: linear-gradient(transparent, #000 40px);
-  }
-  .choosing .begun {
-    display: block;
-  }
-  .choosing .lead {
-    text-align: left;
-  }
-  .choosing .begun > ul > li {
-    padding-left: 1.4rem;
-  }
-  .choosing .whole {
-    font-size: 27px;
-    line-height: 37px;
-  }
-  .choosing .many,
-  .choosing .sentences,
-  .choosing .to-read {
-    font-size: 18.5px;
-    line-height: 29px;
   }
   .school-book .ruled::before {
     left: 1.1rem;

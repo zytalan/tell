@@ -66,6 +66,7 @@ export function Answers({ v }: { v: View }) {
           onDraw={(x) => draw(on, x)}
           onLeave={(x) => give(on, x)}
           onNext={() => setOn(on + 1)}
+          first={on === 0}
           last={on === n - 1}
         />
       ) : (
@@ -88,10 +89,11 @@ interface SheetProps {
   onDraw: (chances: readonly number[]) => void;
   onLeave: (chances: readonly number[]) => void;
   onNext: () => void;
+  first: boolean;
   last: boolean;
 }
 
-function Sheet({ v, d, q, chances: drawn, onDraw, onLeave, onNext, last }: SheetProps) {
+function Sheet({ v, d, q, chances: drawn, onDraw, onLeave, onNext, first, last }: SheetProps) {
   const chances = drawn ?? even(q.options.length);
   const shown = hundred(chances);
   return (
@@ -100,6 +102,11 @@ function Sheet({ v, d, q, chances: drawn, onDraw, onLeave, onNext, last }: Sheet
         <h2>
           <Sentence of={q.text} />
         </h2>
+        {first && (
+          <p class="how-it-is-drawn quiet">
+            Draw out the line under each answer as far as you hold it likely. All of them together are always a hundred. In the end it counts how much of the hundred lay on what was the case: to be sure and wrong costs more than to be in doubt.
+          </p>
+        )}
         <ol>
           {q.options.map((o, i) => (
             <li key={i}>

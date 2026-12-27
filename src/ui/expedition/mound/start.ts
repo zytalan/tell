@@ -68,6 +68,9 @@ export function summit(m: MoundView): SquareNo {
   return best;
 }
 
+/** How high a mound stands above the plain, at its top. */
+export const peak = (m: MoundView): number => m.relief[summit(m)]!;
+
 /** The highest square around one, as near as there is one in which nobody has dug: a trench grows, and the tents stand there already. */
 function beside(m: MoundView, q: SquareNo, taken: ReadonlySet<SquareNo | undefined>): SquareNo {
   const [x, y] = [q % m.w, Math.floor(q / m.w)];

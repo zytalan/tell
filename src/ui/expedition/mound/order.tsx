@@ -103,7 +103,7 @@ export function Order({ v, m, square }: { v: View; m: MoundView; square: SquareN
       )}
       {how !== 'walk' && !done && (
         <Row name="Down to" radio>
-          <Choice on={to.t === 'ground'} pick={() => change({ t: 'ground' })}>the ground</Choice>
+          <Choice on={to.t === 'ground'} pick={() => change({ t: 'ground' })}>untouched ground</Choice>
           {below.length > 0 && (
             <label class={to.t === 'layer' ? 'on' : undefined}>
               layer{' '}

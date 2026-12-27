@@ -6,16 +6,19 @@ import { effect, signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { accentOf } from '../../accent.ts';
 import type { PlaceProps } from '../index.tsx';
-import { beginning, desk, lookAtDesk } from '../play.ts';
+import { Photograph } from '../photograph.tsx';
+import { beginning, desk, lookAtDesk, view } from '../play.ts';
+import { count, upper } from '../words.tsx';
 import { onRow, things } from './along.ts';
 import { SymbolsAtHand } from './glyphs.tsx';
 import { listen } from './keys.ts';
 import { LawsSheet } from './laws.tsx';
 import { ToldSheet, WordsSheet } from './lists.tsx';
 import { Contacts, Object_, take } from './object.tsx';
-import { card, lit, NARROW, open, past, piece, pointed, refused, script, sheet, SHEETS, spot, sung, takeBack, width, type SheetName } from './state.ts';
+import { card, lit, NARROW, open, past, piece, pointed, refused, script, sheet, SHEETS, spot, sung, takeBack, width } from './state.ts';
 import { OrderSheet } from './order.tsx';
 import { Along } from './rows.tsx';
+import { nameOfSheet, overThePaper, toThePaper, turnTo, whatFor } from './sheets.tsx';
 import { SignPage } from './sign.tsx';
 import { SignsSheet } from './signs.tsx';
 import { StudentSheet } from './student.tsx';
@@ -23,10 +26,6 @@ import { TextSheet } from './text.tsx';
 import { Things } from './things.tsx';
 import { WordPage } from './word.tsx';
 import './desk.css';
-
-export { Reading, said } from './plain.tsx';
-
-const TITLES: Record<SheetName, string> = { text: 'Texts', signs: 'Signs', words: 'Words', told: 'Told', laws: 'Laws', order: 'Order', student: 'Student' };
 
 /** The desk does not care for every movement of the game: only a new season or a new piece brings it up to date. */
 export function Desk({ v }: PlaceProps) {
@@ -37,7 +36,7 @@ export function Desk({ v }: PlaceProps) {
     spot.value = undefined;
     void lookAtDesk().catch((e: unknown) => setWhy(String(e)));
   }, [now]);
-  if (why) return <main class="page plain">{why}</main>;
+  if (why) return <main class="page">{why}</main>;
   return INSIDE;
 }
 
@@ -77,8 +76,14 @@ function Inside() {
       <SymbolsAtHand />
       <Light />
       <section class="night" aria-label="The object">
-        {there && <Object_ />}
-        {there && <Contacts />}
+        {there ? (
+          <>
+            <Object_ />
+            <Contacts />
+          </>
+        ) : (
+          <Brought />
+        )}
       </section>
       <section class="paper">
         <Register />
@@ -88,6 +93,21 @@ function Inside() {
         {there && <Card />}
       </aside>
     </main>
+  );
+}
+
+/** So many photographs fill the dark side of the desk. */
+const HANDFUL = 40;
+
+/** While the signs are being sorted one can look at what lies there, the newest first. */
+function Brought() {
+  const pieces = (view.value?.pieces ?? []).filter((p) => p.onDesk).slice(-HANDFUL).reverse();
+  return (
+    <div class="brought">
+      {pieces.map((p) => (
+        <Photograph key={p.id} piece={p} />
+      ))}
+    </div>
   );
 }
 
@@ -101,14 +121,15 @@ function Register() {
           <button
             key={s}
             type="button"
+            title={upper(whatFor(s))}
             aria-current={s === now ? 'page' : undefined}
             onClick={() => {
-              open({ sheet: s });
+              turnTo(s);
               // On a phone the card would cover what was asked for: it stays in hand, but low.
               if (s !== now) drawer.value = STOPS[0]!;
             }}
           >
-            {TITLES[s]}
+            {nameOfSheet(s)}
           </button>
         ))}
       </nav>
@@ -140,14 +161,33 @@ function Leaf({ there }: { there: boolean }) {
       leaf.scrollTop = tops.get(key) ?? 0;
       return;
     }
-    // On a phone all of it is one long page: another sheet begins under the register, and the object is above it.
-    const [page, paper] = [leaf.closest('.desk')!, leaf.closest<HTMLElement>('.paper')!];
-    const above = paper.offsetTop - (page as HTMLElement).offsetTop;
-    if (page.scrollTop > above) page.scrollTop = above;
+    if (leaf.closest('.desk')!.scrollTop > overThePaper()) toThePaper();
   }, [key, there]);
   return (
     <div class="leaf" ref={el} onScroll={(e) => sheet.peek() !== 'text' && tops.set(key, e.currentTarget.scrollTop)}>
-      {there ? <Sheet /> : <p class="sorting">The signs are being sorted.</p>}
+      {there && width.value <= NARROW && sheet.value === 'text' && script.value && !card.value && <Below />}
+      {there ? <Sheet /> : <Sorting />}
+    </div>
+  );
+}
+
+/** Beside the text there is no room on a phone, and a text is long: whoever begins would not find what stands under it. */
+const Below = () => (
+  <p class="below quiet">
+    What is known of the script, and where one could begin, stands{' '}
+    <button type="button" class="link" onClick={() => document.querySelector('.desk .things')?.scrollIntoView({ block: 'start' })}>
+      under the text
+    </button>
+    .
+  </p>
+);
+
+function Sorting() {
+  const n = view.value?.pieces.filter((p) => p.onDesk).length ?? 0;
+  return (
+    <div class="sorting" role="status">
+      <p>The signs are being sorted.</p>
+      {n > 0 && <p class="quiet">Every sign on {n === 1 ? 'the piece' : count(n, 'piece')} is held against all the others, to see which are one and the same.</p>}
     </div>
   );
 }

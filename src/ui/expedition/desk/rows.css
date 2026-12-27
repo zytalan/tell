@@ -265,6 +265,10 @@
   text-underline-offset: 0.24em;
 }
 
+.along .quiet + .said-lines {
+  margin-top: 14px;
+}
+
 .said-lines li {
   position: relative;
   display: flex;

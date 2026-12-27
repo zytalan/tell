@@ -15,7 +15,7 @@ import { desk, view } from '../play.ts';
 import { count, layerOf, listed, nameOf, numeral, upper } from '../words.tsx';
 import { company, concordance, formsOf, homes, keyOf, sameEnd, telling, times, typesOf, type Context, type Corpus, type WordCard } from './corpus.ts';
 import { figureDrawn, Ink, Sign } from './glyphs.tsx';
-import { Echo, Follows, held, hold, Laid, trying } from './match.tsx';
+import { Echo, Follows, held, hold, Laid, panelOpen, trying } from './match.tsx';
 import { candidatesFor, candidatesOf, findMeanings, kindred, opened, readWord, reasonsFor, soundOf, soundsLike, written, type Candidate } from './reading.ts';
 import { askEye, belief, corpus, eye, figureAt, heard, looking, notebook, open, setValue, shown, spot, sums, tried, typeName, write } from './state.ts';
 import { bringIn, Says } from './text.tsx';
@@ -605,7 +605,7 @@ export function WordPage({ word }: { word: string }) {
           </section>
         )}
       </div>
-      {trying.value && trying.value.word === word && <Follows />}
+      {panelOpen.value && trying.value!.word === word && <Follows />}
     </article>
   );
 }

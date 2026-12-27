@@ -57,7 +57,7 @@ function Sheet({ v, m, at }: { v: View; m: MoundView; at: PlaceProps['at'] }) {
             <span title={taken(m.name)}>{nameOf(m)}</span> <HearHer say={[m.name]} what={nameOf(m)} />
           </h1>
           <p class="quiet">
-            Mound {m.no}, {Math.round(m.km)} km from the house. {m.built === 'daub' ? 'Clay and wattle' : m.built === 'timber' ? 'Timber' : m.built === 'stone' ? 'Stone' : 'Mud brick'}, {LIES[m.lies]}. {soFar(v, m)}
+            Mound {m.no}, {m.km < 0.5 ? 'beside the house' : `${Math.round(m.km)} km from the house`}. {m.built === 'daub' ? 'Clay and wattle' : m.built === 'timber' ? 'Timber' : m.built === 'stone' ? 'Stone' : 'Mud brick'}, {LIES[m.lies]}. {soFar(v, m)}
           </p>
         </header>
         <Plan v={v} m={m} line={line} square={square} onsquare={choose} online={lay} />

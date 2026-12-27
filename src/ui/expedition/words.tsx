@@ -46,6 +46,8 @@ export const numeral = (l: Pick<LayerView, 'label'>): string => l.label.slice(l.
 export const layerName = (l: LayerView): string => (l.name ? `${numeral(l)}, ${l.name}` : numeral(l));
 
 export const moundOf = (v: View, id: MoundId): MoundView => v.mounds[id]!;
+/** The engine counts mounds; whoever has dug in them calls them by their names. */
+export const withNames = (text: string, v: Pick<View, 'mounds'>): string => text.replace(/\bmound (\d+)\b/gi, (all, no: string) => (v.mounds[Number(no) - 1] ? nameOf(v.mounds[Number(no) - 1]!) : all));
 
 const byId = new WeakMap<readonly LayerView[], Map<LayerId, LayerView>>();
 /** A layer by its number. The list of the view has gaps: a layer from which everything was taken away is struck off. */

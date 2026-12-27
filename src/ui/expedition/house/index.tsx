@@ -10,6 +10,7 @@ import { ordinal } from '../../../worker/play/standing.ts';
 import { hush } from '../../parts/hear.tsx';
 import { format, type Digging } from '../../router.ts';
 import { evening as dusk } from '../../settings.ts';
+import { turnToHeart } from '../desk/lists.tsx';
 import type { PlaceProps } from '../index.tsx';
 import { act, desk, lookAtDesk } from '../play.ts';
 import { ByHeart, HearAll } from '../heart.tsx';
@@ -42,7 +43,7 @@ export function House({ v, at }: PlaceProps) {
   /** Somebody is talking: nothing else is on the page. */
   const [talking, setTalking] = useState(stage.t === 'told' || (stage.t === 'passing' && !learnt(v)));
   useEffect(() => {
-    // The colours of the paper go over slowly, on the way in and on the way out (`data-dusk` in house.css), and only then.
+    // The colours of the paper go over slowly, on the way in and on the way out (`data-dusk` in expedition.css), and only then.
     const root = document.documentElement;
     root.dataset['dusk'] = 'in';
     dusk.value = true;
@@ -100,7 +101,7 @@ export function House({ v, at }: PlaceProps) {
       <div class="edge-of-page">
         {/* Until it has been turned for the first time it stands where one goes in (choosing.tsx). */}
         {!gone && !(undecided.value && stage.t === 'choose' && again === undefined) && <VoiceSwitch />}
-        {again !== undefined ? <Noted of={v.speaker.evenings[again]!.scene} who={v} /> : stage.t === 'told' && !on && v.speaker.evenings[stage.index] && !gone && <Noted of={v.speaker.evenings[stage.index]!.scene} who={v} />}
+        {again !== undefined ? <Noted of={v.speaker.evenings[again]!.scene} who={v} at={at} /> : stage.t === 'told' && !on && v.speaker.evenings[stage.index] && !gone && <Noted of={v.speaker.evenings[stage.index]!.scene} who={v} at={at} />}
       </div>
       {on && <Hint />}
     </main>
@@ -206,7 +207,7 @@ function Written({ of }: { of: Scene }) {
 }
 
 /** What was told, at the edge of the page: the word, and what it means. */
-function Noted({ of, who: v }: { of: Scene; who: View }) {
+function Noted({ of, who: v, at }: { of: Scene; who: View; at: Digging }) {
   const words = noted(of.told);
   const { who } = v.speaker;
   return (
@@ -226,6 +227,13 @@ function Noted({ of, who: v }: { of: Scene; who: View }) {
           <ByHeart lines={r.lines} id={`noted/${r.which}`} who={who} />
           <p>
             <HearAll lines={r.lines} id={`noted/${r.which}`} who={who} />
+          </p>
+          <p>
+            It is kept at the desk, under{' '}
+            <a class="link" href={format({ page: 'dig', seed: at.seed, place: 'desk', ...(at.game === undefined ? {} : { game: at.game }), thing: ['told'] })} onClick={turnToHeart}>
+              Told words
+            </a>
+            .
           </p>
         </section>
       ))}

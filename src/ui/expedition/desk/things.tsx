@@ -1,18 +1,22 @@
 /** The state of things: what lies there, what the scales say, and where one could take hold of it. */
 import { useEffect, useState } from 'preact/hooks';
 import type { Weight } from '../../../desk/types.ts';
-import type { View } from '../../../game/types.ts';
+import type { ScriptView, View } from '../../../game/types.ts';
 import { desk, view } from '../play.ts';
-import { count, inWords, nameOf, upper } from '../words.tsx';
+import { byHeart, count, inWords, nameOf, upper } from '../words.tsx';
+import { courseFor, layTogether, order, pick } from './along.ts';
 import { placeNames, times, type WordCard } from './corpus.ts';
 import { Sign } from './glyphs.tsx';
 import { readWord, written } from './reading.ts';
 import { FEW, inSentence, Scale } from './scale.tsx';
+import { WhatLiesWhere } from './sheets.tsx';
 import { belief, corpus, corpusFor, notebook, open, openScript, script, weigh } from './state.ts';
 import { Says } from './text.tsx';
 
 /** So many texts of a script are scraps. */
 const SCRAPS = 2;
+/** With so many signs read somebody has found the way about. */
+const AT_HOME = 6;
 
 /** A word as a small thing one can take up: its signs, and how far it is read. */
 export function Word({ of, size = 22, says = true }: { of: string; size?: number; says?: boolean }) {
@@ -59,6 +63,9 @@ export function Things() {
     };
   }, [s, n]);
   const [every, setAll] = useState(false);
+  useEffect(() => {
+    if (s) layTogether(s);
+  }, [s]);
   if (d && v && !s)
     return (
       <div class="things">
@@ -110,8 +117,9 @@ export function Things() {
       <section>
         <h3>Script {s.name}</h3>
         <p>
-          {upper(count(c.signs.size, 'different sign'))} in {count(c.list.reduce((a, w) => a + w.count, 0), 'word')}. {valued === 0 ? 'None has a value yet.' : `${upper(count(valued, 'has', 'have'))} a value.`}
+          {upper(count(c.signs.size, 'different sign'))} in {count(c.list.reduce((a, w) => a + w.count, 0), 'word')}. {valued === 0 ? 'None of them is read yet.' : `${upper(count(valued, 'is', 'are'))} read.`}
         </p>
+        {n.values.size === 0 && <p>To read a sign is to write down what it stands for: a sound, a word or a number. It then stands in pencil under that sign in every text, and what turns out wrong can be rubbed out.</p>}
         {all.length > scales.length && <p class="quiet">Too few words can be read to the end to weigh them against chance.</p>}
         {scales.map((w) => (
           <div class="weighed" key={w.what}>
@@ -123,7 +131,7 @@ export function Things() {
       {pictures.length > 0 && (
         <section>
           <h3>Alone beside figures</h3>
-          <p class="quiet">A sign that stands by itself between a word and a figure may be a picture of what was counted, and the word its name.</p>
+          <p class="quiet">A sign that stands by itself between a word and a figure may be a picture of what was counted, and the word its name. Take up the sign and say what it shows, then the word.</p>
           <ul class="hold">
             {pictures.map((g) => {
               const value = n.values.get(g.type)?.value;
@@ -151,7 +159,7 @@ export function Things() {
           <p class="quiet">A word that is written much oftener at one mound than elsewhere may be the name of the place.</p>
           <ul class="hold">
             {places.map((x) => (
-              <li key={x.w.key} class="place">
+              <li key={x.w.key} class="at-home">
                 <Word of={x.w.key} />
                 <span class="of">
                   {x.times} of {x.w.count} at {nameOf(v.mounds[x.mound]!)}
@@ -175,8 +183,48 @@ export function Things() {
           </ul>
         </section>
       )}
+      <SchoolRow s={s} />
       <Student v={v} />
+      {n.values.size < AT_HOME && <WhatLiesWhere />}
     </div>
+  );
+}
+
+/** Pieces on which somebody wrote the signs one after the other, and what one has heard said by heart: the two lie on different sheets. */
+function SchoolRow({ s }: { s: ScriptView }) {
+  const row = courseFor(s);
+  if (!row) return null;
+  const rhymes = desk.value?.evidence.rhymes ?? [];
+  const see = (which?: string): void => {
+    if (which !== undefined) pick(which);
+    order.value = 'row';
+    open({ sheet: 'signs', card: undefined });
+  };
+  return (
+    <section>
+      <h3>As pupils learnt them</h3>
+      <p>
+        On {count(row.witnesses.length, 'piece')} somebody did nothing but write the signs down, one after the other.{' '}
+        <button type="button" class="link" onClick={() => see()}>
+          {row.witnesses.length === 1 ? 'The row' : 'Laid together they make a row'}
+        </button>
+        {row.witnesses.length > 1 && '.'}
+      </p>
+      {rhymes.length > 0 && (
+        <p>
+          What is learnt in a row is often learnt with a verse.{' '}
+          {rhymes.map((r, i) => (
+            <span key={r.which}>
+              {i > 0 && (i === rhymes.length - 1 ? ' and ' : ', ')}
+              <button type="button" class="link" onClick={() => see(r.which)}>
+                {i === 0 ? upper(byHeart(r.says)) : byHeart(r.says)}
+              </button>
+            </span>
+          ))}{' '}
+          can be laid beside it.
+        </p>
+      )}
+    </section>
   );
 }
 

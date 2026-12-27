@@ -327,7 +327,7 @@ function Contact({ id, c, d, v }: { id: PieceId; c?: Corpus; d: DeskView; v: Vie
         {src && <img src={src} alt="" />}
         {frame && (
           <svg viewBox={view_} aria-hidden="true">
-            <path ref={marks} class="marks" vector-effect="non-scaling-stroke" />
+            <path ref={marks} class="marked" vector-effect="non-scaling-stroke" />
           </svg>
         )}
       </button>

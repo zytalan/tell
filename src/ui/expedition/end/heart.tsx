@@ -20,6 +20,9 @@ const GROWN = { sex: 'm', age: 40 } as const;
 /** How it was at the beginning, for the head over it: the year follows. */
 const THEN: Record<RhymeReveal['which'], string> = { row: 'as children sang it', count: 'as it was counted', door: 'as it was written' };
 
+/** About how wide a word is, in the size of its letters. Marks above and below take no room. */
+const breadth = (word: string): number => [...word.normalize('NFD').replace(/\p{M}/gu, '')].reduce((n, c) => n + (/[iıɪlɾrtfjʷʔˀ]/.test(c) ? 0.33 : /[mwæœ]/.test(c) ? 0.8 : 0.54), 0);
+
 type Side = 'now' | 'then';
 type Lines = readonly (readonly Form[])[];
 
@@ -94,11 +97,16 @@ export function Heart({ v, r, no }: { v: View; r: Reveal; no: number }) {
     </ol>
   );
   const [begun] = way;
+  // How wide both sides are together, in the size of their letters: the beats of a side stand under each other.
+  const wide = [lines.now, lines.then].reduce((sum, side) => {
+    const beats = Array.from({ length: Math.max(...side.map((l) => l.length)) }, (_, k) => Math.max(...side.map((l) => (l[k] ? breadth(scholar(l[k])) : 0))));
+    return sum + beats.reduce((a, b) => a + b, 0.72 * (beats.length - 1));
+  }, 0);
   return (
     <>
       <div class="verso">
         <h2>{upper(byHeart(rhyme.says))}</h2>
-        <div class={`then-now${single ? ' single' : ''}${lines.now[0]!.length + lines.then[0]!.length > 9 ? ' long' : ''}`} style={{ '--between': `${BETWEEN}px`, '--high': `${high}px` }}>
+        <div class={`then-now${single ? ' single' : ''}${lines.now[0]!.length + lines.then[0]!.length > 9 ? ' long' : ''}`} style={{ '--between': `${BETWEEN}px`, '--high': `${high}px`, '--wide': wide.toFixed(1) }}>
           <div class="over-now">
             <p class="running">as it is said now</p>
             {hearAll('now')}

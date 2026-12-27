@@ -4,6 +4,13 @@
  */
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+// First what is true everywhere, then what is true on every page here, then the pages, each with a sheet of its own: of two
+// rules that weigh the same the later one holds, and the build lays the sheets one behind the other in this order.
+import '../style.css';
+import '../tongues.css';
+import '../signs.css';
+import '../documents.css';
+import './expedition.css';
 import type { View } from '../../game/types.ts';
 import { accentOf } from '../accent.ts';
 import { address, go, point, type Digging, type DigPlace } from '../router.ts';
@@ -21,7 +28,6 @@ import { Lamp } from './photograph.tsx';
 import { Questions } from './questions.tsx';
 import { beginning, game, lost, openGame, openPrepared, view } from './play.ts';
 import { count, upper } from './words.tsx';
-import './expedition.css';
 
 export interface PlaceProps {
   v: View;
@@ -61,7 +67,12 @@ export function Expedition({ at }: { at: Digging }) {
 
   const place = at.place;
   const now = v && place !== 'mound' && !placesNow(v).includes(place) ? homeOf(v.season) : place;
-  useEffect(() => visit(now), [now, v?.letters.length]);
+  // What lies under the page between two seasons has not been seen yet. It is asked when the effect runs: the page may have been
+  // laid on top since this was drawn.
+  const covered = page.value !== undefined;
+  useEffect(() => {
+    if (page.peek() === undefined) visit(now);
+  }, [now, v?.letters.length, covered]);
   // An address of a place that is not there (any more) leads to where the season is.
   useEffect(() => {
     if (v && now !== place) go({ page: 'dig', seed, place: now, ...(at.game === undefined ? {} : { game: at.game }) });

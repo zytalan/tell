@@ -151,7 +151,7 @@ export function Plan({ v, m, line, square, onsquare, online }: Props) {
   useHand(host, zoom);
 
   const here = near.value;
-  const said = here !== undefined ? describe(v, m, here) : 'Squares of 20 m';
+  const said = here !== undefined ? inBrief(v, m, here) : 'Squares of 20 m';
   return (
     <div
       ref={host}
@@ -233,6 +233,8 @@ const line_ = (g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, 
   g.lineTo(x1, y1);
 };
 
+const UNTOUCHED = 'untouched ground reached';
+
 /** "K 34, 32.1 m above the plain, small rooms under the grass" */
 export function describe(v: View, m: MoundView, q: SquareNo, whole = true): string {
   const shows = SHOWS[m.sketch[q] ?? -1];
@@ -241,8 +243,20 @@ export function describe(v: View, m: MoundView, q: SquareNo, whole = true): stri
   return [
     ...(whole ? [squareName(q, m.w)] : []),
     `${metres(m.relief[q]!)} above the plain`,
-    ...(pit ? [pit.whole > 0 ? `dug to ${metres(pit.whole)}` : `sounding to ${metres(pit.sounding)}`, ...(pit.whole > 0 && pit.sounding > pit.whole + 0.01 ? [`sounding to ${metres(pit.sounding)}`] : []), ...(pit.ground ? ['untouched ground reached'] : [])] : shows ? [`${shows} show`.replace(/^(thick wall|gap in the wall|open ground|heap of rubbish|quay) show$/, '$1 shows')] : []),
+    ...(pit ? [pit.whole > 0 ? `dug to ${metres(pit.whole)}` : `sounding to ${metres(pit.sounding)}`, ...(pit.whole > 0 && pit.sounding > pit.whole + 0.01 ? [`sounding to ${metres(pit.sounding)}`] : []), ...(pit.ground ? [UNTOUCHED] : [])] : shows ? [`${shows} show`.replace(/^(thick wall|gap in the wall|open ground|heap of rubbish|quay) show$/, '$1 shows')] : []),
     ...(team && whole ? [`${team.name.toLowerCase()} at work`] : []),
+  ].join(', ');
+}
+
+/** The same in one short line, for the foot of the plan: a square that has been dug is known by its depth and no longer by its height. */
+function inBrief(v: View, m: MoundView, q: SquareNo): string {
+  const pit = m.pits.find((p) => p.square === q);
+  const [height, ...more] = describe(v, m, q, false).split(', ');
+  const team = v.teams.find((t) => t.state !== 'waiting' && t.mound === m.id && t.square === q);
+  return [
+    pit ? squareName(q, m.w) : `${squareName(q, m.w)} at ${height!.replace(' above the plain', '')}`,
+    ...more.filter((x) => x !== UNTOUCHED),
+    ...(team ? [`${team.name.toLowerCase()} at work`] : []),
   ].join(', ');
 }
 

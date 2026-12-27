@@ -7,7 +7,7 @@ import type { DeskView, LayerView, View } from '../../../game/types.ts';
 import { desk, view } from '../play.ts';
 import { nameOf, numeral } from '../words.tsx';
 import { inSentence, Scale } from './scale.tsx';
-import { open, openScript, script, write } from './state.ts';
+import { NARROW, open, openScript, script, width, write } from './state.ts';
 
 interface Bed {
   l: LayerView;
@@ -130,16 +130,18 @@ function Pottery({ d, v }: { d: DeskView; v: View }) {
   const common = new Map<number, number>();
   for (const r of row.rows) for (const s of r.shares) common.set(s.ware, Math.max(common.get(s.ware) ?? 0, s.share));
   const wares = [...row.wares].reverse().filter((w) => (common.get(w.ware) ?? 0) > 0.12).slice(0, 14);
-  const wide = 34;
+  // On a phone the strips get narrower: made smaller as a whole, nobody could read the names.
+  const wide = width.value <= NARROW ? Math.max(9, Math.min(34, (width.value - 32 - 118 - 40) / wares.length)) : 34;
   const high = 15;
   const left = 118;
+  const after = width.value <= NARROW ? 40 : 60;
   return (
     <section>
       <h2>The row of the pottery</h2>
       <p class="quiet">
         Layers by what their sherds have in common, the youngest above. {row.of > 0 ? `In ${row.agrees} of ${row.of} pairs it goes the way they lie in the ground.` : ''} The letters are the scripts found there.
       </p>
-      <svg class="strips" viewBox={`0 0 ${left + wares.length * wide + 60} ${rows.length * high + 8}`} style={{ maxWidth: `${left + wares.length * wide + 60}px` }} role="img" aria-label="Layers in the order of their pottery">
+      <svg class="strips" viewBox={`0 0 ${left + wares.length * wide + after} ${rows.length * high + 8}`} style={{ maxWidth: `${left + wares.length * wide + after}px` }} role="img" aria-label="Layers in the order of their pottery">
         {rows.map((r, i) => (
           <g key={r.layer} transform={`translate(0 ${i * high + 4})`}>
             <text x="0" y={high - 4}>
@@ -149,7 +151,7 @@ function Pottery({ d, v }: { d: DeskView; v: View }) {
               const share = r.shares.find((s) => s.ware === w.ware)?.share ?? 0;
               return share > 0.004 && <rect key={w.ware} x={left + k * wide + wide / 2 - (share * wide * 1.15) / 2} width={share * wide * 1.15} y="1" height={high - 2}><title>{v.wares[w.ware]?.title}, {Math.round(share * 100)} of a hundred</title></rect>;
             })}
-            <text x={left + wares.length * wide + 10} y={high - 4} class="letters">
+            <text x={left + wares.length * wide + 10} y={high - 4} class="writing">
               {[...(written.get(r.layer) ?? [])].join(' ')}
             </text>
           </g>

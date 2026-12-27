@@ -76,7 +76,7 @@ export function Choosing({ v, d, why, onAsk }: Props) {
           {pictures.length > 0 && (
             <li>
               <button type="button" class="end" onClick={() => take({ t: 'show', types: [] })}>
-                what this is …
+                what a sign may show …
               </button>
             </li>
           )}
@@ -87,7 +87,7 @@ export function Choosing({ v, d, why, onAsk }: Props) {
           </li>
           {(v.speaker.rhymes ?? []).length > 0 && (
             <li>
-              to hear{' '}
+              to hear once more{' '}
               <Running
                 or="or"
                 of={v.speaker.rhymes!.map(({ which, says }) => (
@@ -95,8 +95,7 @@ export function Choosing({ v, d, why, onAsk }: Props) {
                     {byHeart(says)}
                   </button>
                 ))}
-              />{' '}
-              again
+              />
             </li>
           )}
         </ul>

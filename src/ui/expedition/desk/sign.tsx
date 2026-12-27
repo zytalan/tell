@@ -518,7 +518,7 @@ export function SignPage({ type }: { type: TypeId }) {
             <Sign type={type} size={118} />
           </span>
           <div>
-            <Bars g={g} />
+            {g.first + g.middle + g.last > 0 && <Bars g={g} />}
             <p class="quiet">
               {[g.alone > 0 && `${times(g.alone)} a word by itself`, g.figure > 0 && `${times(g.figure)} in figures`, g.picture > 0 && `${times(g.picture)} alone beside a figure`].filter(Boolean).map((x, i) => (i === 0 ? upper(x as string) : x)).join(', ')}
             </p>

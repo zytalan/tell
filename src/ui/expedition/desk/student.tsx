@@ -10,7 +10,7 @@ import { aText, GENRE } from '../../../text/kinds.ts';
 import type { Genre } from '../../../text/types.ts';
 import { bare, scholar } from '../../../tongue/phon/index.ts';
 import { act, busy, desk, overnight, view } from '../play.ts';
-import { count, inWords, nameOf, upper } from '../words.tsx';
+import { count, inWords, listed, nameOf, upper, withNames } from '../words.tsx';
 import { Prose, Sign } from './glyphs.tsx';
 import { notebook, open, past, script, typeName, write } from './state.ts';
 import { Pieces } from './text.tsx';
@@ -242,7 +242,7 @@ export function StudentSheet() {
       <header>
         <h1>The student</h1>
         <p class="quiet">
-          {may !== true ? may : v.student.free > 0 ? `Has time for ${count(v.student.free, 'piece')} of work this autumn. They know as much as you, are quicker, and may be wrong.` : 'Has done what there was time for. Every further piece of work costs a team-week next summer.'}
+          {may !== true ? may : v.student.free > 0 ? `Has time for ${count(v.student.free, 'piece')} of work this autumn. They know as much as you, are quicker, and may be wrong.` : 'Has done what there was time for. Every further piece of work costs one of the team-weeks that are left, and they would be there next summer.'}
         </p>
       </header>
       {may === true && (
@@ -252,7 +252,7 @@ export function StudentSheet() {
               <button type="button" disabled={busy.value || working.value !== ''} onClick={() => void ask(task, what)}>
                 {what}
               </button>
-              <span class="quiet">{working.value === what ? 'Is at it.' : gives}</span>
+              <span class="quiet">{working.value === what ? 'Is at it. You can go on meanwhile.' : gives}</span>
             </li>
           ))}
         </ul>
@@ -267,7 +267,7 @@ export function StudentSheet() {
         {[...v.student.done].reverse().map((r) => (
           <li key={r.id}>
             <h2>
-              <Prose text={upper(r.what)} size={21} />
+              <Prose text={withNames(upper(r.what), v)} size={21} />
             </h2>
             <p class="quiet">
               {TASKS.find(([t]) => t === r.task)?.[1]}
@@ -277,14 +277,14 @@ export function StudentSheet() {
               <ul class="because">
                 {r.why.map((w, i) => (
                   <li key={i}>
-                    <Prose text={`${upper(w)}.`} size={18} />
+                    <Prose text={`${withNames(upper(w), v)}.`} size={18} />
                   </li>
                 ))}
               </ul>
             )}
             <Joins r={r} d={d} v={v} />
             <Found r={r} d={d} v={v} />
-            {r.mounds && r.mounds.length > 0 && <p>{r.mounds.slice(0, 5).map((m) => nameOf(v.mounds[m]!)).join(', ')}</p>}
+            {r.mounds && r.mounds.length > 1 && <p>After it {listed(r.mounds.slice(1, 5).map((m) => nameOf(v.mounds[m]!)))}.</p>}
           </li>
         ))}
       </ol>

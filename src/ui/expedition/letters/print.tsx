@@ -95,6 +95,9 @@ export function Print({ v, d }: { v: View; d: DeskView | undefined }) {
           </ul>
         </div>
         <p class="or-not">{again ? 'or leave it at that.' : 'or nothing, this year.'}</p>
+        <p class="what-for quiet">
+          The Institute gives more team-weeks for the summer when something is in print, and more again when it is said with conviction. Whether it is true, nobody there can tell yet.
+        </p>
       </div>
     );
 

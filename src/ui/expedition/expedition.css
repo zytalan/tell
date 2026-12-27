@@ -18,6 +18,50 @@
   cursor: default;
 }
 
+/* ------------------------------------------------------------------------------------------------- the evening --- */
+
+/* The lamp is turned down when one comes in, and up when one goes: the colours of the paper themselves are moved. */
+@property --paper {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e2e7e0;
+}
+@property --ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1c2220;
+}
+@property --ink-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #4c5852;
+}
+@property --ink-3 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #5c6761;
+}
+@property --rule {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c2cdc3;
+}
+
+:root[data-dusk] {
+  transition: --paper 900ms ease-out, --ink 900ms ease-out, --ink-2 900ms ease-out, --ink-3 900ms ease-out, --rule 900ms ease-out;
+}
+
+/* Darker than the night paper of the desk: it is evening here for those as well who work on dark paper by day. */
+:root[data-dusk='in'] {
+  --paper: #0f1312;
+  --sheet: #151a18;
+  --ink: #d9ded4;
+  --ink-2: #a5afa5;
+  --ink-3: #7f8b83;
+  --rule: #2a322e;
+  --hair: #4d5852;
+}
+
 /* ------------------------------------------------------------------------------------------- the line above --- */
 
 .dig > .line {
@@ -28,37 +72,43 @@
   border-bottom: 1px solid var(--rule);
   font-size: 16px;
   line-height: 24px;
+  transition: opacity 600ms;
 }
 
-.line .when a {
+/* While somebody talks or reads aloud the line above the page steps back. */
+.dig:has(.house.talking, .last-aloud) > .line:not(:hover, :focus-within) {
+  opacity: 0.42;
+}
+
+.dig > .line .when a {
   text-decoration: none;
 }
 
-.line .when a:hover {
+.dig > .line .when a:hover {
   text-decoration: underline;
 }
 
-.line nav {
+.dig > .line nav {
   display: flex;
   gap: 4px 18px;
 }
 
-.line nav a {
+.dig > .line nav a {
   position: relative;
   color: var(--ink-2);
   text-decoration: none;
 }
 
-.line nav a:hover {
+.dig > .line nav a:hover {
   text-decoration: underline;
 }
 
 /* The sheet that lies on top is marked as in a register, with a stroke under it. */
-.line nav a[aria-current] {
+.dig > .line nav a[aria-current] {
   color: var(--ink);
 }
 
-.line nav a[aria-current]::after {
+.dig > .line nav a[aria-current]::after {
   content: '';
   position: absolute;
   left: 0;
@@ -68,7 +118,7 @@
   background: var(--ink);
 }
 
-.line nav a.new::before {
+.dig > .line nav a.new::before {
   content: '';
   position: absolute;
   left: -9px;
@@ -79,14 +129,27 @@
   background: var(--cinnabar);
 }
 
-.line .on {
+.dig > .line .on {
   display: flex;
   align-items: baseline;
   gap: 20px;
   margin-left: auto;
 }
 
-.line .less {
+.dig > .line .spoken-now {
+  margin-left: 1.4em;
+  color: var(--ink);
+  font-variant-numeric: lining-nums;
+}
+
+/* The line has room for one thing more only if the teams that wait are left out. */
+@media (max-width: 1620px) {
+  .dig > .line:has(.spoken-now) .purse .rest {
+    display: none;
+  }
+}
+
+.dig > .line .less {
   color: var(--ink-2);
 }
 
@@ -112,7 +175,7 @@
 }
 
 /* A line of its own under the page: many pages have something at their foot. */
-.lost {
+.dig > .lost {
   grid-row: 3;
   padding: 6px 34px 9px;
   font-size: 15px;
@@ -211,7 +274,7 @@
 
 /* --------------------------------------------------------------------------------- the first morning, the prologue --- */
 
-.opening {
+.dig.opening {
   display: block;
 }
 
@@ -310,9 +373,375 @@
   line-height: 32px;
 }
 
+/* ------------------------------------------------------------------------------------------------------- teams --- */
+
+.teams ul {
+  margin-top: 4px;
+}
+
+.teams li {
+  padding: 8px 0 9px;
+  border-top: 1px solid var(--rule);
+  font-size: 16px;
+  line-height: 23px;
+}
+
+.teams .who {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+  gap: 0 6px;
+  align-items: baseline;
+}
+
+.teams .who b {
+  font: 600 13px/1 var(--letter);
+  font-variant-numeric: lining-nums;
+}
+
+.teams .idle .who {
+  color: var(--ink-2);
+}
+
+.teams .first {
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  font-size: 15.5px;
+  line-height: 22px;
+}
+
+.teams .off {
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.teams .report {
+  margin: 6px 0 2px 1.5rem;
+}
+
+.foreman {
+  font-size: 17.5px;
+  line-height: 25px;
+  font-style: italic;
+  text-wrap: pretty;
+}
+
+.how-far {
+  margin-top: 3px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink-2);
+}
+
+.numerals button {
+  margin-left: 9px;
+  color: var(--ink);
+}
+
+.numerals button.on {
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------------------------------------------- photographs --- */
+
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.photos .rest {
+  align-self: end;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.photo {
+  display: block;
+  width: 70px;
+  height: 70px;
+  background: #050505;
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.photo .dark {
+  display: block;
+  height: 100%;
+}
+
+.photo:hover {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 1.5px;
+}
+
+/* ---------------------------------------------------------------------------------------------------- a letter --- */
+
+.post {
+  position: relative;
+  min-height: 27rem;
+  padding: 50px 56px 68px;
+  background: var(--sheet);
+  box-shadow: 0 0 1px rgb(28 34 32 / 0.5), 0 -8px 26px -12px rgb(28 34 32 / 0.4), 0 22px 44px -30px rgb(28 34 32 / 0.5);
+  font-size: 19px;
+  line-height: 30px;
+  animation: drawn-out var(--calm) var(--laid);
+  outline: none;
+}
+
+@keyframes drawn-out {
+  from {
+    transform: translateY(-18px);
+  }
+}
+
+.post header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 2rem;
+  margin-bottom: 44px;
+}
+
+.post h2 {
+  font: inherit;
+}
+
+.post header .no {
+  text-align: right;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.post header .date {
+  grid-column: 2;
+  text-align: right;
+  color: var(--ink-2);
+}
+
+.post > p {
+  text-wrap: pretty;
+}
+
+/* ---------------------------------------------------------------------------------------------------- choosing --- */
+
+/* A sentence that somebody ends by choosing: in the house, in a paper that is printed, and for the last text. */
+.choosing {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: calc(var(--lead) * 0.5) 0.42em;
+}
+
+.choosing > * {
+  grid-column: 1 / -1;
+}
+
+/* The beginning of the sentence stands on the left of an axis, its ends on the right of it, as on the title page of a book. */
+.choosing .begun {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.choosing .lead {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+
+.choosing ul {
+  display: grid;
+  gap: 2px;
+}
+
+.choosing .end {
+  text-decoration: none;
+}
+
+.choosing li {
+  text-wrap: pretty;
+}
+
+.choosing button.end:hover,
+.choosing .many button:hover,
+.choosing .sentences button:hover,
+.choosing .to-read button:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-decoration-thickness: 1px;
+}
+
+.with-stop {
+  white-space: nowrap;
+}
+
+.choosing .laying {
+  margin-top: var(--lead);
+  font-size: 19px;
+  line-height: 28px;
+  font-style: italic;
+  color: var(--ink-3);
+  animation: said 900ms ease-out 900ms backwards;
+}
+
+.choosing .had {
+  color: var(--ink-3);
+}
+
+/* What was opened stays bright, everything beside it steps back. */
+.choosing.opened .begun > ul > li:not(.open) {
+  color: var(--ink-3);
+}
+
+.choosing .begun > ul > li {
+  transition: color var(--calm);
+}
+
+.choosing .many,
+.choosing .sentences,
+.choosing .to-read {
+  margin: 7px 0 15px;
+  font-size: 20px;
+  line-height: 31px;
+  color: var(--ink);
+  animation: opened var(--calm) var(--laid);
+}
+
+@keyframes opened {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.choosing .sentences li {
+  padding-left: 1.1em;
+  text-indent: -1.1em;
+}
+
+.choosing .rest {
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+.choosing .to-read li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 0 16px;
+  align-items: center;
+  padding: 5px 0;
+}
+
+.choosing .to-read .photo,
+.choosing .read-small .photo {
+  display: block;
+  width: 64px;
+  height: 56px;
+  background: #050505;
+}
+
+.choosing .to-read .photo img,
+.choosing .read-small .photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.choosing .to-read button:not(.photo) {
+  line-height: 27px;
+}
+
+.choosing.finished {
+  gap: calc(var(--lead) * 0.7);
+  animation: opened var(--calm) var(--laid);
+}
+
+.choosing .whole {
+  font-size: 34px;
+  line-height: 46px;
+  letter-spacing: -0.004em;
+  text-wrap: balance;
+}
+
+.choosing .changes,
+.choosing .which {
+  font-size: 21px;
+  line-height: 32px;
+  color: var(--ink-2);
+}
+
+.choosing .changes button,
+.choosing .which button {
+  color: var(--ink-2);
+}
+
+.choosing .changes [aria-pressed='true'],
+.choosing .which [aria-pressed='true'] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.22em;
+}
+
+.choosing .read-small {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 0 20px;
+  font-size: 21px;
+  line-height: 33px;
+  color: var(--ink-2);
+}
+
+.choosing .read-small .photo {
+  width: 64px;
+  margin-top: 4px;
+}
+
+.choosing .lesson {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 16px 10px;
+  font-size: 19px;
+  line-height: 26px;
+}
+
+.choosing .which + .lesson {
+  margin-top: 14px;
+}
+
+.choosing .lesson li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.choosing .lesson button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 8px 0 9px;
+  border-bottom: 1.5px solid transparent;
+}
+
+.choosing .lesson [aria-pressed='true'] {
+  border-bottom-color: var(--accent);
+}
+
+.choosing .lesson [disabled] {
+  opacity: 0.4;
+}
+
+.choosing .refused {
+  font-size: 19px;
+  line-height: 28px;
+}
+
 /* ------------------------------------------------------------------------------------------- between the seasons --- */
 
-.between {
+.dig .between {
   position: absolute;
   inset: 0;
   z-index: 10;
@@ -329,7 +758,7 @@
   }
 }
 
-.between > div {
+.dig .between > div {
   display: grid;
   gap: 16px;
   width: min(38rem, 100% - 68px);
@@ -337,24 +766,39 @@
   padding-bottom: 8vh;
 }
 
-.between h1 {
+.dig .between h1 {
   font-size: 64px;
   line-height: 70px;
   letter-spacing: -0.012em;
   margin-left: -3px;
 }
 
-.between p {
+.dig .between p {
   font-size: 21px;
   line-height: 32px;
 }
 
-.between button {
-  justify-self: start;
+.dig .between .ways-on {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 2.2rem;
   margin-top: 18px;
   font-size: 19px;
   line-height: 28px;
+}
+
+.dig .between button {
   border-bottom: 1.5px solid currentColor;
+}
+
+.dig .between .less {
+  border-bottom-color: transparent;
+  color: var(--ink-2);
+}
+
+.dig .between button:hover {
+  text-decoration: none;
+  border-bottom-color: currentColor;
 }
 
 /* --------------------------------------------------------------------------------------------- narrow and touched --- */
@@ -366,16 +810,16 @@
     gap: 2px 20px;
     font-size: 15.5px;
   }
-  .line nav {
+  .dig > .line nav {
     gap: 4px 15px;
   }
-  .line nav a[aria-current]::after {
+  .dig > .line nav a[aria-current]::after {
     bottom: -10px;
   }
-  .line .on {
+  .dig > .line .on {
     gap: 16px;
   }
-  .purse .rest {
+  .dig .purse .rest {
     display: none;
   }
 }
@@ -386,67 +830,76 @@
     font-size: 15.5px;
     line-height: 23px;
   }
-  /* When it is and the way on, then the places, then what there is left. */
-  .line .when {
+  /* When it is and the way on, then the places, then what there is left and the other way on. */
+  .dig > .line .when,
+  .dig > .line .on {
     display: contents;
   }
-  .line .when a {
+  .dig > .line .when a {
     order: 1;
   }
-  .line .on {
+  .dig > .line .on .step {
+    position: relative;
+    order: 2;
+    margin-left: auto;
+  }
+  .dig > .line .on .less {
+    order: 5;
+    margin-left: auto;
+    font-size: 14.5px;
+  }
+  .dig > .line .on .refused {
+    order: 6;
+    width: 100%;
+  }
+  /* A way that stands alone stands beside the time. */
+  .dig > .line:not(:has(.on .step)) .less {
     order: 2;
   }
-  .line .on .step {
-    position: relative;
-  }
-  .line .on .step::after {
+  .dig > .line .on .step::after {
     content: '';
     position: absolute;
     inset: -9px -12px -5px;
   }
-  .line nav {
+  .dig > .line nav {
     order: 3;
-    width: 100%;
-    justify-content: space-between;
-    max-width: 24rem;
-    gap: 0 12px;
+    flex: 0 0 100%;
+    justify-content: flex-start;
+    gap: 0 28px;
     white-space: nowrap;
   }
-  .line nav a {
+  .dig > .line nav a {
     display: inline-block;
     padding: 5px 0;
   }
-  .line nav .the {
+  .dig > .line nav .the {
     display: none;
   }
-  .line nav a::first-letter {
+  .dig > .line nav a::first-letter {
     text-transform: uppercase;
   }
-  .line nav a[aria-current]::after {
+  .dig > .line nav a[aria-current]::after {
     bottom: 3px;
   }
-  .line nav a.new::before {
+  .dig > .line nav a.new::before {
     top: 15px;
     left: -8px;
   }
-  .purse .rest {
+  .dig > .line:not(:has(.on .less)) .purse .rest {
     display: inline;
   }
-  .line .purse,
-  .line .spoken-now {
+  .dig > .line .purse,
+  .dig > .line .spoken-now {
     order: 4;
     font-size: 14.5px;
   }
-  .line .spoken-now {
+  .dig > .line .spoken-now {
     order: 5;
     margin: 0 0 0 auto;
   }
   /* When there is no way on any more its place is free. */
-  .line:not(:has(.on .step)) .spoken-now {
+  .dig > .line:not(:has(.on .step)) .spoken-now {
     order: 2;
-  }
-  .line .less {
-    display: none;
   }
   .morning {
     display: block;
@@ -462,12 +915,45 @@
     font-size: 31px;
     line-height: 37px;
   }
-  .between h1 {
+  .dig .between h1 {
     font-size: 46px;
     line-height: 52px;
   }
-  .between p {
+  .dig .between p {
     font-size: 19px;
+    line-height: 29px;
+  }
+}
+
+@media (max-width: 560px) {
+  .dig > .line nav {
+    justify-content: space-between;
+    gap: 0 12px;
+  }
+  .post {
+    min-height: 0;
+    padding: 30px 24px 44px;
+  }
+  .post header {
+    margin-bottom: 30px;
+  }
+  .choosing .begun {
+    display: block;
+  }
+  .choosing .lead {
+    text-align: left;
+  }
+  .choosing .begun > ul > li {
+    padding-left: 1.4rem;
+  }
+  .choosing .whole {
+    font-size: 27px;
+    line-height: 37px;
+  }
+  .choosing .many,
+  .choosing .sentences,
+  .choosing .to-read {
+    font-size: 18.5px;
     line-height: 29px;
   }
 }

@@ -56,56 +56,25 @@
   transition: color var(--quick);
 }
 
-.under-it li button:hover {
+.under-it li button:hover,
+.under-it .unread button {
   color: var(--ink);
+}
+
+/* The same mark as at the places of the line above in which something has happened. */
+.under-it .unread::before {
+  content: '';
+  position: absolute;
+  left: 44px;
+  top: 15px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cinnabar);
 }
 
 .under-it .date {
   color: var(--ink-3);
-}
-
-.post {
-  position: relative;
-  min-height: 27rem;
-  padding: 50px 56px 68px;
-  background: var(--sheet);
-  box-shadow: 0 0 1px rgb(28 34 32 / 0.5), 0 -8px 26px -12px rgb(28 34 32 / 0.4), 0 22px 44px -30px rgb(28 34 32 / 0.5);
-  font-size: 19px;
-  line-height: 30px;
-  animation: drawn-out var(--calm) var(--laid);
-  outline: none;
-}
-
-@keyframes drawn-out {
-  from {
-    transform: translateY(-18px);
-  }
-}
-
-.post header {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  column-gap: 2rem;
-  margin-bottom: 44px;
-}
-
-.post h2 {
-  font: inherit;
-}
-
-.post header .no {
-  text-align: right;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-
-.post header .date {
-  grid-column: 2;
-  text-align: right;
-  color: var(--ink-2);
-}
-
-.post > p {
-  text-wrap: pretty;
 }
 
 /* An office: a line left free between the paragraphs, as a machine does it. */
@@ -220,6 +189,15 @@
 .printing .or-not {
   grid-column: 2;
   color: var(--ink-3);
+}
+
+.printing .what-for {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  font-size: 17px;
+  line-height: 26px;
+  text-wrap: pretty;
 }
 
 .printing .whole {
@@ -376,6 +354,8 @@
   .letters {
     display: flex;
     flex-direction: column;
+    /* Centred, what is higher than the window would lie above its edge, where nobody can get. */
+    justify-content: flex-start;
     align-items: stretch;
     gap: 46px;
     padding: 30px max(24px, calc(50vw - 19rem)) 70px;
@@ -399,15 +379,10 @@
   .answers-to-them {
     padding: 0 10px;
   }
-  .post,
   .from-family.post,
   .from-reader.post,
   .from-rival.post {
-    min-height: 0;
     padding: 30px 24px 44px;
-  }
-  .post header {
-    margin-bottom: 30px;
   }
   .from-rival.post {
     font-size: 19.5px;
@@ -415,6 +390,9 @@
   }
   .under-it button:not(.older) {
     padding-inline: 24px;
+  }
+  .under-it .unread::before {
+    left: 12px;
   }
   .under-it .older {
     margin-left: 24px;

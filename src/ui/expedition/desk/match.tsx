@@ -44,8 +44,20 @@ function lay(): void {
 }
 
 export const same = (a: Hold | undefined, b: Hold | undefined): boolean => a?.word === b?.word && a?.c.known === b?.c.known && a?.c.mound === b?.c.mound;
-export function pointAt(x: Hold | undefined): void {
+
+/** So high is the panel of what would follow, at the foot of the card: above it something of the list must be left, on a phone as well. */
+const panel = (card: Element | null = document.querySelector('.word-card')): number => Math.round(Math.min(330, Math.max(170, 0.39 * (card?.clientHeight ?? innerHeight))));
+/**
+ * Whether the panel would lie over the word that is pointed at. Then it comes only when one takes hold of the word: one that is
+ * covered as soon as the pointer comes near cannot be clicked at all.
+ */
+const under = signal(false);
+export const panelOpen = computed((): boolean => trying.value !== undefined && !(under.value && held.value === undefined));
+
+export function pointAt(x: Hold | undefined, row?: Element): void {
+  const card = row?.closest('.word-card');
   batch(() => {
+    under.value = !!row && !!card && row.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom - panel(card);
     over.value = x;
     lay();
   });
@@ -87,16 +99,21 @@ export function Laid({ word, c, written, plain }: { word: string; c: Candidate; 
   const x: Hold = { word, c };
   const on = same(held.value, x);
   const el = useRef<HTMLLIElement>(null);
-  // The panel below takes room from the list: what one took hold of stays in sight.
-  useEffect(() => void (on && el.current?.scrollIntoView({ block: 'nearest' })), [on]);
+  // The panel below takes room from the list: what one took hold of, or came to with the keys, stays in sight.
+  const inSight = (): void => el.current?.scrollIntoView({ block: 'nearest' });
+  useEffect(() => void (on && inSight()), [on]);
   return (
     <li ref={el} class={`laid${on ? ' held' : ''}${written ? ' written-down' : ''}${illLaid(c) ? ' ill' : ''}`}>
       <button
         type="button"
         aria-pressed={on}
-        onPointerMove={(e) => pointing(e) && !same(over.peek(), x) && pointAt(x)}
+        onPointerMove={(e) => pointing(e) && !same(over.peek(), x) && pointAt(x, e.currentTarget)}
         onPointerLeave={(e) => e.pointerType === 'mouse' && pointAt(undefined)}
-        onFocus={(e) => (e.currentTarget as HTMLElement).matches(':focus-visible') && pointAt(x)}
+        onFocus={(e) => {
+          if (!(e.currentTarget as HTMLElement).matches(':focus-visible')) return;
+          pointAt(x);
+          requestAnimationFrame(inSight);
+        }}
         onBlur={() => pointAt(undefined)}
         onClick={() => (on ? writeHeld('pencil') : hold(x))}
       >
@@ -180,7 +197,7 @@ export function Follows() {
   const was = s.weights.find((y) => y.what === w?.w.what)?.found;
   const on = held.value !== undefined && same(held.value, x);
   return (
-    <div class="follows" aria-live="polite">
+    <div class="follows" aria-live="polite" style={{ height: `${panel()}px` }}>
       <div class="so">
         <p>
           {f.fresh === 0 ? 'No sign gets a new sound' : `${upper(count(f.fresh, 'sign'))} ${f.fresh === 1 ? 'gets' : 'get'} a sound`}

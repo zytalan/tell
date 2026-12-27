@@ -11,7 +11,7 @@ import { format, point } from '../../router.ts';
 import { Drawn, SignSheet } from '../house/signs.tsx';
 import { Photograph } from '../photograph.tsx';
 import { desk, lookAtDesk } from '../play.ts';
-import { count, named, nameOf, Sentence, taken, typeset, upper } from '../words.tsx';
+import { count, named, nameOf, Sentence, taken, typeset, upper, withNames } from '../words.tsx';
 import { hundred } from './chances.ts';
 import { Curves } from './curve.tsx';
 import { Heart } from './heart.tsx';
@@ -197,7 +197,7 @@ function Question({ v, r, no }: Page & { no: number }) {
   );
 }
 
-function Signs({ r }: Page) {
+function Signs({ v, r }: Page) {
   useEffect(() => void lookAtDesk().catch(() => undefined), []);
   const d = desk.value;
   const [other, setOther] = useState(false);
@@ -260,7 +260,7 @@ function Signs({ r }: Page) {
                   </td>
                   <td>
                     {typeset(w.means)}
-                    {w.gloss && w.gloss !== w.means && <span class="thought"> (you: {typeset(w.gloss)})</span>}
+                    {w.gloss && w.gloss !== w.means && <span class="thought"> (you: {typeset(withNames(w.gloss, v))})</span>}
                   </td>
                 </tr>
               ))}
@@ -290,7 +290,9 @@ function Country({ v, r }: Page) {
     <>
       <Verso>
         <h2>The country</h2>
-        <p class="lead-in">What the towns are called today, and what they were called when people lived in them.</p>
+        <p class="lead-in">
+          What the towns are called today, and what they were called when people lived in them. The years are counted from before there were fields; you came in the year {r.house.born + v.speaker.who.age}.
+        </p>
         <ul class="then-and-now">
           {r.chronicle.map((c) => (
             <li key={c.mound} class={c.mound === mound ? 'on' : undefined}>
@@ -305,7 +307,7 @@ function Country({ v, r }: Page) {
       </Verso>
       <Recto>
         <p class="running">
-          {nameOf(v.mounds[mound]!)}, from above{elsewhere.size > 0 && `. ${upper(count(elsewhere.size, 'layer'))} cannot have lain where you had ${elsewhere.size === 1 ? 'it' : 'them'}`}
+          {nameOf(v.mounds[mound]!)}, from above.{elsewhere.size > 0 && ` ${upper(count(elsewhere.size, 'layer'))}, marked at the edge, cannot have lain where you had ${elsewhere.size === 1 ? 'it' : 'them'}.`}
         </p>
         <ol class="years-of">
           {town.layers.map((l, i) => (
@@ -362,8 +364,7 @@ function Papers({ v, r }: Page) {
         <ul class="fates">
           {r.fates.map((f, i) => (
             <li key={i}>
-              {/* The engine counts mounds; whoever has dug in them calls them by their names. */}
-              <p>{typeset(f.text.replace(/\bmound (\d+)\b/g, (all, no: string) => (v.mounds[Number(no) - 1] ? nameOf(v.mounds[Number(no) - 1]!) : all)))}</p>
+              <p>{typeset(withNames(f.text, v))}</p>
               <p class="where">For the {NTH[v.questions.findIndex((q) => q.no === f.question)] ?? 'same'} question</p>
             </li>
           ))}
@@ -386,7 +387,8 @@ function TheHouse({ v, r }: Page) {
           {born}
           {died !== undefined ? ` – ${died}` : ''}
         </p>
-        <p class="opening-words">{typeset(who.about)}</p>
+        {/* Name and age as at the first meeting: here they stand above. */}
+        <p class="opening-words">{typeset(upper(who.about.replace(/^[^,]+, [^,]+, /, '')))}</p>
         {leavings?.letter && (
           <div class="the-letter">
             <SignSheet lines={leavings.letter.lines} called="The sheet in the old signs" />
@@ -418,6 +420,9 @@ function Left({ v, r }: Page) {
             </a>
           </p>
         )}
+        <p class="stays-open">
+          Others lie on the <a href={format({ page: 'title' })}>first page</a>.
+        </p>
       </Verso>
       <Recto>
         <p class="running">What lay on the desk</p>

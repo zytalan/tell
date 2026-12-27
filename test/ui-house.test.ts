@@ -12,7 +12,7 @@ import { curve, dugMost, misplaced, planOf, spokeIn, turns } from '../src/ui/exp
 import { askedBefore, heartOf, inShort, noted, sentence, winters } from '../src/ui/expedition/house/asking.ts';
 import { pagesOf } from '../src/ui/expedition/house/book.tsx';
 import { further, lasts, rowsOf, upTo, type Part } from '../src/ui/expedition/house/scene.ts';
-import { headOf, howSure, inPrint, pile, SURE } from '../src/ui/expedition/letters/letters.ts';
+import { headOf, howSure, inPrint, onTop, pile, SURE, unread } from '../src/ui/expedition/letters/letters.ts';
 import { typeset } from '../src/ui/expedition/words.tsx';
 import { format, parse } from '../src/ui/router.ts';
 
@@ -167,6 +167,15 @@ describe('letters', () => {
     expect(pile(letters, undefined).top?.id).toBe(3);
     expect(pile(letters, 1)).toMatchObject({ top: { id: 1 }, under: [{ id: 0 }, { id: 2 }, { id: 3 }] });
     expect(pile([], undefined)).toEqual({ top: undefined, under: [] });
+  });
+  it('are read from the office on, and after that what is left of the same spring', () => {
+    expect(onTop(letters, new Set())).toBe(2);
+    expect(onTop(letters, new Set([2]))).toBe(3);
+    expect(onTop(letters, new Set([2, 3]))).toBe(1);
+    expect(onTop(letters, new Set([1, 2, 3]))).toBe(2);
+    expect(unread(letters, new Set([2])).map((l) => l.id)).toEqual([1, 3]);
+    expect(onTop([], new Set())).toBeUndefined();
+    expect(unread([], new Set())).toEqual([]);
   });
   it('are answered as surely as one says', () => {
     for (const [x, words] of SURE) expect(howSure(x)).toBe(words);

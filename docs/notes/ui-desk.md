@@ -42,8 +42,18 @@ pencil, take back, pencil again.
 | `along.ts`, `rows.tsx`, `rows.css` | the sheet "as pupils learnt them": state and keys; the row, its pieces, what lies beside it |
 | `signs.tsx`, `lists.tsx`, `laws.tsx`, `order.tsx`, `student.tsx` | the other sheets |
 | `keys.ts`, `index.tsx`, `desk.css` | keyboard; the page, the light, the drawer of the phone; the look |
-| `plain.tsx` | small things the end of the game uses too |
+| `sheets.tsx` | the names of the sheets and what each is for, in one sentence: the only help there is |
 
+- **Where to begin.** The sheets are called Texts, Signs, Words, Told words, Sound laws, Layers, Student. What each is for is said in one line, over the
+  pointer at its name and, as long as hardly a sign has a value, in the list "What lies where" beside the texts (`sheets.tsx`). In the first autumn
+  the state of things begins with what was brought and what one can do with it (`Brought` in `index.tsx`). While the signs are being sorted the page
+  says so in the place of the text, without an empty plate beside it (`Sorting`).
+- **How the row is found.** The deed that gives most is to lay a verse of the last speaker under the signs that pupils had to write. Three ways lead
+  there: "As pupils learnt them" in the state of things (`SchoolRow` in `things.tsx`), which names the pieces and every verse heard so far; the
+  notebook in the house, which says of a verse that it is kept at the desk; and the sheet *Signs*, "as pupils learnt them". The page says that
+  what is learnt in a row is often learnt with a verse, and no more: whether these two belong together nobody knows before they fit.
+- **The table of told words** is wider than any page once four notebooks have come. Its first column and its head stay where they are, and
+  `Sideways` says how many lists lie to the right and leads there.
 - **Writing shows at once.** A line of the notebook is put into the page's own copy of the `DeskView` and sent to the engine behind it, in
   turn. Fetching the desk again would cost 70 ms and more (7.7 MB). Only what changes signs or pieces (merge, split, join) waits: 0.3 s.
 - **Trying** (`trial`, `tried`) lies over the notebook: all that reads `belief` shows would-be values in the accent colour.

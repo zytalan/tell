@@ -492,7 +492,7 @@ function Aim({ v, m, shown, win, at }: { v: View; m: MoundView; shown: Shown; wi
           <rect x={a} y={foot - 9} width={b - a} height={22} class="grab" />
           <path d={`M${(a + b) / 2 - 11} ${foot}h22M${(a + b) / 2 - 4} ${foot + 5}l4 4.5l4 -4.5`} class="handle" />
           <text x={b + 7} y={foot - 5} class="how-deep">
-            {goal === undefined ? 'to the ground' : `${goal.toFixed(1)} m`}
+            {goal === undefined ? 'to untouched ground' : `${goal.toFixed(1)} m`}
           </text>
         </g>
       )}

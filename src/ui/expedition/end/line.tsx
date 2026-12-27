@@ -64,7 +64,7 @@ export function DrawnOut({ at, shows, label, means, onDraw, onLeave }: Props) {
 /** The line itself, also where nothing can be drawn any more. */
 export const Length = ({ at, shows }: { at: number; shows: number }) => (
   <span class="length" aria-hidden="true">
-    <span class="ink" style={{ width: `${100 * at}%` }}>
+    <span class="drawn-line" style={{ width: `${100 * at}%` }}>
       <span class="nr">{shows}</span>
     </span>
   </span>

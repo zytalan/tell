@@ -144,10 +144,10 @@ export interface Readable {
   share: number;
 }
 
-/** Texts of which something can be said aloud, the ones that can be said best before the others. */
-export function readable(d: DeskView): Readable[] {
+/** Texts of which something can be said aloud, the ones that can be said best before the others: a text of a few words says little, however well one can read it. */
+export function readable(d: DeskView, enough = 6): Readable[] {
   const sounds = new Set(d.values.flatMap((x) => (x.value.t === 'sound' && x.value.form !== '' ? [x.type] : [])));
-  const worth = (r: Readable): number => r.share * Math.min(1, r.text.words.length / 6);
+  const worth = (r: Readable): number => r.share * Math.min(1, r.text.words.length / enough);
   return d.scripts
     .flatMap((s) =>
       s.texts.map((text) => {

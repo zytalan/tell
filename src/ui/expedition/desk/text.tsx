@@ -11,6 +11,7 @@ import { nameCase, scholar } from '../../../tongue/phon/index.ts';
 import { Hear } from '../../parts/hear.tsx';
 import { desk, view } from '../play.ts';
 import { pieceFrom, pieceName } from '../words.tsx';
+import { courseFor, layTogether, order } from './along.ts';
 import { keyOf, type Sum } from './corpus.ts';
 import { figureDrawn, Ink, reachOfInk } from './glyphs.tsx';
 import { beside } from './object.tsx';
@@ -176,6 +177,7 @@ function Odd({ s, t }: { s: ScriptView; t: Text }) {
 function TextOf({ d, s, t, alone }: { d: DeskView; s: ScriptView; t: Text; alone: boolean }) {
   const b = belief.value!;
   const c = corpusFor(s);
+  useEffect(() => layTogether(s), [s]);
   const no = c.texts.indexOf(t);
   const sums = sumsOfScript(s).get(no);
   const lines = linesOf(t);
@@ -193,6 +195,14 @@ function TextOf({ d, s, t, alone }: { d: DeskView; s: ScriptView; t: Text; alone
       </p>
       {takenFor(t.piece, t.block) && <p class="kind">{takenFor(t.piece, t.block)}</p>}
       <Odd key={`${t.piece}/${t.block}`} s={s} t={t} />
+      {courseFor(s)?.witnesses.some((w) => w.piece === t.piece && w.block === t.block) && (
+        <p class="of-the-row">
+          Nothing but signs, one after the other, as pupils write them.{' '}
+          <button type="button" class="link" onClick={() => ((order.value = 'row'), open({ sheet: 'signs', card: undefined }))}>
+            The whole row
+          </button>
+        </p>
+      )}
       <ol class="lines">
         {lines.map(({ line, words }) => (
           <li key={line}>

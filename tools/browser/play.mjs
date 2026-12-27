@@ -168,14 +168,16 @@ const summer = async (year) => {
 };
 
 const button = (name) => page.getByRole('button', { name, exact: true });
+/** On to the next season, whatever the step is called. */
+const onward = () => page.locator('.line .on button').last().click();
 
 /** What is asked in a winter: how the sentence goes on, and what is chosen then. A part of it in every winter, so that all come. */
 const ASK = [
   [/^about …$/, '.choosing .many button:not(.had)'],
   [/^for a story$/],
   [/^ask for nothing, and sit$/],
-  [/^what this is …$/, '.choosing .pictures .lesson button'],
-  [/ again$/],
+  [/^what a sign may show …$/, '.choosing .pictures .lesson button'],
+  [/^to hear once more /],
   [/^leave h.. a notebook and a pencil$/],
   [/^how one says …$/, '.choosing .sentences button:not(.had)'],
   [/^the (hills|rivers|stars|months|gods)/],
@@ -195,13 +197,13 @@ const winter = async (year) => {
     // The desk may still be being laid out: what is read and shown comes from there.
     await page.waitForFunction(() => !document.querySelector('.choosing .laying'), undefined, { timeout: 120000 }).catch(() => wrong.push(`winter ${year}: the tablets were never laid out`));
     // What has been asked for least, and what stands at the top of it.
-    const ends = await page.locator('.choosing .end').allInnerTexts();
+    const ends = await page.locator('.choosing .end').evaluateAll((all) => all.map((e) => `${/^to hear/.test(e.closest('li').textContent) ? 'to hear once more ' : ''}${e.innerText}`));
     const [how, then] = ASK.map((x, i) => [x, asked.get(i) ?? 0, i]).filter(([[a]]) => ends.some((e) => a.test(e))).sort((a, b) => a[1] - b[1] || a[2] - b[2])[0][0];
     const no = ASK.findIndex(([a]) => a === how);
     const name = ends.filter((e) => how.test(e))[(asked.get(no) ?? 0) % ends.filter((e) => how.test(e)).length];
     asked.set(no, (asked.get(no) ?? 0) + 1);
-    await page.locator('.choosing .end').getByText(name, { exact: true }).click();
-    if (then) for (let i = 0; i < (/what this is/.test(name) ? 4 : 1); i++) await page.locator(then).nth(Math.min(i, (await page.locator(then).count()) - 1)).click();
+    await page.locator('.choosing .end').nth(ends.indexOf(name)).click();
+    if (then) for (let i = 0; i < (/what a sign/.test(name) ? 4 : 1); i++) await page.locator(then).nth(Math.min(i, (await page.locator(then).count()) - 1)).click();
     if ((asked.get(no) ?? 0) === 1) await shot(`asked-${String(how).replace(/[^a-z]+/gi, '-').replace(/^-|-$/g, '')}`);
     const t = Date.now();
     await button('Go in').click();
@@ -258,7 +260,7 @@ const answers = async () => {
   if (await texts.count()) await texts.first().click();
   await page.locator('.last-aloud .read-out .step, .last-text .step').first().click({ timeout: 300000 });
   await page.waitForSelector('.between');
-  await page.locator('.between button').click();
+  await page.locator('.between button').last().click();
 };
 
 /** The book of the end, page by page. */
@@ -273,7 +275,7 @@ const last = async () => {
   }
 };
 
-const sheet = (name) => page.locator('.register nav button', { hasText: name }).click();
+const sheet = (name) => page.locator('.register nav').getByRole('button', { name, exact: true }).click();
 
 /** A piece of work for the student, on their sheet of the desk. */
 const student = async (what) => {
@@ -310,7 +312,8 @@ const decipher = async (year) => {
   await sheet('Texts');
   const away = page.locator('.in-hand .what button');
   if (await away.count()) await away.click();
-  const laid = page.locator('.word-card .laid:not(.ill) > button:first-child');
+  // A word that was written in another year is there already: touching it again writes nothing.
+  const laid = page.locator('.word-card .laid:not(.ill):not(.written-down) > button:first-child');
   const pictured = page.locator('.things .hold li:has(.sign-of):has(.word-of)');
   const signs = await pictured.evaluateAll((all) => all.map((li) => li.querySelector('.sign-of').dataset.s));
   for (const s of signs) {
@@ -334,8 +337,8 @@ const decipher = async (year) => {
     await page.waitForSelector('.things');
   }
   if (!(await laid.count())) {
-    for (const w of await page.locator('.things .place .word-of').evaluateAll((all) => all.map((x) => x.dataset.w))) {
-      await page.locator(`.things .place .word-of[data-w="${w}"]`).click();
+    for (const w of await page.locator('.things .at-home .word-of').evaluateAll((all) => all.map((x) => x.dataset.w))) {
+      await page.locator(`.things .at-home .word-of[data-w="${w}"]`).click();
       await page.waitForSelector('.word-card');
       const name = page.locator('.question button', { hasText: 'name of the place' });
       if (await name.count()) await name.click();
@@ -350,9 +353,11 @@ const decipher = async (year) => {
   await page.waitForSelector('.follows');
   await page.waitForTimeout(600);
   await shot(`word-tried-${year}`);
+  // The word may have a meaning already, from the sign it is written with.
+  const stood = await page.evaluate(() => document.querySelector('.word-card .matched')?.textContent ?? '');
   const t = Date.now();
   await page.locator('.hands-on button', { hasText: 'Pencil it in' }).click();
-  await page.waitForSelector('.word-card .matched');
+  await page.waitForFunction((was) => ![undefined, was].includes(document.querySelector('.word-card .matched')?.textContent), stood);
   (times['a word written'] ??= []).push(Date.now() - t);
   await page.mouse.move(700, 80);
   await page.waitForTimeout(400);
@@ -362,7 +367,7 @@ const decipher = async (year) => {
   await shot(`word-${year}`);
   // What was written can be taken back, and stands there again when it is written again.
   await page.keyboard.press('u');
-  await page.waitForFunction(() => !document.querySelector('.word-card .matched'), undefined, { timeout: 5000 }).catch(() => wrong.push(`year ${year}: ${word} could not be taken back`));
+  await page.waitForFunction((was) => (document.querySelector('.word-card .matched')?.textContent ?? '') === was, stood, { timeout: 5000 }).catch(() => wrong.push(`year ${year}: ${word} could not be taken back`));
   await laid.first().click();
   await page.locator('.hands-on button', { hasText: 'Pencil it in' }).click();
   await page.waitForTimeout(500);
@@ -370,7 +375,7 @@ const decipher = async (year) => {
 
 /** The sheets that nothing else has opened: every one of them has something on it, with a sign or a word in hand. */
 const leaf = async (year) => {
-  for (const name of ['Signs', 'Words', 'Told', 'Laws', 'Order', 'Texts']) {
+  for (const name of ['Signs', 'Words', 'Told words', 'Sound laws', 'Layers', 'Texts']) {
     await sheet(name);
     await page.waitForTimeout(250);
     if (!(await page.locator('.leaf h1').count())) wrong.push(`year ${year}: ${name} is empty`);
@@ -398,6 +403,8 @@ const row = async (year) => {
     await way.click();
     await page.waitForFunction(() => !document.querySelector('.signs-sheet .sorting'), undefined, { timeout: 60000 });
     (times['a row laid out'] ??= []).push(Date.now() - t);
+    // What can be laid beside it comes a moment later; in the first year there is nothing.
+    await page.waitForSelector('.along .step', { timeout: 3000 }).catch(() => undefined);
     const beside = page.locator('.along .which button');
     const many = await beside.count();
     for (let k = 0; k < Math.max(many, await page.locator('.along').count()); k++) {
@@ -439,14 +446,14 @@ const row = async (year) => {
 
 for (let year = 1; year <= years; year++) {
   await summer(year);
-  await page.locator('.between button').click();
+  await page.locator('.between button').last().click();
   await page.waitForSelector('main.desk, .page', { timeout: 60000 });
   const wait = Date.now();
   await page.waitForFunction(() => document.querySelector('main.desk') && !/being sorted/.test(document.querySelector('main.desk')?.textContent ?? ''), undefined, { timeout: 180000 });
   (times['the desk laid'] ??= []).push(Date.now() - wait);
   await student('Count the signs');
   await student('Try to read it');
-  const over = page.locator('.leaf button', { hasText: 'Take it all over' });
+  const over = page.locator('.leaf button', { hasText: /^Take (it )?over/ });
   if (await over.count()) await over.first().click();
   await page.waitForTimeout(300);
   await refused();
@@ -457,29 +464,29 @@ for (let year = 1; year <= years; year++) {
   await row(year);
   await refused();
   await shot(`desk-${year}`);
-  await page.locator('.dig .step').click();
+  await onward();
   await page.waitForSelector('.between');
-  await page.locator('.between button').click();
+  await page.locator('.between button').last().click();
   await page.waitForSelector('.house');
   await winter(year);
   await refused();
-  await page.locator('.dig .step').click();
+  await onward();
   await page.waitForSelector('.between');
-  await page.locator('.between button').click();
+  await page.locator('.between button').last().click();
   await page.waitForSelector('.printing .end');
   await spring(year);
   await refused();
   await shot(`letters-${year}`);
   if (year < years || years < 3) {
-    await page.locator('.dig .step').click();
+    await onward();
     await page.waitForSelector('.between', { timeout: 60000 });
     await page.waitForTimeout(300);
     await shot(`summer-${year + 1}`);
-    await page.locator('.between button').click();
+    await page.locator('.between button').last().click();
   } else {
     await page.getByText('Write that it is over').click();
     await page.waitForSelector('.between');
-    await page.locator('.between button').click();
+    await page.locator('.between button').last().click();
     await answers();
     await last();
   }

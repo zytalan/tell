@@ -17,7 +17,7 @@ export function orderOf(v: View, t: Pick<TeamView, 'how' | 'to'>): string {
   if (t.how === 'walk') return 'a walk over the mound';
   const what = t.how === 'square' ? 'the whole square' : 'a sounding';
   const to = t.to;
-  if (!to || to.t === 'ground') return `${what}, down to the ground`;
+  if (!to || to.t === 'ground') return `${what}, down to untouched ground`;
   if (to.t === 'metres') return `${what}, down to ${metres(to.metres)}`;
   return `${what}, down through layer ${numeralOf(v, to.layer)}`;
 }
@@ -142,7 +142,12 @@ export function Teams({ v, m }: { v: View; m?: MoundView }) {
           );
         })}
       </ul>
-      {!m && v.mounds.every((x) => x.pits.length === 0 && x.walked === 0) && v.teams.every((t) => t.state === 'waiting') && <p class="quiet first">They go to the mound that you choose, on the map or below.</p>}
+      {!m && v.year <= 2 && v.week === 0 && v.teams.some((t) => t.state === 'waiting') && (
+        <p class="quiet first">
+          {v.year === 1 && v.teams.every((t) => t.state === 'waiting') && 'They go to the mound that you choose, on the map or below. '}
+          In the first week of a summer the way there takes no time.
+        </p>
+      )}
       {short > 0 && v.money > 0 && (
         <p class="first short">
           There is money for {inWords(v.money)} of the {inWords(v.spending)} teams at work. Call {inWords(short)} off, and another week can pass.

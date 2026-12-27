@@ -1,6 +1,6 @@
 /** Two lists: the words of the texts, and the words one was told. */
 import { signal } from '@preact/signals';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { english } from '../../../desk/plain.ts';
 import type { KnownWord, MoundId, Source } from '../../../desk/types.ts';
 import type { Rhyme } from '../../../speaker/types.ts';
@@ -10,7 +10,7 @@ import { similarity } from '../../../tongue/phon/compare.ts';
 import { say, saying } from '../../parts/hear.tsx';
 import { ByHeart, HearAll } from '../heart.tsx';
 import { desk, view } from '../play.ts';
-import { byHeart, nameOf, upper } from '../words.tsx';
+import { byHeart, count, nameOf, upper } from '../words.tsx';
 import { courseFor, layTogether, order, pick } from './along.ts';
 import { endingsOf, typesOf, type WordCard } from './corpus.ts';
 import { Sign } from './glyphs.tsx';
@@ -23,6 +23,8 @@ import { Word } from './things.tsx';
 // ---------------------------------------------------------------------------------------------------------------
 // Words of the texts
 // ---------------------------------------------------------------------------------------------------------------
+
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 type By = 'often' | 'place' | 'ending';
 type Which = 'all' | 'figures' | 'open' | 'means';
@@ -121,7 +123,7 @@ export function WordsSheet() {
       <header>
         <h1>The words of script {s.name}</h1>
         <p class="quiet">
-          {c.list.length} different ones, {c.list.filter((w) => w.count === 1).length} of them only once.
+          {c.list.length} different ones, {c.list.filter((w) => w.count === 1).length} of them only once. Touch one to take it in hand.
         </p>
         <Choice label="Order" now={by.value} onpick={(x) => (by.value = x)} of={[['often', 'by how often they stand'], ['place', 'by place'], ['ending', 'by ending']]} />
         <Choice label="Which" now={which.value} onpick={(x) => (which.value = x)} of={[['all', 'all'], ['figures', 'beside figures'], ['open', 'read but not understood'], ['means', 'understood']]} />
@@ -179,6 +181,8 @@ interface Row {
 
 const ALIKE = 0.58;
 const told = signal<'kind' | 'az' | 'alike' | 'heart'>('kind');
+/** The sheet of told words will be open at what is said by heart. */
+export const turnToHeart = (): void => void (told.value = 'heart');
 const seek = signal('');
 
 /** Over a narrow column stands what tells one list from another. */
@@ -224,9 +228,54 @@ export function ToldSheet() {
         </p>
         <Choice label="Order" now={now} onpick={(x) => (told.value = x)} of={[['kind', 'by kind'], ['az', 'from a to z'], ['alike', 'only those alike'], ...(rhymes.length > 0 ? [['heart', 'what is said by heart'] as const] : [])]} />
         {now !== 'heart' && <input class="search" type="search" placeholder="A meaning or a sound" aria-label="Search the told words" value={seek.value} onInput={(ev) => (seek.value = ev.currentTarget.value)} />}
+        {now !== 'heart' && <Sideways of={lists.length} />}
       </header>
       {now === 'heart' ? <SaidByHeart rhymes={rhymes} /> : <TableOfWords lists={lists} rows={rows} now={now} />}
     </article>
+  );
+}
+
+/** How many lists lie off the right edge of the sheet, and the way to them and back. */
+function Sideways({ of }: { of: number }) {
+  const here = useRef<HTMLParagraphElement>(null);
+  const [hidden, setHidden] = useState(0);
+  const [away, setAway] = useState(false);
+  // On a narrow page the table goes sideways by itself, otherwise the whole sheet does.
+  const goes = (): HTMLElement | undefined => {
+    const leaf = here.current?.closest<HTMLElement>('.leaf');
+    return [leaf?.querySelector<HTMLElement>('.told-table'), leaf].find((x): x is HTMLElement => !!x && x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflowX === 'auto');
+  };
+  useEffect(() => {
+    const leaf = here.current!.closest<HTMLElement>('.leaf')!;
+    const look = (): void => {
+      const x = goes();
+      const edge = x ? x.getBoundingClientRect().right : Infinity;
+      setHidden([...leaf.querySelectorAll('.told-table .top > :not(:first-child)')].filter((h) => h.getBoundingClientRect().right > edge + 24).length);
+      setAway((x?.scrollLeft ?? 0) > 8);
+    };
+    const watch = new ResizeObserver(look);
+    watch.observe(leaf);
+    // Scrolling does not rise from where it happens, but it can be caught on its way down.
+    leaf.addEventListener('scroll', look, { capture: true, passive: true });
+    look();
+    return () => {
+      watch.disconnect();
+      leaf.removeEventListener('scroll', look, { capture: true });
+    };
+  }, [of]);
+  const go = (left: number): void => goes()?.scrollTo({ left, behavior: calm.matches ? 'instant' : 'smooth' });
+  return (
+    <p class="sideways" ref={here} hidden={hidden === 0 && !away}>
+      {hidden > 0 ? (
+        <button type="button" class="link" onClick={() => go(1e5)}>
+          {upper(count(hidden, 'more list'))} to the right
+        </button>
+      ) : (
+        <button type="button" class="link" onClick={() => go(0)}>
+          Back to the first lists
+        </button>
+      )}
+    </p>
   );
 }
 

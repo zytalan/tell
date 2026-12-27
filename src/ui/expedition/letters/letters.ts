@@ -34,6 +34,19 @@ export function pile(all: readonly LetterView[], top: number | undefined): { top
   return { top: on, under: all.filter((l) => l !== on) };
 }
 
+/** The letters of the last spring that have not lain on top yet. */
+export const unread = (all: readonly LetterView[], had: ReadonlySet<number>): LetterView[] => all.filter((l) => l.year === all.at(-1)!.year && !had.has(l.id));
+
+/**
+ * Which letter lies on top when one comes to the table: of those that have not been read the Institute's, for it says what the
+ * summer can cost, or else the newest. When all have been read, it is the Institute's that one comes back for.
+ */
+export function onTop(all: readonly LetterView[], had: ReadonlySet<number>): number | undefined {
+  const left = unread(all, had);
+  const of = left.length > 0 ? left : unread(all, new Set());
+  return (of.find((l) => l.from === 'institute') ?? of.at(-1))?.id;
+}
+
 /** What has been in print, year by year. */
 export function inPrint(v: Pick<View, 'published'>): { year: number; papers: View['published'] }[] {
   const out: { year: number; papers: View['published'] }[] = [];

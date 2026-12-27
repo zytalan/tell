@@ -27,6 +27,12 @@ export function Curves({ house, sex }: { house: Reveal['house']; sex: 'm' | 'f' 
   const y = (n: number): string => `${(100 - (100 * n) / top).toFixed(2)}%`;
   // Where the line begins near its height the two numbers stand on both sides of it.
   const steep = most > start * 1.05 && (peak - first) / (last - first) < 0.14;
+  // A line that rises runs through what stands above its beginning: then the number stands below it, or below the ground if the line begins there.
+  const rises = steep || spokeIn(points, first + 0.08 * (last - first)) > start * 1.05;
+  const low = start / most < 0.3;
+  // To the left of its place the line is higher: these words stand above the highest that lies below them, also where the page is narrow.
+  const behind = alone !== undefined && (alone - from) / (to - from) > 0.6;
+  const above = alone === undefined ? 0 : behind ? spokeIn(points, alone - 0.36 * (to - from)) : 1;
   const she = sex === 'f' ? 'she' : 'he';
   return (
     <div class="curves">
@@ -36,7 +42,9 @@ export function Curves({ house, sex }: { house: Reveal['house']; sex: 'm' | 'f' 
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             <path d={curve(points, first, last, most, false)} />
           </svg>
-          <span class={`at-first${steep ? ' under' : ''}`} style={{ top: `${100 - (100 * start) / most}%` }}>{thousands(start)}</span>
+          <span class={`at-first${rises ? ' under' : ''}`} style={{ top: rises && low ? '100%' : `${100 - (100 * start) / most}%` }}>
+            {thousands(start)}
+          </span>
           {most > start * 1.05 && (
             <span class="at-most" style={{ left: `${(100 * (peak - first)) / (last - first)}%`, top: '0', ...(steep ? { transform: 'none' } : {}) }}>
               {thousands(most)}
@@ -55,9 +63,12 @@ export function Curves({ house, sex }: { house: Reveal['house']; sex: 'm' | 'f' 
             {spokeIn(points, born)} when {she} was born
           </span>
           {alone !== undefined && (
-            <span class={`mark${parseFloat(x(alone)) > 60 ? ' back' : ''}`} style={{ left: x(alone), top: y(1) }}>
-              one, from {alone} on
-            </span>
+            <>
+              <span class={`mark${behind ? ' back' : ''}`} style={{ left: x(alone), top: y(above) }}>
+                one, from {alone} on
+              </span>
+              {behind && <i class="down" style={{ left: x(alone), top: y(above), bottom: `${((100 * 1) / top).toFixed(2)}%` }} />}
+            </>
           )}
           {died !== undefined && (
             <span class="mark none back" style={{ left: x(died), top: '100%' }}>

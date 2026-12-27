@@ -15,7 +15,7 @@ export function Where({ m, lies }: { m: MoundView; lies: number }) {
   const least = Math.max(1, 2.2 / one);
   return (
     <svg class="where-it-lay" width={Math.max(w * one, 20)} height={Math.max(h * one, 20)} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
-      <path class="mound" d={rows.map(([x, y, n]) => `M${x - x0} ${y - y0}h${n}v1h${-n}z`).join('')} />
+      <path class="whole" d={rows.map(([x, y, n]) => `M${x - x0} ${y - y0}h${n}v1h${-n}z`).join('')} />
       <path
         class="dug"
         d={m.pits

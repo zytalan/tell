@@ -9,7 +9,7 @@ import { isOn, lineThrough } from '../mound/line.ts';
 import { Order } from '../mound/order.tsx';
 import { Plan } from '../mound/plan.tsx';
 import { adding, clear, plan } from '../mound/state.ts';
-import { firstSquare, summit } from '../mound/start.ts';
+import { firstSquare, peak, summit } from '../mound/start.ts';
 import { Teams } from '../teams.tsx';
 import { HearHer } from '../voice.tsx';
 import { listed, nameOf, taken } from '../words.tsx';
@@ -104,11 +104,14 @@ function Hill({ m }: { m: MoundView }) {
     return [`M0 ${h}${line.map((z, i) => `L${((i + 0.5) * ACROSS).toFixed(2)} ${(h - z * UP).toFixed(2)}`).join('')}L${(line.length * ACROSS).toFixed(2)} ${h}Z`, line.length * ACROSS, h];
   }, [m.relief]);
   return (
-    <svg class="hill" width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${m.height.toFixed(0)} metres high`}>
+    <svg class="hill" width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${peak(m).toFixed(0)} metres high`}>
       <path d={d} />
     </svg>
   );
 }
+
+/** The square in which a team is at work, or was last. */
+const lastDug = (v: View, m: MoundView): SquareNo | undefined => v.teams.find((t) => t.state !== 'waiting' && t.mound === m.id && t.square !== undefined && t.square >= 0)?.square ?? m.pits.at(-1)?.square;
 
 /** A mound beside the map: what is known of it, its plan, and the order to a team. */
 function Card({ v, m, at }: { v: View; m: MoundView; at: Digging }) {
@@ -133,7 +136,9 @@ function Card({ v, m, at }: { v: View; m: MoundView; at: Digging }) {
     if (!isOn(m, line, q)) setLine(lineThrough(m, q, line.along));
   };
   const about = askedAbout(v, m);
-  const there = format({ page: 'dig', seed: at.seed, place: 'mound', mound: m.no, line, square, ...(at.game === undefined ? {} : { game: at.game }) });
+  // Whoever goes there without having pointed at anything wants to see what has been dug, and not the square that would be next.
+  const seen = asked ?? lastDug(v, m) ?? square;
+  const there = format({ page: 'dig', seed: at.seed, place: 'mound', mound: m.no, line: asked === undefined ? lineThrough(m, seen, line.along) : line, square: seen, ...(at.game === undefined ? {} : { game: at.game }) });
   return (
     <aside class="card" aria-label={nameOf(m)}>
       <p class="back">
@@ -144,12 +149,20 @@ function Card({ v, m, at }: { v: View; m: MoundView; at: Digging }) {
         <span title={taken(m.name)}>{nameOf(m)}</span> <HearHer say={[m.name]} what={nameOf(m)} />
       </h1>
       <p class="quiet">
-        Mound {m.no}, {Math.round(m.km)} km from the house. {about.length > 0 && `${about.length === 1 ? 'Question' : 'Questions'} ${listed(about.map(String))} ${about.length === 1 ? 'asks' : 'ask'} about it. `}
+        Mound {m.no}, {m.km < 0.5 ? 'beside the house' : `${Math.round(m.km)} km from the house`}. {about.length > 0 && `${about.length === 1 ? 'Question' : 'Questions'} ${listed(about.map(String))} ${about.length === 1 ? 'asks' : 'ask'} about it. `}
         {soFar(v, m)}
       </p>
-      {m.pits.length === 0 && <Walked v={v} m={m} />}
-      <Plan v={v} m={m} line={line} square={square} onsquare={choose} online={setLine} />
+      <Plan
+        {...{ v, m, line, square }}
+        onsquare={choose}
+        online={(l) => {
+          setAsked(square);
+          setLine(l);
+        }}
+      />
       <Order v={v} m={m} square={square} />
+      {/* What can be done stands above what can be read: on a low window the card is longer than the page. */}
+      {m.pits.length === 0 && <Walked v={v} m={m} />}
     </aside>
   );
 }

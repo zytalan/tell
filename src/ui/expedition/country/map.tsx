@@ -23,6 +23,8 @@ const SIGN = 1.4;
 const HOUSE = -1;
 /** A map as broad as a telephone has no room for twelve names. */
 const NARROW = 620;
+/** From one flag to the next. */
+const FLAG = 15;
 
 interface Mark {
   id: number;
@@ -69,8 +71,8 @@ type Box = readonly [number, number, number, number];
 const lies = (a: Box, b: Box): number => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 
 /**
- * On which side of its hill every name stands. Each takes the side that costs least: not on another name, not on another hill, not
- * out of the picture, and, with nothing else against it, where it stood before. A name that is in the way of another moves once
+ * On which side of its hill every name stands. Each takes the side that costs least: not on another name, not on another hill (nor on
+ * what stands there: boxes after those of the hills are in everybody's way), not out of the picture, and, with nothing else against it, where it stood before. A name that is in the way of another moves once
  * more, so that a hill between others does not go without room only because it had its turn last.
  *
  * After the eight sides for the name come the same eight for the number alone, which costs `short`: on a narrow map a number that
@@ -151,7 +153,13 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
     const shown = spots.filter(inSight);
     const side = lettered(
       shown.map((s) => ({ last: sides.current.get(s.k.id) ?? -1, boxes: [false, true].slice(0, s.k.no > 0 ? 2 : 1).flatMap((short) => SIDES.map((x): Box => (([a, b, c, d]) => [a + s.x, b + s.y, c + s.x, d + s.y] as const)(beside(s.k, x, short).box))) })),
-      shown.map((s) => [s.x - s.k.sign.left - 1, s.y - s.k.sign.up - 1, s.x + s.k.sign.right + 1, s.y + s.k.sign.down + 1]),
+      [
+        ...shown.map((s): Box => [s.x - s.k.sign.left - 1, s.y - s.k.sign.up - 1, s.x + s.k.sign.right + 1, s.y + s.k.sign.down + 1]),
+        ...shown.flatMap((s): Box[] => {
+          const flags = s.k.id === HOUSE ? 0 : now.current.v.teams.filter((t) => t.mound === s.k.id).length;
+          return flags === 0 ? [] : [[s.x - ((flags - 1) / 2) * FLAG - 1, s.y - s.k.sign.up - 17, s.x + ((flags - 1) / 2) * FLAG + 14, s.y - s.k.sign.up]];
+        }),
+      ],
       Math.max(4, left - 20),
       Math.min(w - 4, w - right + 20),
       w < NARROW ? 45 : 400,
@@ -261,10 +269,10 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
               onClick={() => m && pick(m)}
             >
               <path class="tie" />
-              {m ? <rect class="reach" x={-k.sign.left - 5} y={-k.sign.up - 5} width={k.sign.left + k.sign.right + 10} height={k.sign.up + k.sign.down + 10} /> : <path class="house" d="M-6 6V-2L0 -8L6 -2V6ZM-1.6 6V1.4H1.6V6" />}
+              {m ? <rect class="reach" x={-k.sign.left - 5} y={-k.sign.up - 5} width={k.sign.left + k.sign.right + 10} height={k.sign.up + k.sign.down + 10} /> : <path class="roof" d="M-6 6V-2L0 -8L6 -2V6ZM-1.6 6V1.4H1.6V6" />}
               {m && <path class="strokes" d={k.sign.d} />}
               {teams.map((t, i) => (
-                <g key={t.team} class={`flag${t.state === 'on the way' ? ' coming' : t.state === 'waiting' ? ' idle' : ''}`} transform={`translate(${(i - (teams.length - 1) / 2) * 15} ${-k.sign.up + 3})`}>
+                <g key={t.team} class={`flag${t.state === 'on the way' ? ' coming' : t.state === 'waiting' ? ' idle' : ''}`} transform={`translate(${(i - (teams.length - 1) / 2) * FLAG} ${-k.sign.up + 3})`}>
                   <path d="M0 0V-19" />
                   <path class="cloth" d="M0 -19h12.5v8.6h-12.5z" />
                   <text x="6.2" y="-11.6" text-anchor="middle">
