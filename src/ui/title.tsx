@@ -9,6 +9,7 @@ import type { TitlePlate } from '../../tools/commands/plate.ts';
 import type { Saved } from '../game/types.ts';
 import { Games, PLACES, type Game } from '../worker/play/games.ts';
 import { game, openGame } from './expedition/play.ts';
+import { nowhere } from './frame.ts';
 import { Plate } from './parts/plate.tsx';
 import { isReady } from './ready.ts';
 import { go } from './router.ts';
@@ -200,13 +201,14 @@ function Under({ of: g, act }: { of: Game; act?: () => void }) {
   );
 }
 
-/** How long one waits for a world, which depends on whether it came with the page. */
+/** How long one waits for a world, which depends on whether it came with the page, and whether the browser keeps what it has made. */
 function wait(): string {
   const ready = OFFERED.filter((w) => isReady(w.seed)).map((w) => w.seed);
-  if (ready.length === 0) return 'The first time it takes a minute or two to grow.';
-  if (ready.length === OFFERED.length) return 'The words offered here are ready. One of your own takes a minute or two to grow.';
+  const long = `takes a minute or two to grow${nowhere ? '' : ' the first time'}.`;
+  if (ready.length === 0) return `It ${long}`;
+  if (ready.length === OFFERED.length) return `Those offered here have grown already. One from a word of your own ${long}`;
   const names = ready.length === 1 ? ready[0]! : `${ready.slice(0, -1).join(', ')} and ${ready.at(-1)!}`;
-  return `The ${ready.length === 1 ? 'word' : 'words'} ${names} ${ready.length === 1 ? 'is' : 'are'} ready. Any other takes a minute or two to grow.`;
+  return `${ready.length === 1 ? `The world ${names} has` : `The worlds ${names} have`} grown already. Any other ${long}`;
 }
 
 /** One of them is marked, as with a pencil: that is the one the two ways above lead into. */

@@ -15,9 +15,9 @@ export interface Beginning {
   stage: string;
   frac: number;
   note: string;
-  /** The stage that is not being made but unpacked. */
+  /** The stage that is not being made but unpacked, now or last. */
   taking?: string;
-  /** The year the making of the languages has come to. */
+  /** The year the making of the languages has come to, if they are made. */
   year?: number;
   count?: Count;
   laid: boolean;
@@ -76,7 +76,7 @@ function hear(m: FromPlay): void {
     waiting.delete(m.id);
     return;
   }
-  if (m.t === 'wants') return bring(m, (back) => line().postMessage(back));
+  if (m.t === 'wants') return bring('expedition', m, (back) => line().postMessage(back));
   const now = beginning.peek();
   if (!now || now.seed !== m.seed) return;
   switch (m.t) {

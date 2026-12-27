@@ -235,6 +235,22 @@ function thinned(without: readonly Form[], made: readonly Form[], affix: Form, s
 const VOTERS = 36;
 const FEW = 10;
 
+/**
+ * When the words of a list of living words came up. While a language is followed its lists last for generations, and one
+ * after the other asks them for the old words in them; a list that is made anew takes its years along when it goes.
+ */
+const birthsIn = new WeakMap<readonly LexemeId[], Int32Array>();
+
+function birthsOf(speech: Speech, ids: readonly LexemeId[]): Int32Array {
+  let births = birthsIn.get(ids);
+  if (!births) {
+    births = new Int32Array(ids.length);
+    for (let i = 0; i < ids.length; i++) births[i] = speech.born(ids[i]!);
+    birthsIn.set(ids, births);
+  }
+  return births;
+}
+
 /** Common words that were there before a year: of the right class, and if they are too few, of others. */
 function elders(speech: Speech, kind: Kind, before: number, many = VOTERS): readonly LexemeId[] {
   const d = desk(speech);
@@ -246,9 +262,12 @@ function elders(speech: Speech, kind: Kind, before: number, many = VOTERS): read
     if (pos !== kind && found.length >= many / 3) break;
     const ids = speech.living(pos);
     let births = d.births.get(pos);
-    // Worth its while only when several markers are looked into.
-    if (!births && d.elders.size > 1) d.births.set(pos, (births = Int32Array.from(ids, (id) => speech.born(id))));
-    for (let i = 0; i < ids.length && found.length < many; i++) if ((births ? births[i]! : speech.born(ids[i]!)) <= before) found.push(ids[i]!);
+    if (!births) {
+      births = birthsOf(speech, ids);
+      // Once several markers have been looked into, the years stay as they are until the desk is cleared.
+      if (d.elders.size > 1) d.births.set(pos, births);
+    }
+    for (let i = 0; i < ids.length && found.length < many; i++) if (births[i]! <= before) found.push(ids[i]!);
   }
   out = found;
   d.elders.set(key, out);
@@ -484,8 +503,8 @@ export function several(speech: Speech, id: LexemeId): { form: Form; morph: Lexe
 /** Common words that were there before a year, the ones by which it can be heard what has become of a marker. */
 export const eldersOf = elders;
 
-/** An old word with some markers, all of which it has lived to see bound, as it is now. */
-export function replay(speech: Speech, kind: Kind, id: LexemeId, links: readonly Link[]): Form {
+/** Old words with some markers, all of which they have lived to see bound, as they are now. */
+export function replay(speech: Speech, kind: Kind, ids: readonly LexemeId[], links: readonly Link[]): Form[] {
   const start = links.reduce((y, l) => Math.min(y, l.fused), Infinity);
-  return derive(speech, kind, [speech.form(id, start)], start, links, speech.year)[0]!;
+  return derive(speech, kind, ids.map((id) => speech.form(id, start)), start, links, speech.year);
 }

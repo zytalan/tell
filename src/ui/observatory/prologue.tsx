@@ -6,7 +6,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { FilmModel } from '../../worker/queries/atlas.ts';
 import { opening } from '../client.ts';
 import { spaced, yearText } from '../numbers.ts';
-import { bringing, onItsWay, UNPACKING } from '../ready.ts';
+import { onItsWay, sentFor, UNPACKING } from '../ready.ts';
 import { calm } from '../settings.ts';
 import { STAGE_ORDER } from '../stages.ts';
 import { film, spokenAt, year } from './state.ts';
@@ -24,11 +24,12 @@ export function Prologue() {
   const o = opening.value;
   const f = film.value;
   const goal = f ? reached(f) : 0;
-  const [y, setY] = useState(f?.dawn ?? 0);
+  const fresh = o?.fresh ?? false;
+  const [y, setY] = useState<number>();
 
   // The stage reports every hundred years; the year on the page runs evenly after it, and never backwards.
   useEffect(() => {
-    if (!f) return undefined;
+    if (!f || !fresh) return undefined;
     if (calm.matches) {
       setY(goal);
       return undefined;
@@ -36,37 +37,34 @@ export function Prologue() {
     let frame = 0;
     let last = performance.now();
     const step = (t: number): void => {
-      setY((was) => {
-        const from = Math.max(was, f.dawn);
-        const next = from + (goal - from) * Math.min(1, (t - last) / 420) + (goal > from ? 0.2 : 0);
-        last = t;
-        return Math.max(from, Math.min(goal, next));
-      });
+      const passed = Math.max(0, t - last);
+      last = t;
+      setY((was = f.dawn) => (was >= goal ? was : Math.min(goal, was + (goal - was) * Math.min(1, passed / 420) + 0.2)));
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [f, goal]);
+  }, [f, fresh, goal]);
 
-  const now = Math.round(f ? Math.min(y, goal) : y);
+  const now = Math.round(y ?? f?.dawn ?? 0);
   useEffect(() => {
-    if (f && opening.peek()?.fresh) year.value = now;
-  }, [now, f]);
+    if (f && fresh) year.value = now;
+  }, [now, fresh, f]);
 
-  if (!o?.fresh) return <p class="prologue quiet">{o ? taken(o.seed, o.known.length) : '\u00a0'}</p>;
+  if (!fresh) return <p class={`prologue quiet${o?.known.length ? '' : ' soon'}`}>{o ? taken(o.seed, o.known.length) : '\u00a0'}</p>;
   return (
     <div class="prologue" aria-live="off">
       <p class="year">{f ? yearText(now) : '\u00a0'}</p>
       <p class="spoken">{f ? `Languages spoken: ${spokenAt(f, now)}` : '\u00a0'}</p>
-      <p class="note">{!f ? noteOf() : o.event?.stage === 'scripts' ? 'Now the signs that they wrote with are being drawn' : annals(f, now)}</p>
+      <p class="note">{!f ? noteOf() : o?.event?.stage === 'scripts' ? 'Now the signs that they wrote with are being drawn' : annals(f, now)}</p>
     </div>
   );
 }
 
 /** What becomes of a world that need not be made. */
 function taken(seed: string, known: number): string {
-  if (known === 0 && bringing.value?.seed !== seed) return 'Looking for the world on the shelf';
-  return onItsWay(seed) ?? UNPACKING[STAGE_ORDER[known] ?? ''] ?? 'Unfolding the map';
+  if (known === STAGE_ORDER.length) return 'Unfolding the map';
+  return onItsWay(seed) ?? (known > 0 || sentFor(seed) ? UNPACKING : 'Looking for the world on the shelf');
 }
 
 /** What the first two stages are doing, in their own numbers. */

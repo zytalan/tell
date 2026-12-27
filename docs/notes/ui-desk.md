@@ -81,7 +81,11 @@ pencil, take back, pencil again.
   there is nothing else: a first autumn has ten of them, and they hid the three that one can work on.
 - **Pairs** (`DeskView.pairs`): a value holds for all signs beside each other (`fellowsOf`, `valued`), as in the engine.
 - Contract: `Action` `value` and `equate` have an optional `hand` (ink if missing), so that a player can write in pencil too.
-- On a phone (up to 760 px) all is one page under each other, and the card a drawer with three heights. Sizes of the signs in the text are
+- **On a phone** (up to 760 px, `NARROW`) the three columns lie behind each other, each one press away wherever one is in a text. The sheet has
+  the page. The dark hangs over it as a blind (`Lintel`, `unfolded` in `object.tsx`): pulled down it shows the object and the strip of all pieces, pulled
+  up its lower edge stays, with a stamp of the piece and the two angles to the piece before and the next. Pulling the text up puts it away, and so
+  does a word taken in hand. From below comes the drawer: with nothing in hand its edge says "The state of things" (`Sill`), with a card or a verse
+  it has four heights (`STOPS`); its handle is pulled, or touched to go one height up. Sizes of the signs in the text are
   chosen from the width of the window (`room` in `text.tsx`), which knows the columns of `desk.css`.
 
 ## Times

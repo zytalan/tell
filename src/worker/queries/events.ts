@@ -371,12 +371,37 @@ export function causes(t: Teller, e: HEvent): Part {
   return { t: 'chain', head: 'What led to it', links: behind.sort((a, b) => a.x.year - b.x.year || a.x.id - b.x.id).map(({ x, d }) => link(t, x, d)) };
 }
 
-/** What came of it, or the weightiest of that; `told` is what the sheet has said already. */
+/** Years within which a thing may be said to go back to another at several removes. */
+export const REACH = 120;
+
+/** Everything that came of an event, and over how many steps. */
+export function consequences(w: World, e: HEvent): Map<HEvent, number> {
+  const out = new Map<HEvent, number>();
+  let edge = [e];
+  for (let k = 1; k <= 6 && edge.length > 0; k++) {
+    const next: HEvent[] = [];
+    for (const x of edge)
+      for (const y of effectsOf(w, x.id))
+        if (y !== e && !out.has(y) && (k === 1 || y.year <= e.year + REACH)) {
+          out.set(y, k);
+          next.push(y);
+        }
+    edge = next;
+  }
+  return out;
+}
+
+/** What came of it at once, and where that is little, what came of that; `told` is what the sheet has said already. */
 export function effects(t: Teller, e: HEvent, told: readonly HEvent[] = []): Part {
-  const after = effectsOf(t.world, e.id).filter((x) => !told.includes(x));
+  const after = [...consequences(t.world, e)].map(([x, d]) => ({ x, d })).filter(({ x }) => !told.includes(x));
   if (after.length === 0) return { t: 'prose', head: 'What came of it', text: [['Nothing further that anybody could have pointed to.']] };
-  const chosen = [...after].sort((a, b) => b.weight - a.weight || a.id - b.id).slice(0, 10).sort((a, b) => a.year - b.year || a.id - b.id);
-  return { t: 'chain', head: after.length > chosen.length ? `What came of it, the ${chosen.length} weightiest of ${after.length}` : 'What came of it', links: chosen.map((x) => link(t, x, 1)) };
+  const near = after.filter(({ d }) => d === 1);
+  const chosen = [...after].sort((a, b) => Number(b.d === 1) - Number(a.d === 1) || b.x.weight - a.x.weight || a.x.id - b.x.id).slice(0, 10);
+  const all = near.length > chosen.length ? near.length : after.length;
+  return {
+    t: 'chain', head: all > chosen.length ? `What came of it, the ${chosen.length} weightiest of ${all}` : 'What came of it',
+    links: chosen.sort((a, b) => a.x.year - b.x.year || a.x.id - b.x.id).map(({ x, d }) => link(t, x, d)),
+  };
 }
 
 const UNCAUSED: Partial<Record<HEvent['t'], string>> = {

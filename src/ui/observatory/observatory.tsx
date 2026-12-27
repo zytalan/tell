@@ -22,6 +22,8 @@ import { Time } from './time.tsx';
 
 /** A narrow page that is high enough has the key of the map under the globe (see the end of style.css), and so much room for it. */
 const KEYED = '(max-aspect-ratio: 1/2)';
+/** On a page that is one column the words under the globe have no room, and the link to the first sheet says itself what it is for. */
+const COLUMN = '(max-width: 760px)';
 const KEY_HIGH = 106;
 
 const LAYER_NAMES: Record<Layer, string> = {
@@ -63,6 +65,10 @@ export function Observatory({ seed }: { seed: string }) {
   const century = Math.floor(y / 100) * 100;
   const dark = night();
   const river = a.page === 'observe' && a.on === 'river';
+  const [begun, setBegun] = useState(false);
+  useEffect(() => {
+    if (open) setBegun(true);
+  }, [open !== undefined]);
 
   // The globe takes a moment to draw: whoever goes straight to the river does not wait for it. Once it is there it stays.
   const wanted = useRef(false);
@@ -146,8 +152,10 @@ export function Observatory({ seed }: { seed: string }) {
       const sheeted = at && open !== undefined;
       if (window.innerWidth <= 760) globe.setInset({ left: 0, right: 0, ...(sheeted ? { top: 62, bottom: window.innerHeight * 0.46 - 10 } : between()) }, true);
       // With a sheet beside it the globe would run under the list of layers and the links.
-      else globe.setInset(sheeted ? { left: 150, right: (window.innerWidth <= 1100 ? 440 : 520) + 12, top: 58, bottom: 12 } : { left: 60, right: 60, top: below(), bottom: 10 }, true);
+      else globe.setInset(sheeted ? { left: 150, right: (window.innerWidth <= 1100 ? 440 : 520) + 12, top: Math.max(58, under()), bottom: 12 } : { left: 60, right: 60, top: below(), bottom: 10 }, true);
     };
+    /** Beside a sheet the links may need two lines. */
+    const under = (): number => (document.querySelector('.hands')?.getBoundingClientRect().bottom ?? 0) - host.current!.getBoundingClientRect().top + 6;
     /** The globe takes all the height there is, unless the links would then lie on it. */
     const below = (): number => {
       const page = host.current!.getBoundingClientRect();
@@ -258,7 +266,7 @@ export function Observatory({ seed }: { seed: string }) {
               Look up
             </button>
             {a.page === 'observe' && <a href={format(river ? { page: 'observe', seed, year: y } : { page: 'observe', seed, on: 'river', year: y })}>{river ? 'The globe' : 'The river of languages'}</a>}
-            {a.page === 'observe' && open?.kind !== 'world' && <a href={format(toSheet(a, 'world', 0))}>About this world</a>}
+            {a.page === 'observe' && open?.kind !== 'world' && <a href={format(toSheet(a, 'world', 0))}>{!begun && window.matchMedia(COLUMN).matches ? 'Where to begin' : 'About this world'}</a>}
             {river ? (
               back.value && (
                 <button type="button" onClick={back.value}>

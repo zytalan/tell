@@ -132,9 +132,15 @@ function Aloud({ v, d, of, onBack }: { v: View; d: DeskView; of: ReturnType<type
     const to = over ? page.current?.querySelector('footer') : begins.has(come) ? [...page.current!.querySelectorAll('.come')].at(-1) : undefined;
     to?.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'instant' : 'smooth' });
   }, [come, over]);
+  // The button that was pressed to come here is gone: the text has the focus, and when it has been read what can be done next.
+  useEffect(() => {
+    const now = document.activeElement;
+    if (now && now !== document.body && now !== page.current) return;
+    (over && !busy.peek() ? page.current?.querySelector<HTMLElement>('.verdict .step') : page.current)?.focus({ preventScroll: true });
+  }, [over]);
   let k = 0;
   return (
-    <article class="last-aloud" aria-label="The last text" ref={page}>
+    <article class="last-aloud" aria-label="The last text" ref={page} tabIndex={-1}>
       <div class="said" onClick={() => setCome(total)}>
         {lines.map((l, i) => (
           <p key={i}>

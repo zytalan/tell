@@ -63,7 +63,7 @@ export function townSheet(t: Teller, id: SettlementId): SheetModel {
     });
 
   parts.push(annals(t, 'What happened there', events, 9));
-  if (s.abandoned >= 0) parts.push({ t: 'later', head: 'What is left of it', ask: { query: 'voices', args: { about: 'town', id } } });
+  parts.push({ t: 'later', head: 'What is left of it', ask: { query: 'voices', args: { about: 'town', id } } });
   const place = placeOf(w, [s.cell], 1100);
   return { kind: 'town', id, title: t.town(id).text, said: t.ipa(form), ...(meaningOf(form) ? { means: meaningOf(form)! } : {}), opening, parts, ...(place ? { place } : {}), life: [s.founded, last] };
 }

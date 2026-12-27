@@ -152,37 +152,51 @@ function accented(rng: Rng, form: Form, t: Phonotactics): Form {
 
 const WEAKEST = segs('ə ɨ ɯ ɐ i e u a o');
 
-const table = <T>(m: Map<T, number>, compare: (a: T, b: T) => number): Weighted<T> => [...m].sort((a, b) => b[1] - a[1] || compare(a[0], b[0]));
 const byText = (a: Form, b: Form): number => (a < b ? -1 : a > b ? 1 : 0);
 const byNumber = (a: number, b: number): number => a - b;
-const add = <T>(m: Map<T, number>, k: T, w = 1): void => void m.set(k, (m.get(k) ?? 0) + w);
+/** The commonest first; of two that are equally common the one with the lower number. */
+const byWeight = (a: readonly [id: number, w: number], b: readonly [id: number, w: number]): number => b[1] - a[1] || a[0] - b[0];
+const table = (m: Map<Form, number>): Weighted<Form> => [...m].sort((a, b) => b[1] - a[1] || byText(a[0], b[0]));
+const add = (m: Map<Form, number>, k: Form): void => void m.set(k, (m.get(k) ?? 0) + 1);
+
+/** The sounds of a tally by id, in ascending order, with their numbers. */
+function counted(tally: Uint32Array): [id: number, n: number][] {
+  const out: [number, number][] = [];
+  for (let id = 0; id < tally.length; id++) if (tally[id]! > 0) out.push([id, tally[id]!]);
+  return out;
+}
 
 /** How often a pair is seen compared with chance, pulled towards 1 where there is little to go by. */
-function ratios(pairs: Map<number, number>, left: Map<number, number>, right: Map<number, number>, total: number): Record<number, Record<number, number>> {
+function ratios(pairs: Uint32Array, left: Uint32Array, right: Uint32Array, total: number): Record<number, Record<number, number>> {
   const out: Record<number, Record<number, number>> = {};
-  for (const [a, na] of [...left].sort((x, y) => x[0] - y[0])) {
-    const row: Record<number, number> = {};
-    for (const [b, nb] of [...right].sort((x, y) => x[0] - y[0])) {
+  const seconds = counted(right);
+  for (const [a, na] of counted(left)) {
+    let row: Record<number, number> | undefined;
+    for (const [b, nb] of seconds) {
       const chance = (na * nb) / total;
-      const f = ((pairs.get(a * 256 + b) ?? 0) + 0.7) / (chance + 0.7);
-      if (f < 0.75 || f > 1.35) row[b] = f > 4 ? 4 : f;
+      const f = (pairs[a * 256 + b]! + 0.7) / (chance + 0.7);
+      if (f < 0.75 || f > 1.35) (row ??= out[a] = {})[b] = f > 4 ? 4 : f;
     }
-    if (Object.keys(row).length > 0) out[a] = row;
   }
   return out;
 }
+
+// Tallies of `learn`, by sound and by pair of sounds; cleared at the beginning of each lesson.
+const FIRST = new Uint32Array(256);
+const INNER = new Uint32Array(256);
+const LAST = new Uint32Array(256);
+const ANYWHERE = new Uint32Array(256);
+const ONSET = new Uint32Array(256);
+const VOWEL_VOWEL = new Uint32Array(256 * 256);
+const ONSET_VOWEL = new Uint32Array(256 * 256);
+const TONE = new Uint32Array((TONE_MASK >> TONE_SHIFT) + 1);
 
 /** The habits of a language as they show in its words. */
 export function learn(forms: readonly Form[], stress: StressRule): Phonotactics {
   const starts = new Map<Form, number>();
   const middles = new Map<Form, number>();
   const ends = new Map<Form, number>();
-  const vowels = [new Map<number, number>(), new Map<number, number>(), new Map<number, number>()] as const;
-  const all = new Map<number, number>();
-  const onsets = new Map<number, number>();
-  const vv = new Map<number, number>();
-  const cv = new Map<number, number>();
-  const tones = new Map<number, number>();
+  for (const t of [FIRST, INNER, LAST, ANYWHERE, ONSET, VOWEL_VOWEL, ONSET_VOWEL, TONE]) t.fill(0);
   const lengths: number[] = [];
   const accent: number[] = [];
   let toned = 0;
@@ -200,22 +214,21 @@ export function learn(forms: readonly Form[], stress: StressRule): Phonotactics 
       const c = f.charCodeAt(i);
       if ((c & 0x80) === 0) continue;
       const v = c & SEG_MASK;
-      const cluster = f.slice(from, i);
-      add(k === 0 ? starts : middles, cluster);
-      add(vowels[k === 0 ? 0 : k === n - 1 ? 2 : 1], v);
-      add(all, v);
+      add(k === 0 ? starts : middles, f.slice(from, i));
+      (k === 0 ? FIRST : k === n - 1 ? LAST : INNER)[v]!++;
+      ANYWHERE[v]!++;
       nVowels++;
       if (before) {
-        add(vv, before * 256 + v);
+        VOWEL_VOWEL[before * 256 + v]!++;
         nPairs++;
       }
-      const onset = lastCode(cluster);
-      if (onset) {
-        add(onsets, onset);
-        add(cv, onset * 256 + v);
+      if (i > from) {
+        const onset = f.charCodeAt(i - 1) & SEG_MASK;
+        ONSET[onset]!++;
+        ONSET_VOWEL[onset * 256 + v]!++;
       }
       const tone = (c & TONE_MASK) >> TONE_SHIFT;
-      add(tones, tone);
+      TONE[tone]!++;
       if (tone > 0) toned++;
       if ((c & STRESS_BIT) !== 0) {
         while (accent.length < n - k) accent.push(0);
@@ -227,24 +240,25 @@ export function learn(forms: readonly Form[], stress: StressRule): Phonotactics 
     }
     add(ends, f.slice(from));
   }
-  const vowelTable = (m: Map<number, number>): Weighted<number> => {
+  const all = counted(ANYWHERE);
+  const vowelTable = (tally: Uint32Array): Weighted<number> => {
     // Every vowel of the language may turn up anywhere, if rarely, unless this place has vowels enough to show that it may not.
-    const seen = [...m.values()].reduce((a, b) => a + b, 0);
-    const mixed = new Map(m);
-    if (seen < 60) for (const [v, w] of all) add(mixed, v, (w / Math.max(1, nVowels)) * 8);
-    return table(mixed, byNumber);
+    let seen = 0;
+    for (const n of tally) seen += n;
+    if (seen >= 60) return counted(tally).sort(byWeight);
+    return all.map(([v, w]): [number, number] => [v, tally[v]! + (w / Math.max(1, nVowels)) * 8]).sort(byWeight);
   };
-  const endTable = table(ends, byText);
+  const endTable = table(ends);
   const open = endTable.find(([f]) => f === '')?.[1] ?? 0;
-  const fill = WEAKEST.find((v) => (all.get(v) ?? 0) > 0.04 * nVowels) ?? table(all, byNumber)[0]?.[0] ?? seg('a');
+  const fill = WEAKEST.find((v) => ANYWHERE[v]! > 0.04 * nVowels) ?? all.slice().sort(byWeight)[0]?.[0] ?? seg('a');
   return {
-    starts: table(starts, byText),
-    middles: table(middles, byText),
+    starts: table(starts),
+    middles: table(middles),
     ends: endTable,
-    vowels: [vowelTable(vowels[0]), vowelTable(vowels[1]), vowelTable(vowels[2])],
-    follow: ratios(vv, all, all, Math.max(1, (nVowels * nVowels) / Math.max(1, nPairs))),
-    after: ratios(cv, onsets, all, Math.max(1, nVowels)),
-    tones: toned > 0.3 * nVowels ? table(tones, byNumber).filter(([t]) => t > 0) : [],
+    vowels: [vowelTable(FIRST), vowelTable(INNER), vowelTable(LAST)],
+    follow: ratios(VOWEL_VOWEL, ANYWHERE, ANYWHERE, Math.max(1, (nVowels * nVowels) / Math.max(1, nPairs))),
+    after: ratios(ONSET_VOWEL, ONSET, ANYWHERE, Math.max(1, nVowels)),
+    tones: toned > 0.3 * nVowels ? counted(TONE).sort(byWeight).filter(([t]) => t > 0) : [],
     lengths,
     stress,
     accent: accent.length > 0 ? accent : [0, 1],
@@ -289,16 +303,39 @@ function hear(id: number, consonants: readonly number[], vowels: readonly number
   return id < 0x80 ? nearest(id, consonants) : nearest(id, vowels);
 }
 
+/** The sequences and sounds of a language, against which every foreign word is held. */
+interface Native {
+  starts: ReadonlySet<Form>;
+  middles: ReadonlySet<Form>;
+  ends: ReadonlySet<Form>;
+  consonants: readonly number[];
+  vowels: readonly number[];
+}
+
+const natives = new WeakMap<Phonotactics, Native>();
+
+function nativeTo(t: Phonotactics): Native {
+  let n = natives.get(t);
+  if (!n) {
+    const forms = (list: Weighted<Form>): Set<Form> => new Set(list.map(([f]) => f));
+    n = {
+      starts: forms(t.starts),
+      middles: forms(t.middles),
+      ends: forms(t.ends),
+      consonants: [...new Set([...t.starts, ...t.middles, ...t.ends].flatMap(([f]) => [...f].map((c) => c.charCodeAt(0) & SEG_MASK)))].sort(byNumber),
+      vowels: [...new Set(t.vowels.flatMap((l) => l.map(([v]) => v)))].sort(byNumber),
+    };
+    natives.set(t, n);
+  }
+  return n;
+}
+
 /**
  * A foreign word in native mouths: every sound becomes the nearest one the language has, sequences it does not have are
  * broken up or cut, and the word gets a native accent.
  */
 export function adapt(form: Form, t: Phonotactics): Form {
-  const startSet = new Set(t.starts.map(([f]) => f));
-  const middleSet = new Set(t.middles.map(([f]) => f));
-  const endSet = new Set(t.ends.map(([f]) => f));
-  const consonants = [...new Set([...t.starts, ...t.middles, ...t.ends].flatMap(([f]) => [...f].map((c) => c.charCodeAt(0) & SEG_MASK)))].sort(byNumber);
-  const vowels = [...new Set(t.vowels.flatMap((l) => l.map(([v]) => v)))].sort(byNumber);
+  const { starts: startSet, middles: middleSet, ends: endSet, consonants, vowels } = nativeTo(t);
   if (vowels.length === 0) return form;
 
   // Sounds.

@@ -2,7 +2,7 @@
 import { render } from 'preact';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { hrefOf, subject, Words } from '../src/ui/parts/thing.tsx';
-import { address, amend, format, go, listen, parse, toSheet, type Address } from '../src/ui/router.ts';
+import { address, amend, format, go, listen, parse, partOf, toSheet, withoutSheet, type Address } from '../src/ui/router.ts';
 import { pack, unpack } from '../src/worker/pack.ts';
 import { rich } from '../src/worker/queries/rich.ts';
 
@@ -15,6 +15,7 @@ describe('addresses', () => {
     ['#/observe/a/world', { page: 'observe', seed: 'a', sheet: { kind: 'world', id: 0 } }],
     ['#/observe/a/river', { page: 'observe', seed: 'a', on: 'river' }],
     ['#/observe/a/river/language/44?year=5000&say=wolf', { page: 'observe', seed: 'a', on: 'river', sheet: { kind: 'language', id: 44 }, year: 5000, say: 'wolf' }],
+    ['#/observe/a/language/44?year=5000&part=the-row-of-signs-still-said', { page: 'observe', seed: 'a', sheet: { kind: 'language', id: 44 }, year: 5000, part: 'the-row-of-signs-still-said' }],
     ['#/observe/a%20seed%2Fwith%3Fmarks', { page: 'observe', seed: 'a seed/with?marks' }],
   ];
   it('are written and read the same way', () => {
@@ -35,6 +36,12 @@ describe('addresses', () => {
     const at: Address = { page: 'observe', seed: 'a', on: 'river', year: 3000, say: 'wolf' };
     expect(toSheet(at, 'language', 7)).toEqual({ ...at, sheet: { kind: 'language', id: 7 } });
     expect(toSheet(at, 'town', 7, 3100)).toEqual({ page: 'observe', seed: 'a', year: 3100, sheet: { kind: 'town', id: 7 } });
+  });
+  it('forget the part one had come for as soon as one goes on', () => {
+    const at: Address = { page: 'observe', seed: 'a', year: 3000, sheet: { kind: 'language', id: 7 }, part: partOf('The row of signs, still said') };
+    expect(format(toSheet(at, 'town', 7))).toBe('#/observe/a/town/7?year=3000');
+    expect(format(withoutSheet(at))).toBe('#/observe/a?year=3000');
+    expect(parse('#/observe/a/town/7?part="]')).toEqual({ page: 'observe', seed: 'a', sheet: { kind: 'town', id: 7 } });
   });
   it('leave no trace in the history while the year runs', () => {
     const stop = listen();

@@ -3,6 +3,8 @@
  * nothing that nobody has seen, and that what is asked of a rule is so.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { rowsOf } from '../src/desk/index.ts';
+import { words as inWords } from '../src/text/english.ts';
 import * as kit from './fixtures/game.ts';
 import type { Action, Expedition, Found, Outcome, Table, View } from './fixtures/game.ts';
 
@@ -206,10 +208,31 @@ describe('the letters', () => {
         continue;
       }
       const sent = /telegraphed: ([^.]*)\./.exec(wire.text)![1]!;
-      expect(wire.text.toLowerCase()).toContain(`${kit.inFigures(sent.split(' ').length)} words`);
+      expect(wire.text.toLowerCase()).toContain(`${inWords(sent.split(' ').length)} words`);
       // He names mounds on which the water came down in the winter that has just gone by.
       for (const name of wire.said ?? []) expect(t.mounds.some((m) => m.name === name && kit.cloudburst(t, m, l.year + 1))).toBe(true);
     }
+    // What he sends when nobody pays for it any more: how many mounds they have left alone.
+    const shut = v.mounds.filter((m) => m.pits.length === 0).length;
+    const last = mine.at(-1)!.text.map((x) => x.text).join(' ');
+    expect(last).toContain(shut === 0 ? 'NO MOUND LEFT' : shut === 1 ? 'ONE MOUND WE NEVER TOUCHED' : `${inWords(shut).toUpperCase()} MOUNDS WE NEVER TOUCHED`);
+  });
+});
+
+describe('the student', () => {
+  it('says of pupils only what can be counted', () => {
+    const { actions } = g.save();
+    const x = new kit.Expedition(t, actions.slice(0, actions.findLastIndex((a) => a.t === 'student')));
+    let told = 0;
+    for (const { script } of x.desk.scripts) {
+      if (!x.do({ t: 'student', task: 'counts', script }).ok) continue;
+      const on = new Set(rowsOf(x.desk.evidence, x.desk.scripts.find((s) => s.script === script)!.texts, script)[0]?.from.map((f) => f.piece)).size;
+      const said = x.view.student.done.at(-1)!.why.find((w) => w.includes('hardly one of them twice'));
+      expect(said === undefined).toBe(on < 2);
+      if (said) expect(said).toContain(`on ${on} pieces`);
+      told++;
+    }
+    expect(told).toBeGreaterThan(0);
   });
 });
 

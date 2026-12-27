@@ -48,6 +48,9 @@ Order: `docs/spec/ui-house.md`. This file says what stands where, why, and what 
   after 2.6 s of nothing. Nothing sounds there, and the switch of the voice is gone.
 - The paper goes dark in 0.9 s when one enters and back when one leaves (`data-dusk` on the root element, `evening` in `settings.ts`).
 
+- On a phone the sentence has one column, its ends under its beginning, also in print (`.or-not`). A sentence that was completed at the end of a long
+  list is brought into sight, with "Go in" under it.
+
 ## Letters (`letters/`)
 
 - `letters.ts` (pure): head of a letter, the pile, how sure in words. Number and date of the Institute are counted from its letters;

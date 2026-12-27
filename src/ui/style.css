@@ -526,7 +526,7 @@ button:hover:not([disabled]) {
   flex: none;
 }
 
-.under {
+.observatory .under {
   position: absolute;
   left: 232px;
   bottom: calc(var(--ruler) + 24px);
@@ -538,16 +538,16 @@ button:hover:not([disabled]) {
   transition: opacity var(--quick);
 }
 
-.under.none {
+.observatory .under.none {
   opacity: 0;
 }
 
-.under a {
+.observatory .under a {
   pointer-events: auto;
   color: var(--ink);
 }
 
-.under .lettering:not(:empty) + p {
+.observatory .under .lettering:not(:empty) + p {
   margin-top: 5px;
 }
 
@@ -1058,10 +1058,51 @@ button:hover:not([disabled]) {
   line-height: 25px;
 }
 
-.stories h3 {
+.stories li h3 {
   font-size: 19px;
   line-height: 25px;
-  margin-bottom: 2px;
+  color: var(--ink);
+  margin: 0 0 2px;
+}
+
+/* A boring through a mound: the column stands left of the words, as high as they are. */
+.boring {
+  position: relative;
+  padding-left: 96px;
+}
+
+.boring > svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+
+.boring text {
+  font: 400 11px var(--letter);
+  font-variant-numeric: lining-nums;
+  fill: var(--ink-2);
+}
+
+.boring .ash {
+  fill: var(--ink);
+}
+
+/* Ash is black by day and by night. */
+:root[data-paper='night'] .boring .ash {
+  fill: var(--plate);
+}
+
+.boring .over rect {
+  fill: var(--accent);
+}
+
+.boring .rows li:first-child {
+  border-top: 0;
+}
+
+.boring .rows .left {
+  min-width: 0;
 }
 
 .more {
@@ -1133,13 +1174,13 @@ button:hover:not([disabled]) {
 }
 
 /* Two things side by side. */
-.beside {
+table.beside {
   width: 100%;
   border-collapse: collapse;
 }
 
-.beside th,
-.beside td {
+table.beside th,
+table.beside td {
   padding: 5px 14px 6px 0;
   border-bottom: 1px solid var(--rule);
   font-weight: 400;
@@ -1148,12 +1189,12 @@ button:hover:not([disabled]) {
   overflow-wrap: anywhere;
 }
 
-.beside tbody th {
+table.beside tbody th {
   width: 6.4rem;
   color: var(--ink-2);
 }
 
-.beside + p {
+table.beside + p {
   margin-top: 12px;
 }
 
@@ -1334,16 +1375,19 @@ button:hover:not([disabled]) {
 
 /* ------------------------------------------------------------------------------------------- narrow and touched --- */
 
-@media (max-width: 1100px) {
-  .observatory {
-    --sheet-width: 440px;
-  }
-  /* Beside a sheet there is no room for all of it in one line. */
+/* Beside a sheet there is no room for all the links in one line. */
+@media (max-width: 1300px) {
   .with-sheet .hands {
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0 18px;
     left: 230px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .observatory {
+    --sheet-width: 440px;
   }
   .sheet .slip,
   .sheet .body {
@@ -1464,7 +1508,7 @@ button:hover:not([disabled]) {
     top: 26%;
   }
   .key,
-  .under,
+  .observatory .under,
   .with-sheet .layers,
   .with-sheet .hands {
     display: none;

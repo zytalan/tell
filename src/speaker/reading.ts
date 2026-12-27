@@ -128,6 +128,9 @@ export function reading(t: Telling, asked: Extract<Asked, { t: 'reading' }>): vo
     return out.join(' ').replace(/(\.\.\. )+\.\.\./g, '...');
   };
 
+  /** A line that breaks off needs no full stop after it. */
+  const aloudLine = (l: readonly Aloud[]): string => `> ${aloud(l)}.`.replace(/\.{4}$/, '...');
+
   let silent = 0;
   let gaps = false;
   for (let i = 0; i < asked.lines.length && t.lines.length < 17; i++) {
@@ -138,7 +141,7 @@ export function reading(t: Telling, asked: Extract<Asked, { t: 'reading' }>): vo
     // Once in a game a whole sentence comes through.
     if (!mem.used.has('whole') && words.length >= 3 && here.filter((h) => h.sure > 0.5).length >= Math.max(3, Math.ceil(words.length * 0.7))) {
       mem.used.add('whole');
-      t.put(`> ${aloud(l)}.`);
+      t.put(aloudLine(l));
       t.put(whole(x, words.map((a) => a.form), here));
       for (const h of here) t.told.heard.push({ line: i, place: h.at, ...(h.site === undefined ? { concept: h.concept } : { site: h.site }), sure: h.sure });
       close(t);
@@ -147,11 +150,11 @@ export function reading(t: Telling, asked: Extract<Asked, { t: 'reading' }>): vo
     const now = here.filter((h) => said.has(h));
     if (now.length === 0) {
       if (l.some((a) => a.gaps)) gaps = true;
-      if (i === 0) t.put(`> ${aloud(l)}.`);
+      if (i === 0) t.put(aloudLine(l));
       if (++silent % 3 === 1) t.draw('nothing', NOTHING);
       continue;
     }
-    t.put(`> ${aloud(l)}.`);
+    t.put(aloudLine(l));
     for (const h of now.slice(0, 2)) {
       const ok = h.sure > 0.72 ? use('hear-sure', HEAR_SURE, h) || use('hear-maybe', HEAR_MAYBE, h) : h.sure > 0.45 ? use('hear-maybe', HEAR_MAYBE, h) || use('hear-faint', HEAR_FAINT, h) : use('hear-faint', HEAR_FAINT, h) || use('hear-maybe', HEAR_MAYBE, h);
       if (!ok) t.put(`${mark(h.place ? '' : h.concept, h.form)}?`);

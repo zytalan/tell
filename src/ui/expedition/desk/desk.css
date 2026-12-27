@@ -234,7 +234,7 @@
 /* The name of a mound is longer than the margin: it stands over its layers. */
 .contacts .row p {
   display: contents;
-  font: 400 13px/16px var(--letter);
+  font: 400 var(--drawn)/16px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ivory-2);
 }
@@ -366,7 +366,7 @@
 }
 
 .text h1 small {
-  font: 400 13px/18px var(--letter);
+  font: 400 var(--drawn)/18px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-3);
   letter-spacing: 0;
@@ -446,7 +446,7 @@
 }
 
 .written .no {
-  font: 400 13px/15px var(--letter);
+  font: 400 var(--drawn)/15px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-3);
   padding-top: 11px;
@@ -540,7 +540,7 @@
 }
 
 .literal .dash {
-  color: var(--hair);
+  color: var(--ink-3);
 }
 
 .desk .hear {
@@ -687,7 +687,7 @@
 }
 
 .desk .scale text {
-  font: 400 13px var(--letter);
+  font: 400 var(--drawn) var(--letter);
   font-variant-numeric: lining-nums;
   fill: var(--ink-3);
 }
@@ -1038,7 +1038,7 @@
 
 /* Too long for the signs, or too short: it can hardly be the word. */
 .laid.ill > button:first-child:not(:hover) {
-  opacity: 0.45;
+  opacity: 0.62;
 }
 
 .laid .whole {
@@ -1215,7 +1215,7 @@
 
 .places-of .where {
   grid-column: 1 / -1;
-  font: 400 13px/16px var(--letter);
+  font: 400 var(--drawn)/16px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-3);
 }
@@ -1302,7 +1302,7 @@
 }
 
 .bars text {
-  font: 400 13px var(--letter);
+  font: 400 var(--drawn) var(--letter);
   font-variant-numeric: lining-nums;
   fill: var(--ink-2);
 }
@@ -1513,6 +1513,12 @@
 }
 
 /* A word of few signs leaves room beside it: the whole word of the list stands in the same line. */
+/* Who told it stands under the word where there is no room beside it: the name of a mound comes with a long one. */
+.short .laid .whole {
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+
 .short .laid > button:first-child {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1600,7 +1606,7 @@
   position: absolute;
   left: 3px;
   top: 4px;
-  font: 400 13px/14px var(--letter);
+  font: 400 var(--drawn)/14px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-3);
 }
@@ -2038,7 +2044,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 400 13px/22px var(--letter);
+  font: 400 var(--drawn)/22px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-2);
 }
@@ -2074,7 +2080,7 @@
 }
 
 .strips text {
-  font: 400 13px var(--letter);
+  font: 400 var(--drawn) var(--letter);
   font-variant-numeric: lining-nums;
   fill: var(--ink-2);
 }
@@ -2180,15 +2186,41 @@
     position: relative;
   }
 
+  /* Over the edge of the drawer and over the signs under it, both of which reach for the same finger. */
   .index-card .what button::after,
   .drawings h3 button::after {
     content: '';
     position: absolute;
     top: 50%;
     right: -12px;
+    z-index: 3;
     width: calc(100% + 24px);
     height: 42px;
     transform: translateY(-50%);
+  }
+
+  .written .how button {
+    min-height: 40px;
+  }
+
+  .rare {
+    gap: 0;
+    margin-left: -10px;
+  }
+
+  .rare button {
+    min-width: 40px;
+    min-height: 40px;
+    font-size: 18px;
+  }
+
+  .with-count li button {
+    min-height: 40px;
+  }
+
+  .signs-of,
+  .desk .beside li {
+    row-gap: 8px;
   }
 
   .index-card small,
@@ -2237,6 +2269,10 @@
 
   .laid .hear {
     padding: 12px 10px;
+  }
+
+  .forms button[data-w] {
+    min-height: 40px;
   }
 
   .portrait .large {
@@ -2465,7 +2501,7 @@
 
   .lintel h1 small {
     margin-right: 6px;
-    font: 400 13px/18px var(--letter);
+    font: 400 var(--drawn)/18px var(--letter);
     font-variant-numeric: lining-nums;
     color: var(--ivory-2);
   }

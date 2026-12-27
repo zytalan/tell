@@ -143,14 +143,14 @@
 }
 
 /* One sign and what became of it. */
-.strokes .ends {
+div.strokes .ends {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin: 18px 0 26px;
 }
 
-.strokes .ends figure {
+div.strokes .ends figure {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -159,18 +159,18 @@
   flex: 0 0 40%;
 }
 
-.strokes .ends figure:only-child {
+div.strokes .ends figure:only-child {
   flex: 1;
 }
 
-.strokes figcaption,
-.strokes .left {
+div.strokes figcaption,
+div.strokes .left {
   font: 400 12px/18px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-2);
 }
 
-.strokes .way {
+div.strokes .way {
   flex: 1;
   height: 1px;
   margin-bottom: 32px;
@@ -178,7 +178,7 @@
   position: relative;
 }
 
-.strokes .way::after {
+div.strokes .way::after {
   content: '';
   position: absolute;
   right: 0;
@@ -190,24 +190,24 @@
   transform: rotate(45deg);
 }
 
-.strokes ol {
+div.strokes ol {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.strokes li {
+div.strokes li {
   display: grid;
   grid-template-columns: 40px 96px 1fr;
   align-items: center;
   min-height: 92px;
 }
 
-.strokes li.border {
+div.strokes li.border {
   border-top: 1px solid var(--rule);
 }
 
-.strokes li .stand {
+div.strokes li .stand {
   display: flex;
   justify-content: center;
   align-self: stretch;
@@ -216,7 +216,7 @@
 }
 
 /* A thread from drawing to drawing: it is the same sign. */
-.strokes li + li:not(.border) .stand::before {
+div.strokes li + li:not(.border) .stand::before {
   content: '';
   position: absolute;
   top: -8px;
@@ -225,25 +225,25 @@
   border-left: 1px solid var(--hair);
 }
 
-.strokes .told {
+div.strokes .told {
   display: flex;
   flex-direction: column;
   padding: 12px 0 12px 14px;
 }
 
-.strokes .told small {
+div.strokes .told small {
   display: block;
 }
 
-.strokes .told small:first-child {
+div.strokes .told small:first-child {
   margin-bottom: 1px;
 }
 
-.strokes .told .tool {
+div.strokes .told .tool {
   color: var(--ink-3);
 }
 
-.strokes.wide li {
+div.strokes.wide li {
   grid-template-columns: 56px 150px minmax(0, 46ch);
   min-height: 132px;
 }

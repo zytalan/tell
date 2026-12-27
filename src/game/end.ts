@@ -79,7 +79,8 @@ function questionReveal(t: Table, s: State, q: { text: Said; options: Said[]; ch
     truth: answer,
     // Who gives no answer has said that any of them is as good.
     chances: q.chances ?? options.map(() => 1 / options.length),
-    ways: ways.map((w) => ({ how: w.how, witnesses: w.witnesses.map((x) => witness(t, s, x)) })),
+    // What lies in one town as in the next is told once.
+    ways: ways.map((w) => ({ how: w.how, witnesses: w.witnesses.map((x) => witness(t, s, x)).map((x, i, all) => (i > 0 && x.mound !== undefined && JSON.stringify(x.says) === JSON.stringify(all[i - 1]!.says) ? { ...x, says: { text: 'The same.' } } : x)) })),
   };
 }
 
@@ -153,8 +154,8 @@ export function calibration(questions: readonly { truth: number; chances: readon
   const well = leaning.filter((q) => q.chances[q.truth]! === Math.max(...q.chances));
   const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${inFigures(n)} times`);
   const said_: string[] = [];
-  if (sure.length > 0) said_.push(`You said ${times(sure.length)} that you were nearly sure, and were right ${right.length === sure.length ? (sure.length === 1 ? 'then' : 'each time') : right.length === 0 ? 'none of those times' : times(right.length)}.`);
-  if (leaning.length > 0) said_.push(`${sure.length > 0 ? 'You leaned' : 'You were never nearly sure. You leaned'} one way ${times(leaning.length)}, and it was so ${well.length === 0 ? 'none of those times' : times(well.length)}.`);
+  if (sure.length > 0) said_.push(`You said ${times(sure.length)} that you were nearly sure, and were ${sure.length === 1 ? (right.length === 1 ? 'right' : 'wrong') : `right ${right.length === sure.length ? 'each time' : right.length === 0 ? 'none of those times' : times(right.length)}`}.`);
+  if (leaning.length > 0) said_.push(`${sure.length > 0 ? 'You leaned' : 'You were never nearly sure. You leaned'} one way ${times(leaning.length)}, and it was ${leaning.length === 1 ? (well.length === 1 ? 'so' : 'not so') : `so ${well.length === leaning.length ? 'each time' : well.length === 0 ? 'none of those times' : times(well.length)}`}.`);
   const open = questions.length - sure.length - leaning.length;
   if (open > 0) said_.push(`${inFigures(open).replace(/^./, (x) => x.toUpperCase())} you left open.`);
   said_.push(loss < 0.35 * blind ? 'Whoever builds on your word will stand well.' : loss < 0.8 * blind ? 'Your word was worth more than a guess.' : loss < 1.1 * blind ? 'A guess would have done as well.' : 'It would have been better to doubt more.');
@@ -300,15 +301,19 @@ export function languages(t: Table, words: readonly WordRead[]): LanguageReveal[
 export interface Tally {
   pieces: number;
   signs: number;
+  /** Signs that have been given a sound, and those of them that would have been understood. */
+  sounds: [right: number, said: number];
   languages: LanguageReveal[];
   /** Per question the way of which most is in hand: witnesses held, of how many, and whether what is written on them must be read. */
   questions: { held: number; of: number; reading: boolean; how: string }[];
 }
 
 export function tally(t: Table, s: State, d: Desk): Tally {
+  const sounds = signTable(t, s, d).filter((x) => x.yours?.t === 'sound');
   return {
     pieces: s.pieces.length,
     signs: d.signs.typeOf.reduce((n, x) => n + (x >= 0 ? 1 : 0), 0),
+    sounds: [sounds.filter((x) => x.right).length, sounds.length],
     languages: languages(t, readWords(t, s, d)),
     questions: questionsOf(t, s).map((q, no) => {
       const ways = questionReveal(t, s, q, no).ways.map((w) => ({ how: w.how, held: w.witnesses.filter((x) => x.held).length, of: w.witnesses.length }));
@@ -335,6 +340,12 @@ function chronicle(t: Table, s: State, mound: number): ChronicleReveal | undefin
     const to = Math.max(...strata.map((x) => x.to));
     return { label: labelOf(s, layer), from, to, what: past(strata, names, (id) => ch.event(id)) };
   });
+  // The page is read from above, and the same people under one another need their name only once.
+  layers.reduce((above, l) => {
+    const who = /^lived in by ([^,;]+)/.exec(l.what)?.[1] ?? '';
+    if (who !== '' && who !== 'nobody' && who === above) l.what = l.what.replace(who, 'the same people');
+    return who;
+  }, '');
   return { mound, town: site, was: t.world.tongues.name({ t: 'settlement', id: site }, lect, town.founded + 30).form, plain: names({ t: 'settlement', id: site }), layers };
 }
 

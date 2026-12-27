@@ -74,7 +74,8 @@ function unsaid(w: World): Part {
 
 const ORDER: Legacy['which'][] = ['row', 'door', 'count'];
 const DOING: Record<Legacy['which'], string> = { row: 'The row of signs is being said over.', door: 'The beginning of a letter is being said over.', count: 'The numbers are being said over.' };
-const HEAD: Record<Legacy['which'], string> = { row: 'The row of signs, still said', door: 'How letters began, still said', count: 'The numbers of a lost language, still said' };
+/** The heading over each of them. */
+export const HEAD: Record<Legacy['which'], string> = { row: 'The row of signs, still said', door: 'How letters began, still said', count: 'The numbers of a lost language, still said' };
 
 function rhyme(w: World, r: Legacy): Part {
   const present = w.history.options.presentYear;

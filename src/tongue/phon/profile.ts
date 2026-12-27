@@ -70,6 +70,7 @@ export class Profile {
     const n = p.length;
     for (const t of [this.count, this.first, this.last, this.between, this.beforeC, this.afterC, this.closing, this.stressed, this.weakLast, this.weakInner, this.weakFirst, this.weak, this.open, this.hiatus, this.syllables, this.lengths, this.accentFromStart, this.accentFromEnd, this.tones, this.next, this.nextVowel])
       t.fill(0);
+    this.kept.clear();
     this.stress = stress;
     this.starts = [];
     this.ends = [];
@@ -183,10 +184,20 @@ export class Profile {
 
   /** How often one of `a` is followed directly by one of `b`; 0 in a list is the edge of the word. */
   followed(a: readonly number[], b: readonly number[]): number {
-    let n = 0;
-    for (const x of a) for (const y of b) n += this.next[(x << 8) | y]!;
-    return n;
+    return meetings(this.next, this.heard(a), this.heard(b));
   }
+
+  /**
+   * What a list holds of sounds that the words have. The catalogue asks about lists of a hundred sounds and more, of which a
+   * language has twenty; the lists themselves never change, so what is left of each is kept until the next reading.
+   */
+  private heard(ids: readonly number[]): readonly number[] {
+    if (ids.length < 8) return ids;
+    let own = this.kept.get(ids);
+    if (!own) this.kept.set(ids, (own = ids.filter((id) => id === 0 || this.count[id]! > 0)));
+    return own;
+  }
+  private readonly kept = new Map<readonly number[], readonly number[]>();
 
   /** How often `b` directly follows `a`. */
   adjacent(a: number, b: number): number {
@@ -213,9 +224,7 @@ export class Profile {
 
   /** How often a vowel of `a` is followed by one of `b` in the next syllable. */
   ahead(a: readonly number[], b: readonly number[]): number {
-    let n = 0;
-    for (const x of a) for (const y of b) n += this.nextVowel[(x << 8) | y]!;
-    return n;
+    return meetings(this.nextVowel, this.heard(a), this.heard(b));
   }
 
   /** Mean number of sounds in a word. */
@@ -266,6 +275,16 @@ export class Profile {
     }
     return all > 0 ? n / all : 0;
   }
+}
+
+/** The sum of a table of pairs over all pairs of two lists. */
+function meetings(table: Uint16Array, a: readonly number[], b: readonly number[]): number {
+  let n = 0;
+  for (let i = 0; i < a.length; i++) {
+    const row = a[i]! << 8;
+    for (let k = 0; k < b.length; k++) n += table[row | b[k]!]!;
+  }
+  return n;
 }
 
 function pairsAmong(list: readonly number[], a: readonly number[], b: readonly number[]): number {

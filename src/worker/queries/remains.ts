@@ -7,11 +7,12 @@ import type { EventId, HEvent, SettlementId } from '../../history/types.ts';
 import { makeRuins, type Tells } from '../../ruin/index.ts';
 import type { Fate, Find, Site, Stratum } from '../../ruin/types.ts';
 import type { DocPlan, Genre, Support } from '../../text/index.ts';
+import { nameCase } from '../../tongue/phon/index.ts';
 import type { World } from '../../world.ts';
 import { libraryOf } from './library.ts';
 import { about, count, grouped, inWords, upper } from './prose.ts';
 import type { Steps } from './query.ts';
-import { glue, listed, rich, type Part, type Rich, type Soil } from './rich.ts';
+import { glue, listed, rich, type ListRow, type Part, type Rich, type Soil } from './rich.ts';
 import { paperRef, THING } from './sheets/document.ts';
 import { Teller } from './teller.ts';
 
@@ -100,9 +101,47 @@ export function* afterFire(w: World, e: Sack): Steps<Part[]> {
   if (taken > 0) lost.push(`${inWords(taken)} ${taken === 1 ? 'was' : 'were'} carried off`);
   const first = `${upper(count(all, 'text'))} ${all === 1 ? 'was' : 'were'} in the town that day${lost.length > 0 ? `; ${listed(lost).join('')}` : ''}.`;
   if (baked.length === 0) return [{ t: 'prose', head, text: [[first], [lying > 0 ? `Nothing of clay was baked hard enough to last; ${inWords(lying)} ${lying === 1 ? 'thing lies' : 'things lie'} there still in ${present}.` : 'Nothing of it is left.']] }];
-  const rows = lastOfTown(w, baked, e.year, 7).map((p) => ({ left: String(p.year), text: glue(paperRef(w, p), `, ${THING[p.support]}`) }));
+  const rows = lastOfTown(w, baked, e.year, 7).map((p) => ({ left: String(p.year), text: glue(paperRef(w, p), p.support === 'tablet' ? '' : `, ${THING[p.support]}`) }));
   const kept = `But clay that has been through a fire no longer turns to mud: ${baked.length === 1 ? 'one tablet was baked, and it lies' : `${inWords(baked.length)} tablets were baked, and they lie`} there still in ${present}.${baked.length > rows.length ? ' Among them are these.' : ''}`;
   return [{ t: 'list', head, show: 7, note: [`${first} ${kept}`], rows }];
+}
+
+type Erasure = Extract<HEvent, { t: 'erasure' }>;
+
+/** The same done to whoever ordered it, once the other side was up again. */
+export const paidBack = (w: World, e: Erasure): Erasure | undefined => w.history.events.find((x): x is Erasure => x.t === 'erasure' && x.of === e.by && x.year > e.year);
+
+export function repaid(t: Teller, e: Erasure): Rich {
+  const again = paidBack(t.world, e);
+  if (!again) return [];
+  return again.by === e.of ? rich`In ${again.year} ${t.person(e.of)} had the same done to ${t.person(e.by)}.` : rich`In ${again.year} the same was done to ${t.person(e.by)}, by order of ${t.person(again.by)}.`;
+}
+
+/** Whether the place where a name stood is on this piece, and not on one that is gone. */
+function holdsNameOf(w: World, f: Find, person: number): boolean {
+  const doc = libraryOf(w).doc(f.doc);
+  return ruinsOf(w)
+    .signs(f)
+    .some(({ version, token }) => {
+      const name = token.word < 0 ? undefined : doc.versions[version]!.words[token.word]?.name;
+      return name?.t === 'person' && name.id === person;
+    });
+}
+
+/** The stones on which one can still see that a name has been cut out. */
+export function* gaps(w: World, e: Erasure): Steps<Part[]> {
+  const head = 'Where the gap can still be seen';
+  const present = w.history.options.presentYear;
+  const rows: ListRow[] = [];
+  const t = new Teller(w, e.year);
+  for (const town of w.chronicle.townsOf(e.polity, e.year)) {
+    yield { value: [], doing: `The stones of ${t.town(town).text} are being looked over.` };
+    const library = libraryOf(w);
+    const ends = ruinsOf(w).papers.ends(town);
+    for (const p of library.plansOf(town)) if (ends.get(p.id)!.finds.some((f) => f.erased.some((x) => x.person === e.of && x.year === e.year) && holdsNameOf(w, f, e.of))) rows.push({ left: String(p.year), text: glue(paperRef(w, p), `, ${THING[p.support]}`) });
+  }
+  if (rows.length === 0) return [{ t: 'prose', head, text: [[`No inscription is left in ${present} on which it could be seen.`]] }];
+  return [{ t: 'list', head, show: 6, note: [`${upper(count(rows.length, 'inscription'))} from before ${rows.length === 1 ? 'is' : 'are'} still there in ${present}, with an empty place where the name stood.`], rows }];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -227,16 +266,45 @@ const siteOf = (w: World, town: SettlementId): Site => ruinsOf(w).country.mound(
 // The mound
 // ---------------------------------------------------------------------------------------------------------------
 
-const STATE: Record<Site['state'], (m: string, ha: string) => string> = {
-  mound: (m, ha) => `a mound ${m} metres high and ${ha} hectares broad`,
-  ruins: (m, ha) => `a field of ruins, ${ha} hectares broad and ${m} metres high`,
-  'under-silt': (m, ha) => `under the mud of the river, ${ha} hectares broad and ${m} metres high`,
-  'under-sea': (m, ha) => `under the sea, ${ha} hectares broad`,
-  'under-sand': (m, ha) => `under sand, ${ha} hectares broad and ${m} metres high`,
-  'under-town': (m, ha) => `under the houses of a later village, ${ha} hectares broad and ${m} metres high`,
-  'in-forest': (m, ha) => `a hill in the forest, ${m} metres high and ${ha} hectares broad`,
-  eroded: (m, ha) => `worn down to ${m} metres, on ${ha} hectares`,
-};
+const figure = (n: number): string => (n < 10 ? n.toFixed(1).replace(/\.0$/, '') : String(Math.round(n)));
+
+/** What stands there today. Of what hardly shows no height is given. */
+function stands({ state, height, area }: Site): string {
+  const high = height < 0.5 ? undefined : `${figure(height)} ${figure(height) === '1' ? 'metre' : 'metres'}`;
+  const covers = area < 0.95 ? 'covers less than a hectare' : `covers ${figure(area)} ${figure(area) === '1' ? 'hectare' : 'hectares'}`;
+  switch (state) {
+    case 'mound':
+      return high ? `a mound ${high} high that ${covers}` : `hardly a rise in the ground, and ${covers}`;
+    case 'ruins':
+      return high ? `a field of ruins ${high} high that ${covers}` : `a few stones in the grass, and ${covers}`;
+    case 'under-silt':
+      return high ? `a mound ${high} high under the mud of the river, and ${covers}` : `under the mud of the river, and ${covers}`;
+    case 'under-sea':
+      return `under the sea, and ${covers}`;
+    case 'under-sand':
+      return high ? `a mound ${high} high under the sand, and ${covers}` : `under the sand, and ${covers}`;
+    case 'under-town':
+      return high ? `a mound ${high} high under the houses of a later village, and ${covers}` : `under the houses of a later village, and ${covers}`;
+    case 'in-forest':
+      return high ? `a hill in the forest, ${high} high, that ${covers}` : `hardly a rise under the trees, and ${covers}`;
+    case 'eroded':
+      return high ? `worn down to ${high}, and ${covers}` : `worn down until hardly anything shows, and ${covers}`;
+  }
+}
+
+/** The last people have names for the places around their home: the old ones, worn by all the laws since (`src/speaker/own.ts`). */
+const KNOWN_KM = 640;
+
+function calledToday(w: World, id: SettlementId): Rich | undefined {
+  const { options, last, landCells, snapshots, communities, settlements } = w.history;
+  // Where most of the last people live: the house from which an expedition sets out.
+  const { comm, pop } = snapshots.at(-1)!;
+  const most = comm.reduce((best, c, i) => (c === last && pop[i]! > (best < 0 ? 0 : pop[best]!) ? i : best), -1);
+  const km = w.chronicle.km(settlements[id]!.cell, most < 0 ? communities[last]!.origin : landCells[most]!);
+  if (km > KNOWN_KM) return undefined;
+  const now = new Teller(w, options.presentYear);
+  return rich` The ${now.people(last)}, who live ${km < 15 ? 'beside it' : `${about(km)} km away`}, call it ${{ cite: nameCase(now.form({ t: 'settlement', id }, last, options.presentYear).form) }}.`;
+}
 
 /** What became of the others: of one, of several. */
 const GONE: Record<Exclude<Fate['end'], 'found'>, readonly [one: string, many: string]> = {
@@ -253,7 +321,7 @@ function layer(t: Teller, id: SettlementId, x: Stratum): Rich {
     case 'topsoil':
       return ['grass and what the wind has brought'];
     case 'occupation':
-      return rich`${x.people >= 0 ? rich`floor over floor of the ${t.in(x.to).people(x.people)}` : 'floor over floor'}`;
+      return rich`${x.people >= 0 ? rich`floor over floor of the ${t.people(x.people)}` : 'floor over floor'}`;
     case 'destruction':
       return e?.t === 'sack' ? rich`${x.ash > 0.2 ? 'ash and fallen walls' : 'fallen walls'}: ${e.by >= 0 ? rich`${t.in(e.year).state(e.by)} ${link(e.burned ? 'burned the town' : 'sacked the town')}` : link('a people on the move sacked the town')}` : x.cause === 'quake' ? rich`fallen walls: ${link('the earth shook')}` : [x.ash > 0.2 ? 'ash of a fire that nobody meant' : 'fallen walls'];
     case 'flood':
@@ -269,6 +337,45 @@ function layer(t: Teller, id: SettlementId, x: Stratum): Rich {
   }
 }
 
+/** The square in which most lies over the untouched ground. */
+function highest({ plan, strata, thickness }: Site): number {
+  const n = plan.w * plan.h;
+  let [best, most] = [0, -1];
+  for (let q = 0; q < n; q++) {
+    let sum = 0;
+    for (let s = 0; s < strata.length; s++) sum += thickness[s * n + q]!;
+    if (sum > most) [best, most] = [q, sum];
+  }
+  return best;
+}
+
+/** Every layer one goes through at the highest point, floors of one people that lie on each other in one row. */
+function layers(t: Teller, id: SettlementId, site: Site): ListRow[] {
+  const rows: (ListRow & { of: Stratum; from: number; to: number })[] = [];
+  const n = site.plan.w * site.plan.h;
+  const q = highest(site);
+  for (const [s, x] of site.strata.entries()) {
+    const ground = x.kind === 'natural';
+    const thick = site.thickness[s * n + q]!;
+    if (!ground && thick < 0.01) continue;
+    const bed = { thick: ground ? 0 : thick, soil: soilOf(x) };
+    const over = rows.at(-1);
+    if (over && x.kind === 'occupation' && over.of.kind === 'occupation' && over.of.people === x.people) {
+      over.beds!.push(bed);
+      over.from = x.from;
+    } else rows.push({ left: '', text: layer(t, id, x), beds: [bed], of: x, from: x.from, to: x.to });
+  }
+  const { events } = t.world.history;
+  return rows.map(({ of: x, from, to, text, beds }, i) => {
+    // Who came to live there, who struck it: that is told first. More floors of the same people come after.
+    const older = rows.slice(i + 1).find((y) => y.of.kind === 'occupation');
+    const arrived = x.kind === 'occupation' && older?.of.people !== x.people;
+    const stir = x.event !== undefined ? events[x.event]!.weight : 0;
+    const weight = x.kind === 'natural' || x.kind === 'topsoil' ? 1 : arrived ? 0.9 : x.kind === 'occupation' ? 0.1 : x.kind === 'ashfall' ? 0.85 : x.kind === 'destruction' ? 0.3 + 0.5 * stir : 0.25 + 0.3 * stir;
+    return { left: x.kind === 'natural' || x.kind === 'topsoil' ? '' : from === to ? String(from) : `${from}\u2013${to}`, text, beds: beds!, weight };
+  });
+}
+
 /** What stands there today, what lies in it from the top down, and what became of the writing. */
 export function* mound(w: World, id: SettlementId): Steps<Part[]> {
   const present = w.history.options.presentYear;
@@ -276,10 +383,8 @@ export function* mound(w: World, id: SettlementId): Steps<Part[]> {
   const head = 'What is left of it';
   yield { value: [], doing: `The mound of ${t.town(id).text} is being walked over.` };
   const site = siteOf(w, id);
-  const { height, area, strata } = site;
-  const text: Rich[] = [[`In ${present} it is ${STATE[site.state](height < 10 ? height.toFixed(1).replace(/\.0$/, '') : String(Math.round(height)), area < 10 ? area.toFixed(1).replace(/\.0$/, '') : String(Math.round(area)))}. Nobody remembers its name.`]];
-  const rows = strata.filter((x) => x.kind === 'natural' || x.thickness >= 0.02).map((x) => ({ left: x.kind === 'natural' || x.kind === 'topsoil' ? '' : x.from === x.to ? String(x.from) : `${x.from}\u2013${x.to}`, text: layer(t, id, x), thick: x.kind === 'natural' ? 0 : x.thickness, soil: soilOf(x) }));
-  const parts: Part[] = [{ t: 'list', head, show: 40, note: glue(...text), rows, as: 'section' }];
+  const bare = !site.strata.some((x) => x.kind === 'occupation' || x.kind === 'destruction');
+  const parts: Part[] = [{ t: 'list', head, show: 12, note: glue(`In ${present} it is ${stands(site)}.`, calledToday(w, id), `${bare ? ' Of the houses nothing is left.' : ''} Whoever dug down at the highest point would go through this:`), rows: layers(t, id, site), as: 'boring' }];
   yield { value: parts, doing: 'What lies in it is being counted.' };
   const plans = libraryOf(w).plansOf(id);
   if (plans.length === 0) return parts;
@@ -298,7 +403,7 @@ export function* mound(w: World, id: SettlementId): Steps<Part[]> {
     .sort((a, b) => b.n - a.n)
     .slice(0, 4)
     .map((x) => x.text);
-  const sum = `Of the ${plans.length === 1 ? 'one text' : `${grouped(plans.length)} texts`} written here ${found === 0 ? 'nothing is left' : `${grouped(found)} ${found === 1 ? 'is' : 'are'} left in some piece`}${baked > 0 ? `, ${baked === found ? (found === 1 ? 'because it' : 'all of them because they') : `${grouped(baked)} of them because they`} went through a fire` : ''}.`;
+  const sum = `Of the ${plans.length === 1 ? 'one text' : `${grouped(plans.length)} texts`} written here ${found === 0 ? 'nothing is left' : `${grouped(found)} ${found === 1 ? 'is' : 'are'} left in some piece`}${baked > 0 ? `, ${baked === found ? (found === 1 ? 'because it' : 'all of them because they') : `${grouped(baked)} of them because ${baked === 1 ? 'it' : 'they'}`} went through a fire` : ''}.`;
   return [...parts, { t: 'prose', text: [[sum + (lost.length > 0 ? ` Of the others ${listed(lost).join('')}${ends.size > lost.length + 1 ? ', and the rest went other ways' : ''}.` : '')]] }];
 }
 

@@ -30,6 +30,7 @@ serve the copy statically. A second build goes to another `outDir` while a brows
 | `mound/{line,marks,strata,state,hand}.ts` | from the view to a scene; where numerals go; layers from the top down; what the hand is on; wheel and two fingers |
 | `mound/start.ts` | what an order says before anybody has changed it: square, how, how deep |
 | `voice.tsx` | the hearing mark for names: the old voice as long as there is one |
+| `lettering.ts`, `label.tsx` | how large the letters of the drawings are, on a table and in the hand; the title of a thing, shown to a finger |
 | `src/view/section/geometry.ts` | layers as curves. Pure, tested |
 | `src/view/section/{pen,fills,draw,hill}.ts` | the pen; the conventions of the earths, walls, floors, ash; the sheet; hachures |
 | `expedition.css` | the line above, the page between the seasons, and every class that more than one page uses |
@@ -56,6 +57,34 @@ serve the copy statically. A second build goes to another `outDir` while a brows
   between them is wide enough; a layer without a numeral still answers to the pointer and stands in the list.
 - Hills on the map are some seventy times too large, in true proportion to each other, moved apart where they would cover each other, with
   a thin line back to the true place.
+
+## On a phone and under a finger
+
+Two questions are asked of the window and not to be mixed up: is it narrow (`max-width: 760px`), and is it touched (`pointer: coarse`, a tablet may be broad).
+
+- What is pressed is 40 px high and broad. In a list the lines have it by themselves; in a sentence a border nobody sees gives it (`::after`,
+  "under a finger" in `expedition.css`), so that the sentence stays a sentence. The line above has its own insets, or its ends would lie over the places.
+- Words are 15 px and more. The letters of the drawings are one number, `--drawn` in `expedition.css` and `letters()` in `lettering.ts`: 13 px on a
+  table, 15 in the hand. Whoever draws numerals measures with it (`widthOf`, `marksOf`), or they run into each other.
+- **The section on a phone may draw heights nine times too large** (`UPRIGHT` in `mound/line.ts`), on a table six (`STRETCH`): two trenches side by side
+  are three hundred pixels wide there, and at six a layer of thirty centimetres is as thin as the pen. The sheet says how many times it is.
+- A sentence one completes breaks between its ends, and an end that is longer than the line breaks within itself (`.with-stop > button`).
+  What was chosen at the end of a long list is brought into sight (`Finished`).
+- On the map the hill that lies nearest under a finger is meant (`nearest` in `country/map.tsx`): most of them are smaller than a finger.
+- **Who has the finger.** The map has it everywhere, on hills too (`handOver` gives it to the globe under them); the page is moved by the list
+  below. Plan and section stand in the middle of a long page: there a finger that goes up or down moves the page, one that goes sideways the
+  drawing, two fingers move and enlarge it. A beat of a verse has the finger to itself, the signs between the strips move the page.
+- What a title says to a pointer, a touch shows (`label.tsx`), if the thing does nothing else when it is touched.
+
+## Low windows and keys
+
+- Below 680 px of height the way on is held at the lower edge (`Unfold the map`, `Send`, `Print it`) and the evening begins higher up.
+- Focus is never nowhere: a new page takes it (`index.tsx`) and hands it on to its first thing; the step forward gets it back when the week is over
+  (`pass` in `frame.tsx`), so that weeks go by with Enter alone; a mound chosen with a key goes on in its card, and Escape leads back to its
+  line in the list; the last text passes it on to "Hand in the answers" when it has been read.
+- On night paper the text of desk, map, mound, questions and letters was measured at 4.5 and more. Fainter on purpose are the points under signs that
+  have no value yet: they are hundreds, and say that nothing is there. Not measured yet: the house and the pages of the end.
+- Still open: in a window of 600 px "Down to" in the order lies under the held "Send"; evening, printing and the desk have not been played by keys alone.
 
 ## What somebody who knows nothing stumbles over
 

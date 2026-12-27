@@ -2,6 +2,7 @@
  * The world lives here, off the main thread. It is made stage by stage, or taken from the store, and answers questions as
  * soon as the stage they are about is known.
  */
+import type { ProgressEvent } from '../kernel/progress.ts';
 import { STAGES, World, type Stage } from '../world.ts';
 import { pack, unpack } from './pack.ts';
 import type { FromWorker, Role, ToWorker } from './protocol.ts';
@@ -60,7 +61,9 @@ async function open(seed: string, role: Role): Promise<void> {
       if (files) w.take(files[stage]);
       else if (kept) w.take(unpack(kept));
       else {
-        w.make((event) => post({ t: 'progress', seed, event }));
+        const report = (event: ProgressEvent): void => post({ t: 'progress', seed, event });
+        report({ stage, frac: 0 });
+        w.make(report);
         await store.put(seed, stage, pack(w.dry(stage)).buffer);
       }
       post({ t: 'stage', seed, stage, fresh: !files && !kept });

@@ -48,15 +48,20 @@ function wordsAt(src: string, at: number): string[] {
   return out.split(/\s+/).filter((w) => /^[a-z][\w-]*$/i.test(w));
 }
 
-/** Which components give a class to anything. */
+/** Which components give a class to anything, and to what: the tag, or nothing where another component stands there. */
 const users = new Map<string, Set<string>>();
+const tags = new Map<string, { file: string; tag: string | undefined }[]>();
 for (const f of files('.tsx')) {
   const src = text(f);
-  for (const m of src.matchAll(/\bclass(?:=|: )(?=["'`{])/g))
+  for (const m of src.matchAll(/\bclass(?:=|: )(?=["'`{])/g)) {
+    const tag = [...src.slice(Math.max(0, m.index - 900), m.index).matchAll(/<([a-z]\w*)(?=[\s>])|<([A-Z]\w*)(?=[\s>])/g)].at(-1)?.[1];
     for (const w of wordsAt(src, m.index + m[0].length)) {
       if (!users.has(w)) users.set(w, new Set());
       users.get(w)!.add(f);
+      if (!tags.has(w)) tags.set(w, []);
+      tags.get(w)!.push({ file: f, tag });
     }
+  }
 }
 
 /** The selectors of a stylesheet, those within `@media` and its like as well, with the line in which they stand. */
@@ -89,6 +94,9 @@ function selectors(css: string): { line: number; selector: string }[] {
   return out;
 }
 
+/** `:not(...)` ties a selector to nothing. */
+const without = (selector: string): string => selector.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, '');
+
 describe('stylesheets of the expedition', () => {
   const sheets = files('.css').filter((f) => f.startsWith('expedition/'));
 
@@ -99,9 +107,33 @@ describe('stylesheets of the expedition', () => {
       // A state that the page itself has put on the root is its own as well.
       if (/^:root\[data-[^\]]+\]$/.test(selector)) return [];
       // What a selector excludes does not tie it to anything.
-      const classes = [...selector.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, '').matchAll(/\.([a-z][\w-]*)/gi)].map((m) => m[1]!);
+      const classes = [...without(selector).matchAll(/\.([a-z][\w-]*)/gi)].map((m) => m[1]!);
       const elsewhere = classes.map((c) => [...(users.get(c) ?? [])].filter((f) => !f.startsWith(`${page}/`)));
       return classes.length > 0 && elsewhere.some((e) => e.length === 0) ? [] : [`${relative('.', join('src/ui', sheet))}:${line} ${selector}  (${[...new Set(elsewhere.flat())].join(', ') || 'no class at all'})`];
+    });
+    expect(strays).toEqual([]);
+  });
+});
+
+/*
+ * The other way round: the four sheets of the house lie under the pages of the expedition too. A plain `.heard`, meant for a word
+ * with the mark of the voice behind it, has kept a whole section of the desk from breaking its lines, and `.under`, the words
+ * beneath the globe, has hidden a number at the end of the game in narrow windows. So where every class of a rule is given to
+ * something in the expedition as well, it has to be about a thing that both have and that is meant to look alike.
+ */
+describe('stylesheets that lie under every page', () => {
+  /** Notation, lettering, small type; the object under the lamp and its copy; the voice; words of a language; what is on its way. */
+  const ALIKE = new Set(['ipa', 'lettering', 'quiet', 'unseen', 'plate', 'handcopy', 'hear', 'heard', 'word', 'more', 'kinds', 'prologue', 'soon', 'late']);
+
+  it.each(['style.css', 'tongues.css', 'signs.css', 'documents.css'])('%s says nothing about things that only bear the same name', (sheet) => {
+    const strays = selectors(text(sheet)).flatMap(({ line, selector }) => {
+      const steps = without(selector)
+        .split(/[\s>+~]+/)
+        .map((x) => ({ tag: /^[a-z][\w-]*/i.exec(x)?.[0], classes: [...x.matchAll(/\.([a-z][\w-]*)/gi)].map((m) => m[1]!) }))
+        .filter((x) => x.classes.length > 0);
+      const met = steps.map(({ tag, classes }) => classes.map((c) => (tags.get(c) ?? []).filter((u) => u.file.startsWith('expedition/') && (!tag || !u.tag || u.tag === tag))));
+      if (steps.length === 0 || met.flat().some((m) => m.length === 0) || steps[0]!.classes.some((c) => ALIKE.has(c))) return [];
+      return [`src/ui/${sheet}:${line} ${selector}  (${[...new Set(met.flat(2).map((u) => u.file))].join(', ')})`];
     });
     expect(strays).toEqual([]);
   });

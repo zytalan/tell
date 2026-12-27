@@ -24,6 +24,7 @@ The game made out of the world: a table laid once per seed (`makeTable`), and an
 | `seen.ts`, `deskview.ts` | the only places where views are made |
 | `end.ts` | the only place where the truth is told |
 | `auto.ts`, `digger.ts` | the automatic player, and its summers: decides from views alone |
+| `laying.ts`, `answering.ts` | how it lays the rhyme under the row of signs, and how it answers the seven questions: the same, from views alone |
 
 ## How it hangs together
 
@@ -108,8 +109,34 @@ nine of the twelve weeks. The numbers in `rules.ts` were left as they are; what 
 One rule: every number and every name in a letter is so. The Institute says what was entered, by kind, and one thing about it that has not been said before (`REMARKS`: the first strip of
 lead, the smallest piece, how many lay on the grass), what the committee made of the papers or of the silence (`SILENT` gets worse year by year), why there is so much money, and
 passes on the foreman's telegram with a word about the bill. When the speaker has died the item for tea in the winter account stops. The last letter closes the account and asks for the
-answers; it comes after ten years and also after `finish`. The teacher writes once and once more at the end, when the children have grown. Whoever prints a text hears from a postmaster who
-cannot read it but has counted its signs and seen which row of them stands in it twice (`twice`): that is true of the text and worth looking at.
+answers; it comes after ten years and also after `finish`, and before it asks, it passes on a last telegram, which the foreman has paid for himself (`goodbye`: how many mounds were never touched).
+The teacher writes once, a year later about the small ones beside her classroom who learn their letters in a row with a verse, and once more at the end, when the children have grown. Whoever prints a text hears from a postmaster who
+cannot read it but has counted its signs and seen which row of them stands in it twice (`twice`): that is true of the text and worth looking at. The rival answers every list in print, and not
+with the same words twice (`RIVAL`).
+
+A number at the beginning of a sentence is written out (`Words`). A script that is printed again is told in fewer words ("the signs of script A once more, 26 of them now"), and what the
+committee makes of a paper depends on how sure it was (`BOLD`, `BETWEEN`, `CAREFUL`), without saying the same twice before a shelf is empty. A notebook older than two hundred years
+was not found behind a drawer, nor had that family a watch (`family`).
+
+## The foreman
+
+One line a week, from what lies in the trench. `State.sayings` holds when he said what, and he takes of the lines that are true the one that he said longest ago. What he can talk about, in this order
+of weight: writing (by the thing it stands on, always the same prejudice), arrows in ash, benches, what he holds in his hand (`THINGS`, by thing and state, for one and for several, once of each layer in
+a square), the ground at the bottom (`THROUGH` with the metres and the layers, both counted), floors that he has counted (`COUNTED`), the earth. What lay on the grass is called by its name (`CALLED`).
+What takes up something ("another grave", "benches again": `TAKES_UP`) he only says when there has been a first. Over ten summers at f that is 294 lines, none of them more than four times; before,
+one line came thirteen times and several ten.
+
+## The two halves of the key
+
+The row of signs lies on pupils' tablets, the sounds of it in a children's rhyme that the last speaker still has. Nobody says that they belong together, but each of these says what they honestly can
+know, and somebody who reads everything can put it together:
+
+- the foreman: benches too low for grown men, and tablets that begin with the same scratches, "as if somebody had been told to do it again" (`BENCHES`, `ALIKE`);
+- the student, when asked to count signs or what kind of script it is: on so many pieces somebody wrote one sign after the other, hardly one twice and always in the same order, and with which signs the lines begin (`inARow` in `autumn.ts`);
+- the speaker, of the rhyme: that it is always the same, that one cannot begin in the middle, that the bigger ones could do it; and in the first evening with signs, how one learnt the letters
+  at school, all in a row (`AT_SCHOOL` in `src/speaker/lines/writing.ts`);
+- the teacher, a year after her first letter: how the small ones do it now, and that somebody wants to know whether the children of the mounds had to do that too;
+- the page of the row offers to lay the rhyme beside it as soon as both are there.
 
 ## The end
 
@@ -136,10 +163,23 @@ winters have gone by or the foreman has named it. What it expects of a square (`
 grass there or next door, and by what came out of the squares beside it that have been dug: beside a square of the same building that had six pieces there are six more, beside an empty one
 hardly any. `play(t, { desk: false })` digs only: ten years in ten to fifteen seconds.
 
-Whole games with the desk (`play --seed a --auto --quick --end`, two minutes each):
+Whole games with the desk (`play --seed f --auto --quick --end --truth`, three to ten minutes each, on a machine shared with others):
 
 | world | pieces | year by year | off the grass | from mounds | squares, soundings |
 |---|---|---|---|---|---|
-| a | 263 | 67 34 20 39 18 25 28 16 11 5 | 72 | 9 of 12 | 102, 4 |
-| b | 178 | 37 62 13 11 7 16 11 15 4 2 | 35 | 5 of 8, three of them hold nothing | 156, 9 |
-| c | 309 | 37 28 31 68 35 22 32 27 21 8 | 97 | 11 of 13 | 108, 5 |
+| f | 199 | 55 11 34 26 27 18 17 0 4 7 | 55 | 6 of 11 | 123, 5 |
+| c | 707 | 170 269 41 112 73 9 11 13 6 3 | 75 | 12 of 13 | 137, 4 |
+| a | 276 | 52 38 12 33 32 8 24 14 46 17 | 84 | 10 of 12 | 129, 7 |
+| l | 573 | 167 160 73 40 22 26 19 12 40 14 | 161 | 10 of 12 | 131, 8 |
+| b, digging only | 184 | 62 18 3 53 41 1 0 2 3 1 | 32 | 5 of 8 | 187, 5 |
+
+f has a year without a single piece, and c gives nearly everything in its first five; nowhere is money left over at the end of a year. No rule was changed for that: what a kept game may do hangs on them.
+
+**The rhyme** is laid by lines, by names of mounds and by words the speaker has told (`laying.ts`). On the desks kept at `out/cache/desks`, signs with the right sound out of those that got one:
+f 8 of 19 in year 3 and 3 of 29 in year 8, c 1 of 42 in year 8, l 14 of 28 and 6 of 27, a 15 of 38 in year 8, b 17 of 35 in year 8. In whole games it is less, since the wrong laying of one year is what the next
+begins with: 6 of 57 at f, 5 of 50 at a, 0 of 25 at l, never more than 3 of 39 at c. A player who thinks about where the children drew breath does better; `tools/reading.ts` knows what the right laying is worth (see `desk.md`).
+
+**The student**, one long night over the last autumn of f with the rhyme as it was laid there: 52 words that may be known, 41 more by what they may mean, 16 signs; of the running words 2 to 8 in a hundred are read.
+
+**The seven answers** (`answering.ts`), in bits a question, less is better, beside what a guess costs: f 2.06 against 2.29; c 2.33 against 2.29; a 1.99 against 2.39; l 2.11 against 2.37. Three kinds of question can be weighed without reading a line: whose pots lie at the bottom of a
+mound, whether two lists of words are of one family and since when, and whether the last floors were burnt. To the others it says that one answer is as good as the next.

@@ -20,6 +20,7 @@ import { Desk } from './desk/index.tsx';
 import { End } from './end/index.tsx';
 import { Between, Frame, homeOf, page, placesNow, visit, whenIs } from './frame.tsx';
 import { House } from './house/index.tsx';
+import { Label } from './label.tsx';
 import { Letters } from './letters/index.tsx';
 import { Morning } from './morning.tsx';
 import { MoundPage } from './mound/index.tsx';
@@ -80,6 +81,14 @@ export function Expedition({ at }: { at: Digging }) {
   useEffect(() => {
     document.title = v ? `${whenIs(v)} · Tell` : 'Tell';
   }, [v, game.value]);
+  // What had the focus may be gone with the page it stood on: then the new page has it, and the next key goes on from its beginning.
+  useEffect(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const main = document.querySelector<HTMLElement>('.dig .between') ?? document.querySelector<HTMLElement>('.dig > main');
+    if (!main) return;
+    if (!main.hasAttribute('tabindex')) main.tabIndex = -1;
+    main.focus({ preventScroll: true });
+  }, [now, at.mound, v?.season, covered, read]);
 
   if (!v || !b?.laid) return <Opening seed={seed} />;
   if (untouched(v) && !read && place === 'country') return <Morning v={v} on={() => setRead(true)} />;
@@ -90,6 +99,7 @@ export function Expedition({ at }: { at: Digging }) {
       {lost.value > 0 && <p class="lost quiet">This game was begun in an earlier edition of the world. {upper(count(lost.value, 'step'))} could not be repeated.</p>}
       <Place v={v} at={at} />
       <Lamp v={v} />
+      <Label />
       {page.value && <Between />}
     </div>
   );

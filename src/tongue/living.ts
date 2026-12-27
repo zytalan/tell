@@ -9,9 +9,10 @@
 import { lastAtOrBefore } from '../kernel/index.ts';
 import type { ConceptId, NameRef } from '../history/types.ts';
 import { applyGrammarChange } from './grammar/index.ts';
-import type { Rule } from './phon/index.ts';
-import { formAt, unpackInto } from './run.ts';
+import type { Ready } from './phon/index.ts';
+import { applyTo, consonantsIn, formAt, unpackInto, vowelsIn, type Lexis } from './run.ts';
 import { ARCHAIC, FORGET, GRAMMAR, LOST, NONE, SENSE, SOUND, STRESS, STRIDE, kindOf, oldNowOf, type Archive, type Dawn, type Log } from './store.ts';
+import { Slots } from './slots.ts';
 import type { Speech } from './speech.ts';
 import { FREQ, POSES, SIZE, at, indexOf } from './tables.ts';
 import type { Form, Grammar, GrammarChange, LectId, Lexeme, LexemeId, NameForm, Pos, StressRule } from './types.ts';
@@ -37,9 +38,11 @@ export function regrammar(grammar: Grammar, change: GrammarChange, year: number)
 /** All concepts, the most talked about first. */
 const COMMONEST = Int32Array.from({ length: SIZE }, (_, i) => i).sort((a, b) => FREQ[b]! - FREQ[a]! || a - b);
 
-export type Namer = (ref: NameRef, speech: Living) => NameForm;
+const NOBODY: readonly LexemeId[] = [];
 
-export class Living implements Speech {
+export type Namer = (ref: NameRef, speech: Speech) => NameForm;
+
+export class Living implements Speech, Lexis {
   readonly archive: Archive;
   lect: LectId;
   year: number;
@@ -53,8 +56,11 @@ export class Living implements Speech {
   /** Every word that is said or at least understood, how it sounds, and in how many places it is used. */
   readonly ids: LexemeId[];
   readonly forms: Form[];
+  /** The sounds of each word as switches, for the laws (run.ts). They go wherever the form goes. */
+  readonly consonants: number[];
+  readonly vowels: number[];
   private readonly uses: number[];
-  private readonly slot: Map<LexemeId, number>;
+  private readonly slot: Slots;
   private faded: Faded[];
   private nextFade: number;
 
@@ -78,9 +84,12 @@ export class Living implements Speech {
       this.words = from.words.slice();
       this.ids = from.ids.slice();
       this.forms = from.forms.slice();
+      this.consonants = from.consonants.slice();
+      this.vowels = from.vowels.slice();
       this.uses = from.uses.slice();
-      this.slot = new Map(from.slot);
+      this.slot = new Slots(from.slot);
       this.faded = from.faded.slice();
+      this.fadedCount = from.fadedCount.slice();
       this.nextFade = from.nextFade;
       this.lawYears = from.lawYears.slice();
       this.lawIds = from.lawIds.slice();
@@ -94,9 +103,12 @@ export class Living implements Speech {
     this.words = new Int32Array(SIZE).fill(-1);
     this.ids = [];
     this.forms = [];
+    this.consonants = [];
+    this.vowels = [];
     this.uses = [];
-    this.slot = new Map();
+    this.slot = new Slots();
     this.faded = [];
+    this.fadedCount = new Uint16Array(SIZE);
     this.nextFade = Infinity;
     this.lawYears = [];
     this.lawIds = [];
@@ -122,7 +134,7 @@ export class Living implements Speech {
       case SOUND:
         this.lawYears.push(year);
         this.lawIds.push(a);
-        unpackInto(this.forms, this.archive.rules(a));
+        applyTo(this, this.archive.ready(a));
         break;
       case STRESS:
         this.stress = this.archive.stresses[a]!;
@@ -131,6 +143,8 @@ export class Living implements Speech {
       case FORGET:
         this.drop(this.words[a]!);
         this.words[a] = -1;
+        if (this.fadedCount[a] === 0) break;
+        this.fadedCount[a] = 0;
         this.faded = this.faded.filter((f) => {
           if (f.concept !== a) return true;
           this.drop(f.lexeme);
@@ -154,9 +168,10 @@ export class Living implements Speech {
   private link(year: number, concept: number, lexeme: LexemeId, old: LexemeId, oldNow: number): void {
     this.use(lexeme, year);
     // A word that comes back into use is not archaic any more.
-    const back = this.faded.findIndex((f) => f.concept === concept && f.lexeme === lexeme);
+    const back = this.fadedCount[concept] === 0 ? -1 : this.faded.findIndex((f) => f.concept === concept && f.lexeme === lexeme);
     if (back >= 0) {
       this.faded.splice(back, 1);
+      this.fadedCount[concept]!--;
       this.drop(lexeme);
     }
     this.words[concept] = lexeme;
@@ -165,6 +180,7 @@ export class Living implements Speech {
       // It keeps the place it had: the count of its uses does not change.
       const until = year + fadeTime(old);
       this.faded.unshift({ concept, lexeme: old, until });
+      this.fadedCount[concept]!++;
       if (until < this.nextFade) this.nextFade = until;
     } else this.drop(old);
   }
@@ -180,21 +196,24 @@ export class Living implements Speech {
 
   private use(lexeme: LexemeId, year: number): void {
     const s = this.slot.get(lexeme);
-    if (s !== undefined) {
+    if (s >= 0) {
       this.uses[s] = this.uses[s]! + 1;
       return;
     }
     const { form, year: born } = this.archive.words;
     this.slot.set(lexeme, this.ids.length);
     this.ids.push(lexeme);
-    this.forms.push(born[lexeme] === year ? form[lexeme]! : this.evolve(form[lexeme]!, born[lexeme]!, year));
+    const f = born[lexeme] === year ? form[lexeme]! : this.evolve(form[lexeme]!, born[lexeme]!, year);
+    this.forms.push(f);
+    this.consonants.push(consonantsIn(f));
+    this.vowels.push(vowelsIn(f));
     this.uses.push(1);
   }
 
   private drop(lexeme: LexemeId): void {
     if (lexeme < 0) return;
     const s = this.slot.get(lexeme);
-    if (s === undefined) return;
+    if (s < 0) return;
     this.uses[s] = this.uses[s]! - 1;
     if (this.uses[s]! > 0) return;
     // The last word takes the empty place.
@@ -202,11 +221,15 @@ export class Living implements Speech {
     if (s !== last) {
       this.ids[s] = this.ids[last]!;
       this.forms[s] = this.forms[last]!;
+      this.consonants[s] = this.consonants[last]!;
+      this.vowels[s] = this.vowels[last]!;
       this.uses[s] = this.uses[last]!;
       this.slot.set(this.ids[s]!, s);
     }
     this.ids.pop();
     this.forms.pop();
+    this.consonants.pop();
+    this.vowels.pop();
     this.uses.pop();
     this.slot.delete(lexeme);
   }
@@ -217,6 +240,7 @@ export class Living implements Speech {
     const stay: Faded[] = [];
     for (const f of this.faded) {
       if (f.until <= year) {
+        this.fadedCount[f.concept]!--;
         this.drop(f.lexeme);
         continue;
       }
@@ -233,41 +257,52 @@ export class Living implements Speech {
   /** How a living word sounds now; '' if it is not known any more. */
   sound(lexeme: LexemeId): Form {
     const s = this.slot.get(lexeme);
-    return s === undefined ? '' : this.forms[s]!;
+    return s < 0 ? '' : this.forms[s]!;
   }
 
   alive(lexeme: LexemeId): boolean {
-    return this.slot.has(lexeme);
+    return this.slot.get(lexeme) >= 0;
   }
 
   /** In how many places a word is used, old senses included. */
   usesOf(lexeme: LexemeId): number {
     const s = this.slot.get(lexeme);
-    return s === undefined ? 0 : this.uses[s]!;
+    return s < 0 ? 0 : this.uses[s]!;
   }
 
-  isFaded(concept: number, lexeme: LexemeId): boolean {
-    return this.fadedAt()[concept] === 1 && this.faded.some((f) => f.concept === concept && f.lexeme === lexeme);
+  /**
+   * Where the ordinary word for each concept stood when it was last looked up. Words change places when others are dropped,
+   * so a place is only good if the word still stands there; asking for that is much cheaper than looking the word up.
+   */
+  private readonly places = new Int32Array(SIZE);
+
+  private place(concept: number): number {
+    const lexeme = this.words[concept]!;
+    if (lexeme < 0) return -1;
+    let s = this.places[concept]!;
+    if (this.ids[s] !== lexeme) this.places[concept] = s = this.slot.get(lexeme);
+    return s;
+  }
+
+  /** How the ordinary word for a concept sounds; '' where there is none. */
+  soundOf(concept: number): Form {
+    const s = this.place(concept);
+    return s < 0 ? '' : this.forms[s]!;
+  }
+
+  /** In how many places the ordinary word for a concept is used, old senses included. */
+  loadOf(concept: number): number {
+    const s = this.place(concept);
+    return s < 0 ? 0 : this.uses[s]!;
   }
 
   /** The older words for a concept, youngest first. */
-  fadedOf(concept: number): LexemeId[] {
-    return this.fadedAt()[concept] === 1 ? this.faded.filter((f) => f.concept === concept).map((f) => f.lexeme) : [];
+  fadedOf(concept: number): readonly LexemeId[] {
+    return this.fadedCount[concept]! > 0 ? this.faded.filter((f) => f.concept === concept).map((f) => f.lexeme) : NOBODY;
   }
 
-  /** Which concepts have an older word at all: few do, and whoever makes a word asks about every neighbour of its meaning. */
-  private fadedAt(): Uint8Array {
-    if (this.fadedFor !== this.faded || this.fadedCount !== this.faded.length) {
-      this.fadedMask.fill(0);
-      for (const f of this.faded) this.fadedMask[f.concept] = 1;
-      this.fadedFor = this.faded;
-      this.fadedCount = this.faded.length;
-    }
-    return this.fadedMask;
-  }
-  private readonly fadedMask = new Uint8Array(SIZE);
-  private fadedFor: readonly Faded[] | null = null;
-  private fadedCount = -1;
+  /** How many older words each concept has: few have any, and whoever makes a word asks. Goes along with every change of `faded`. */
+  private readonly fadedCount: Uint16Array;
 
   allFaded(): readonly { concept: number; lexeme: LexemeId }[] {
     return this.faded;
@@ -276,18 +311,16 @@ export class Living implements Speech {
   /** The commonest meaning of a word, or -1 if it is not the ordinary word for anything. */
   meaningOf(lexeme: LexemeId): number {
     const s = this.slot.get(lexeme);
-    return s === undefined ? -1 : this.meanings()[s]!;
+    return s < 0 ? -1 : this.meanings()[s]!;
   }
 
   /** The commonest meaning of every living word, by its place in `ids`; -1 for words that are only understood. */
   meanings(): Int32Array {
     if (this.meant && this.meantAt === this.version) return this.meant;
     const out = this.meant && this.meant.length >= this.ids.length ? this.meant.fill(-1) : new Int32Array(this.ids.length + 200).fill(-1);
-    const { words, slot } = this;
     for (let c = 0; c < SIZE; c++) {
-      const w = words[c]!;
-      if (w < 0) continue;
-      const s = slot.get(w)!;
+      const s = this.place(c);
+      if (s < 0) continue;
       const before = out[s]!;
       if (before < 0 || FREQ[c]! > FREQ[before]!) out[s] = c;
     }
@@ -321,12 +354,12 @@ export class Living implements Speech {
   }
 
   living(pos: Pos): readonly LexemeId[] {
-    return this.called().get(pos) ?? [];
+    return this.called().lists.get(pos) ?? [];
   }
 
   freq(id: LexemeId): number {
     this.called();
-    return this.often.get(id) ?? 1;
+    return this.wasUsed(id);
   }
 
   /**
@@ -334,29 +367,42 @@ export class Living implements Speech {
    * other word that is made, and a few words more or less make no difference to it; whoever asks later gets them exactly.
    */
   patience = 0;
-  private roll: Map<Pos, LexemeId[]> | null = null;
-  private readonly often = new Map<LexemeId, number>();
-  private rolledIn = 0;
-  private rolledAt = -1;
+  private roll: Roll | null = null;
+  /** The commonest meaning of each word when the last lists were made. */
+  private readonly often = new Slots();
 
   /** Living words by class, commonest first. */
-  private called(): Map<Pos, LexemeId[]> {
-    if (this.roll && (this.rolledAt === this.version || this.year < this.rolledIn + this.patience)) return this.roll;
-    this.rolledIn = this.year;
-    this.rolledAt = this.version;
+  private called(): Roll {
+    return (this.roll = this.fresh(this.roll, this.year));
+  }
+
+  /** The lists as somebody has them who lives in some year: the ones he has if they are still good, or new ones. */
+  fresh(roll: Roll | null, year: number): Roll {
+    if (roll && (roll.version === this.version || year < roll.year + this.patience)) return roll;
     this.often.clear();
     const posOf = this.archive.words.pos;
-    const roll = new Map<Pos, LexemeId[]>();
+    const lists = new Map<Pos, LexemeId[]>();
     for (const c of COMMONEST) {
       const id = this.words[c]!;
-      if (id < 0 || this.often.has(id)) continue;
-      this.often.set(id, FREQ[c]!);
+      if (id < 0 || this.often.get(id) >= 0) continue;
+      this.often.set(id, c);
       const pos = POSES[posOf[id]!]!;
-      const list = roll.get(pos);
+      const list = lists.get(pos);
       if (list) list.push(id);
-      else roll.set(pos, [id]);
+      else lists.set(pos, [id]);
     }
-    return (this.roll = roll);
+    return { year, version: this.version, lists };
+  }
+
+  /** The lists that are there, good or not. */
+  get lastRoll(): Roll | null {
+    return this.roll;
+  }
+
+  /** How often a word was used when the last lists were made. */
+  wasUsed(id: LexemeId): number {
+    const c = this.often.get(id);
+    return c < 0 ? 1 : FREQ[c]!;
   }
 
   /**
@@ -365,20 +411,24 @@ export class Living implements Speech {
    */
   still(): Speech {
     const since = this.lawYears.length > 0 ? this.lawYears[this.lawYears.length - 1]! : this.stressLine[0]!.year;
-    if (!this.standing || this.standing.year !== since)
-      this.standing = Object.create(this, { year: { value: since }, grammar: { value: this.grammar }, memo: { value: this.standingMemo } }) as Speech;
+    if (!this.standing || this.standing.year !== since) this.standing = new Dated(this, since, this.standingMemo);
     return this.standing;
   }
   private standing: Speech | null = null;
   private readonly standingMemo: Map<string, unknown>;
 
   form(id: LexemeId, when?: number): Form {
-    if (when === undefined || when >= this.year) {
+    return this.formIn(id, when, this.year);
+  }
+
+  /** The same for somebody who lives in the year `now`. */
+  formIn(id: LexemeId, when: number | undefined, now: number): Form {
+    if (when === undefined || when >= now) {
       const s = this.slot.get(id);
-      if (s !== undefined) return this.forms[s]!;
+      if (s >= 0) return this.forms[s]!;
     }
     const { form, year } = this.archive.words;
-    return this.evolve(form[id]!, year[id]!, when);
+    return this.evolve(form[id]!, year[id]!, when ?? now);
   }
 
   evolve(form: Form, from: number, to = this.year): Form {
@@ -387,9 +437,9 @@ export class Living implements Speech {
 
   evolveAll(forms: readonly Form[], from: number, to = this.year): Form[] {
     const out = forms.slice();
-    const rules: Rule[] = [];
-    for (let i = firstAfter(this.lawYears, from); i < this.lawYears.length && this.lawYears[i]! <= to; i++) rules.push(...this.archive.rules(this.lawIds[i]!));
-    if (rules.length > 0) unpackInto(out, rules);
+    const laws: Ready[] = [];
+    for (let i = firstAfter(this.lawYears, from); i < this.lawYears.length && this.lawYears[i]! <= to; i++) laws.push(this.archive.ready(this.lawIds[i]!));
+    if (laws.length > 0) unpackInto(out, laws);
     return out;
   }
 
@@ -398,8 +448,98 @@ export class Living implements Speech {
   }
 
   name(ref: NameRef): NameForm {
+    return this.nameFor(ref, this);
+  }
+
+  nameFor(ref: NameRef, speech: Speech): NameForm {
     if (!this.namer) throw new Error('names are given once the languages of the world have run');
-    return this.namer(ref, this);
+    return this.namer(ref, speech);
+  }
+}
+
+/** Living words by class, commonest first, and the state they were read from. */
+interface Roll {
+  year: number;
+  version: number;
+  lists: ReadonlyMap<Pos, readonly LexemeId[]>;
+}
+
+/**
+ * A speech under another date: as it was in some year since which nothing has happened that matters to who asks. It goes
+ * along with the speech it belongs to; only the year is its own, the grammar of that moment, and what was worked out.
+ */
+export class Dated implements Speech {
+  readonly year: number;
+  readonly grammar: Grammar;
+  readonly memo: Map<string, unknown>;
+  private readonly living_: Living;
+  private roll: Roll | null = null;
+
+  constructor(living: Living, year: number, memo: Map<string, unknown>) {
+    this.living_ = living;
+    this.year = year;
+    this.grammar = living.grammar;
+    this.memo = memo;
+  }
+
+  get lect(): LectId {
+    return this.living_.lect;
+  }
+
+  get stress(): StressRule {
+    return this.living_.stress;
+  }
+
+  word(concept: ConceptId): LexemeId | -1 {
+    return this.living_.word(concept);
+  }
+
+  older(concept: ConceptId): readonly LexemeId[] {
+    return this.living_.older(concept);
+  }
+
+  lexeme(id: LexemeId): Lexeme {
+    return this.living_.lexeme(id);
+  }
+
+  born(id: LexemeId): number {
+    return this.living_.born(id);
+  }
+
+  /** The lists of the living speech do as long as this one has none of its own. */
+  private called(): Roll {
+    const roll = this.living_.fresh(this.roll ?? this.living_.lastRoll, this.year);
+    if (roll !== this.living_.lastRoll) this.roll = roll;
+    return roll;
+  }
+
+  living(pos: Pos): readonly LexemeId[] {
+    return this.called().lists.get(pos) ?? [];
+  }
+
+  freq(id: LexemeId): number {
+    this.called();
+    return this.living_.wasUsed(id);
+  }
+
+  form(id: LexemeId, when?: number): Form {
+    return this.living_.formIn(id, when, this.year);
+  }
+
+  evolve(form: Form, from: number, to = this.year): Form {
+    return this.living_.evolve(form, from, to);
+  }
+
+  evolveAll(forms: readonly Form[], from: number, to = this.year): Form[] {
+    return this.living_.evolveAll(forms, from, to);
+  }
+
+  stressAt(year: number): StressRule {
+    return this.living_.stressAt(year);
+  }
+
+  name(ref: NameRef): NameForm {
+    return this.living_.nameFor(ref, this);
   }
 }
 

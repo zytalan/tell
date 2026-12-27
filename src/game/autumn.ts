@@ -1,6 +1,6 @@
 /** The desk: the notebook, and the student's work. Nothing here says whether anything is right. */
-import { emptyNotebook, fitInWords, jot, runsOn, Student, whatWasRead, WORTH_A_PENCIL, type KeyBoard, type Outcome, type Reading, type Run } from '../desk/index.ts';
-import type { Evidence, Hand, Notebook, SignList, Suggestion, Value } from '../desk/types.ts';
+import { emptyNotebook, fitInWords, jot, rowsOf, runsOn, Student, whatWasRead, WORTH_A_PENCIL, type KeyBoard, type Outcome, type Reading, type Run } from '../desk/index.ts';
+import type { Evidence, Hand, Notebook, SignList, Suggestion, Text, Value } from '../desk/types.ts';
 import type { Drawer, Drawings } from './evidence.ts';
 import { FREE_WORK } from './rules.ts';
 import type { ReportState, State } from './state.ts';
@@ -225,6 +225,21 @@ function withoutGuesses(s: State, joins: Notebook['joins'], reports: readonly Re
 }
 
 /** One piece of work. Costs one of the free ones, or a team-week of the next summer. */
+/**
+ * What strikes somebody who counts signs all day: pieces on which each stands once and all keep one order. What that is good for
+ * the student does not say, only where the lines begin, for a pupil begins a line where he drew breath.
+ */
+function inARow(d: Desk, texts: readonly Text[], script: number, nameOf: (type: number) => string): string[] {
+  const row = rowsOf(d.evidence, texts, script)[0];
+  const on = new Set(row?.from.map((f) => f.piece)).size;
+  if (!row || on < 2) return [];
+  const heads = (row.lined ?? []).flatMap(([begins, goesOn], i) => (begins >= 2 && begins > goesOn ? [nameOf(row.signs[i]!)] : []));
+  return [
+    `on ${on} pieces somebody has written one sign after the other, hardly one of them twice and always in the same order, as nobody writes who has something to say`,
+    ...(heads.length > 1 ? [`new lines like to begin with the same signs there: ${heads.slice(0, 8).join(', ')}`] : []),
+  ];
+}
+
 export function study(t: Table, s: State, d: Desk, drawer: Drawer, task: StudentTask, script: number, found: Found | undefined): string | undefined {
   const sheet = d.signs.scripts.find((x) => x.id === script);
   if (d.drawings.pieces.length === 0) return 'There is nothing on the desk yet.';
@@ -244,11 +259,13 @@ export function study(t: Table, s: State, d: Desk, drawer: Drawer, task: Student
       const last = c.filter((x) => x.count >= 6 && x.last > 0.6 * x.count).slice(0, 5);
       if (first.length > 0) report.why.push(`mostly at the beginning of words: ${first.map((x) => nameOf(x.type)).join(', ')}`);
       if (last.length > 0) report.why.push(`mostly at the end: ${last.map((x) => nameOf(x.type)).join(', ')}`);
+      report.why.push(...inARow(d, student!.texts, script, nameOf));
       report.sure = 0.95;
       break;
     }
     case 'kind':
       take(student!.kind());
+      report.why = [...report.why.slice(0, 4), ...inARow(d, student!.texts, script, nameOf)];
       break;
     case 'numbers': {
       const n = student!.numbers();

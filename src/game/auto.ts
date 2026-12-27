@@ -6,6 +6,7 @@
 import { askFor, emptyNotebook, lexis, rowsOf, wholeOf, wordsShown, type Ground, type PictureSign } from '../desk/index.ts';
 import type { PieceId, TypeId } from '../desk/types.ts';
 import { MOST_SHOWN } from '../speaker/types.ts';
+import { answers } from './answering.ts';
 import { orders, thrift } from './digger.ts';
 import { Expedition } from './expedition.ts';
 import { byTheVerse, LEAST_ROW, type Laying } from './laying.ts';
@@ -83,7 +84,7 @@ const pc = (x: number): string => `${Math.round(100 * x)}%`;
 function truth(g: Expedition): string {
   const x = g.tally();
   const q = x.questions;
-  return `${x.pieces} pieces, ${x.signs} signs; words read: ${x.languages.slice(0, 3).map((l) => `${pc(l.share)} of ${l.words}`).join(', ') || 'none'}; witnesses in hand ${q.map((y) => `${y.held}/${y.of}${y.reading ? 'r' : ''}`).join(' ')}`;
+  return `${x.pieces} pieces, ${x.signs} signs, sounds ${x.sounds[0]} right of ${x.sounds[1]}; words read: ${x.languages.slice(0, 3).map((l) => `${pc(l.share)} of ${l.words}`).join(', ') || 'none'}; witnesses in hand ${q.map((y) => `${y.held}/${y.of}${y.reading ? 'r' : ''}`).join(' ')}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -124,7 +125,7 @@ function hands(g: Expedition, act: Act, script: number, say: (line: string) => v
   const have = new Set(said.flatMap(([a, b]) => [`${a} ${b}`, `${b} ${a}`]));
   for (const p of wholeOf(d.evidence, d.signs, script, { said }).pairings) {
     if (p.one < ONE_SCRIPT) continue;
-    const pairs = p.pairs.filter((x) => x.sure >= ONE_SIGN && !have.has(`${x.a} ${x.b}`)).map((x): [number, number] => [x.a, x.b]);
+    const pairs = p.pairs.filter((x) => x.sure >= ONE_SIGN && !have.has(`${x.a} ${x.b}`) && d.signs.types[x.a]!.script !== d.signs.types[x.b]!.script).map((x): [number, number] => [x.a, x.b]);
     if (pairs.length > 0 && act({ t: 'pair', pairs })) say(`   pairs: ${pairs.length} signs of script ${d.signs.scripts[p.b]!.name} are signs of script ${d.signs.scripts[p.a]!.name}`);
   }
 }
@@ -292,9 +293,9 @@ export function finish(g: Expedition): void {
   end(g, act);
 }
 
-/** It says of nothing more than it knows: every answer is as good as the next, except where the desk speaks for one. */
+/** It answers, reads its longest text aloud, and closes the door. */
 function end(g: Expedition, act: Act): void {
-  for (const q of g.view.questions) act({ t: 'answer', question: q.no, chances: q.options.map(() => 1) });
+  answers(g.view).forEach((chances, question) => act({ t: 'answer', question, chances }));
   const script = readable(g) ?? 0;
   const text = g.desk.scripts.find((s) => s.script === script)?.texts.slice().sort((a, b) => b.words.length - a.words.length)[0];
   if (text) act({ t: 'aloud', piece: text.piece, block: text.block });

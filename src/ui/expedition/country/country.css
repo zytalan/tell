@@ -27,6 +27,12 @@
   pointer-events: none;
 }
 
+/* A finger on the map moves the map. The page is moved by the list under it, which is always in sight. */
+.map,
+.on-map * {
+  touch-action: none;
+}
+
 .on-map .mark {
   pointer-events: auto;
 }
@@ -64,7 +70,7 @@
 }
 
 .on-map text {
-  font: 500 13px/1 var(--letter);
+  font: 500 var(--drawn)/1 var(--letter);
   font-variant-numeric: lining-nums;
   fill: var(--ink);
   stroke: var(--sheet);
@@ -206,7 +212,7 @@
 }
 
 .mounds li b {
-  font: 500 13px/1 var(--letter);
+  font: 500 var(--drawn)/1 var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-2);
 }
@@ -226,7 +232,7 @@
 }
 
 .mounds sup {
-  font-size: 13px;
+  font-size: var(--drawn);
   line-height: 0;
   color: var(--ink-2);
   font-variant-numeric: lining-nums;

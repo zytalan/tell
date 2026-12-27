@@ -10,7 +10,8 @@
   align-items: start;
   column-gap: clamp(2.6rem, 5.5vw, 6rem);
   overflow-y: auto;
-  padding: 46px 34px 90px;
+  --foot: 90px;
+  padding: 46px 34px var(--foot);
   outline: none;
   scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;
@@ -350,6 +351,18 @@
   color: var(--ink-3);
 }
 
+/* In a low window the way on stays in sight under what is still being decided. */
+@media (max-height: 680px) {
+  .printing.finished .go {
+    position: sticky;
+    /* Held at the edge of the window and not above the empty foot of the page. */
+    bottom: calc(-1 * var(--foot));
+    z-index: 1;
+    padding: 10px 0 14px;
+    background: linear-gradient(transparent, var(--paper) 9px);
+  }
+}
+
 @media (max-width: 960px) {
   .letters {
     display: flex;
@@ -358,7 +371,8 @@
     justify-content: flex-start;
     align-items: stretch;
     gap: 46px;
-    padding: 30px max(24px, calc(50vw - 19rem)) 70px;
+    --foot: 70px;
+    padding: 30px max(24px, calc(50vw - 19rem)) var(--foot);
   }
   .letters > * {
     flex: none;
@@ -391,7 +405,8 @@
 
 @media (max-width: 560px) {
   .letters {
-    padding: 22px 12px 56px;
+    --foot: 56px;
+    padding: 22px 12px var(--foot);
   }
   .answers-to-them {
     padding: 0 10px;
@@ -417,6 +432,10 @@
   .printing {
     --lead: 31px;
     font-size: 20px;
+  }
+  /* The sentence has one column here, not a beginning at the left and ends at the right. */
+  .printing .or-not {
+    grid-column: 1;
   }
   .printing .whole {
     font-size: 23px;

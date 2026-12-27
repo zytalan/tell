@@ -16,6 +16,8 @@ export interface Ref {
   caps?: true;
   /** The map goes to this year with whoever follows it: for what belongs to one year, as a tablet does. */
   year?: number;
+  /** The heading under which it is told, on a sheet that tells of much else before. */
+  part?: string;
 }
 
 /** Phonetic notation inside a sentence. */
@@ -77,7 +79,7 @@ export type Part =
   /** Things that happened, in order. `show` of them are visible at first. */
   | { t: 'annals'; head: string; rows: Dated[]; show: number }
   /** Lines with something at their left that they are sorted by: a number, a share, a name. */
-  | { t: 'list'; head: string; rows: ListRow[]; show: number; note?: Rich; /** Told one after the other, each with a title; or the layers of a mound, drawn from the top down. */ as?: 'stories' | 'section' }
+  | { t: 'list'; head: string; rows: ListRow[]; show: number; note?: Rich; /** Told one after the other, each with a title; or what lies in a mound, from the top down, beside a boring through it. */ as?: 'stories' | 'boring' }
   /** A quantity through the years, drawn as a line, with what bent it. */
   | { t: 'curve'; head: string; from: number; step: number; values: number[]; unit: string; marks: { year: number; text: string; event?: number }[] }
   /** Who held it when: stretches of time one after the other, drawn as a ruler. */
@@ -136,9 +138,10 @@ export interface ListRow {
   text: Rich;
   /** For a story: its title, which leads to where it is told in full. */
   title?: Ref;
-  /** For a layer: how many metres thick it is, and what it is made of. */
-  thick?: number;
-  soil?: Soil;
+  /** For what lies in a mound: its layers from the top down, with their thickness in metres and what they are made of. */
+  beds?: { thick: number; soil: Soil }[];
+  /** 0..1, for lists of which only what weighs most is shown at first. */
+  weight?: number;
 }
 export type Soil = 'grass' | 'earth' | 'ash' | 'mud' | 'rubble' | 'sand' | 'ground';
 

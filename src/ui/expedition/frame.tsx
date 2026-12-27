@@ -63,8 +63,13 @@ function meanwhile(v: View, action: 'week' | 'next' | 'finish' | 'close'): strin
 export async function pass(action: { t: 'week' } | { t: 'next' } | { t: 'finish' } | { t: 'close' }): Promise<void> {
   refused.value = '';
   under.value = meanwhile(view.peek()!, action.t);
+  const from = document.activeElement;
   const out = await act(action);
   under.value = '';
+  // While the week goes by the button cannot be pressed, and loses the focus for it: whoever plays with keys presses it again.
+  requestAnimationFrame(() => {
+    if (document.activeElement === document.body && from instanceof HTMLElement && from.isConnected && page.peek() === undefined) from.focus({ preventScroll: true });
+  });
   if (!out.ok) {
     refused.value = out.why;
     return;

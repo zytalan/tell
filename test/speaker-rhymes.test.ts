@@ -19,7 +19,8 @@ describe('what has come down', () => {
     expect(list('b').map((r) => r.which)).toEqual(['count', 'door', 'row']);
     // Shepherds who never had towns: the children beside whom they lived went to school, and they gave up their own language.
     expect(list('j').map((r) => r.which)).toEqual(['count', 'row']);
-  });
+    // The first look at a world takes seconds, and more of them on a busy machine.
+  }, 60_000);
 
   it('is worked out the same every time', () => {
     const again = kit.World.of(kit.loadScripts('j'));

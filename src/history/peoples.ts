@@ -8,7 +8,7 @@ import { blend, capacity, usesOf } from './demography.ts';
 import { firstPantheon, godsOf, inheritPantheon } from './faith.ts';
 import { LandSearch } from './geo.ts';
 import { nameMonths, namePeople } from './naming.ts';
-import { note, TECH, type Folk, type World } from './world.ts';
+import { note, TECH, type Folk, type Town, type World } from './world.ts';
 
 /** Country, in km2 of easy going, beyond which daily contact fails and dialects become languages. */
 const SPAN: Record<Lifeway, number> = { forager: 1_250_000, fisher: 900_000, farmer: 760_000, herder: 3_400_000 };
@@ -289,7 +289,33 @@ export class Peoples {
       f.rec.absorbedBy = heir;
       w.log({ t: 'absorbed', comm: f.id, by: heir }, 0.15 + 0.25 * ramp(f.pop, 2000, 200_000), [f.shock]);
       this.renameOwners(w, f.id, heir, undefined);
-    } else f.rec.fate = 'extinct';
+    } else {
+      f.rec.fate = 'extinct';
+      this.orphans(w, f);
+    }
+  }
+
+  /**
+   * A people can die out on its own land and still have lords elsewhere, who took a foreign town long ago. Nobody is left whose
+   * name they could give to a new one, so they become what those around them are.
+   */
+  private orphans(w: World, f: Folk): void {
+    const around = (t: Town): CommId => {
+      const c = w.comm[t.li]!;
+      return c >= 0 && w.folk(c).alive ? c : -1;
+    };
+    for (const t of w.liveTowns) {
+      const to = t.people === f.id ? around(t) : -1;
+      if (to < 0) continue;
+      t.people = to;
+      note(t.rec.people, { from: w.year, comm: to });
+    }
+    for (const r of w.liveRealms) {
+      const to = r.people === f.id ? around(w.town(r.capital)) : -1;
+      if (to < 0) continue;
+      r.people = to;
+      note(r.rec.people, { from: w.year, comm: to });
+    }
   }
 
   /** Towns and thrones follow when (part of) a people counts itself to another. */

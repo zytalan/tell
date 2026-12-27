@@ -47,6 +47,7 @@ export function names(t: Telling, asked: Extract<Asked, { t: 'names' }>): void {
     case 'mounds': {
       const list = x.land.mounds.filter((m) => fresh(`mound/${m.id}`)).slice(0, 5);
       if (list.length === 0) over(x.land.mounds.map((m) => m.name));
+      let before = -1;
       list.forEach((m, i) => {
         done(`mound/${m.id}`);
         mem.sites.add(String(m.id));
@@ -56,7 +57,11 @@ export function names(t: Telling, asked: Extract<Asked, { t: 'names' }>): void {
         // How far it is one says once or twice in a winter, and then the listener knows it.
         const far = x.rng.fork('far', m.id).shuffle([...ways]).find((w) => fresh(`far/${w}`));
         if (far) done(`far/${far}`);
-        const head = x.rng.fork('head', m.id).pick(!far ? [`${n}.`, `And ${n}.`, `Then ${n}.`] : i === 0 ? [`${n}. That is ${far}.`, `${Cap(far)}, that is ${n}.`] : [`${n}, ${far}.`, `Then there is ${n}, ${far}.`, `${Cap(far)}: ${n}.`]);
+        const heads = !far ? [`${n}.`, `Then ${n}.`, `And ${n}.`] : i === 0 ? [`${n}. That is ${far}.`, `${Cap(far)}, that is ${n}.`] : [`${n}, ${far}.`, `Then there is ${n}, ${far}.`, `${Cap(far)}: ${n}.`];
+        // The same beginning twice running is a list, and nobody tells a list.
+        let which = heads.indexOf(x.rng.fork('head', m.id).pick(heads));
+        if (which === before) which = (which + 1) % heads.length;
+        const head = heads[(before = which)]!;
         const add = (say: Say): boolean => t.put(typeof say === 'string' ? `${head} ${say}` : [`${head} ${say[0]}`, ...say.slice(1)]);
         const byName = x.rng.fork('by', m.id).chance(0.5);
         const one = (): boolean => t.choose('mound-name', MOUND_NAMES, (r) => r(x, m), add) !== undefined;
@@ -107,7 +112,8 @@ export function names(t: Telling, asked: Extract<Asked, { t: 'names' }>): void {
       const all = h.communities[h.last]!.pantheon.at(-1)?.gods ?? [];
       const list = all.filter((id) => fresh(`god/${id}`)).slice(0, 5);
       if (list.length === 0) over(all.map((id) => own.name({ t: 'deity', id })));
-      for (const id of list) {
+      const from = x.rng.fork('gods').int(4);
+      for (const [i, id] of list.entries()) {
         done(`god/${id}`);
         const domains = h.deities[id]!.domains;
         const form = own.name({ t: 'deity', id });
@@ -116,7 +122,9 @@ export function names(t: Telling, asked: Extract<Asked, { t: 'names' }>): void {
         const m = own.meaning({ t: 'deity', id });
         const named = m?.clear && x.rng.fork('meaning', id).chance(0.5) ? ` There is ${m.concepts.map(nameOf).join(' and ')} in the name.` : '';
         if (line) done(line.key);
-        t.put(`${mark('', form)}. That is for ${what}.${named}${line ? ` ${line.s}` : ''}`);
+        const n = mark('', form);
+        const head = i === 0 ? `${n}. That is for ${what}.` : [`${n} is for ${what}.`, `For ${what} there is ${n}.`, `Then ${n}, for ${what}.`, `${n}. ${Cap(what)}.`][(from + i) % 4]!;
+        t.put(`${head}${named}${line ? ` ${line.s}` : ''}`);
         tell(form, `for ${what}`);
       }
       break;

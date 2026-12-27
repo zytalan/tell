@@ -12,7 +12,7 @@ import type { Form, SoundLaw, StressRule } from '../types.ts';
 import { Health, type Ease } from './health.ts';
 import { LAWS, schemaOf } from './laws.ts';
 import { Profile } from './profile.ts';
-import { applyLaw, compile, pack, packedSpace, run, type Packed } from './sca.ts';
+import { applyLaw, compile, idle, pack, packedSpace, run, type Packed } from './sca.ts';
 import { CURRENTS, FAMILIES, lawOf, type Current, type Family, type Pair, type Schema } from './schema.ts';
 import { describeStress, stressIndex } from './syllable.ts';
 
@@ -208,7 +208,9 @@ function tryOut(law: SoundLaw): Packed {
   let from = packed;
   let to = spareA;
   for (const text of law.rules) {
-    run(compile(text), from, to);
+    const rule = compile(text);
+    if (idle(rule, from)) continue;
+    run(rule, from, to);
     const next = from === packed ? spareB : from;
     from = to;
     to = next;
@@ -246,28 +248,29 @@ function countChanged(a: Packed, b: Packed): number {
 /** Years a kind of change rests before it is likely again. */
 const REST = 1300;
 
-/** The directions of drift that each schema of the catalogue goes along with or against. */
-const WAYS: ReadonlyMap<Schema, readonly (readonly [Current, 1 | -1])[]> = new Map(
-  LAWS.map((s) => [s, CURRENTS.flatMap((c) => (s.drift[c] === undefined ? [] : [[c, s.drift[c]] as const]))]),
-);
+/** The directions of drift that each schema of the catalogue goes along with or against, by their numbers in `CURRENTS`. */
+const WAYS: readonly (readonly { current: number; way: 1 | -1 }[])[] = LAWS.map((s) => CURRENTS.flatMap((c, current) => (s.drift[c] === undefined ? [] : [{ current, way: s.drift[c] }])));
+const FAMILY_OF: readonly number[] = LAWS.map((s) => FAMILIES.indexOf(s.family));
 
 /**
  * Weight of a schema for this language now, apart from what the change would do to the words. `kin` are the laws of the
- * same family that the language has been through.
+ * same family that the language has been through, `drift` how it moves in each of the directions.
  */
-function appeal(s: Schema, state: PhonState, kin: readonly PastLaw[], drift: Record<Current, number>, year: number): number {
+function appeal(k: number, state: PhonState, kin: readonly PastLaw[], drift: readonly number[], year: number): number {
+  const s = LAWS[k]!;
   let w = s.weight(profile);
   if (!(w > 0)) return 0;
   w *= state.taste[s.id] ?? 1;
   let going = 0;
-  const ways = WAYS.get(s)!;
-  for (const [c, d] of ways) {
-    const along = d * drift[c];
+  const ways = WAYS[k]!;
+  for (let i = 0; i < ways.length; i++) {
+    const along = ways[i]!.way * drift[ways[i]!.current]!;
     going += along >= 0 ? 0.55 * along : 3 * along;
   }
   if (ways.length > 0) w *= dexp(going / Math.max(1, 0.7 * ways.length));
   const rest = s.rest ?? REST;
-  for (const p of kin) {
+  for (let i = 0; i < kin.length; i++) {
+    const p = kin[i]!;
     // Each time makes the next one a little less likely, even after a long rest.
     if (p.schema === s.id) w *= 0.65 * ramp(year - p.year, 0.2 * rest, rest);
     else w *= ramp(year - p.year, -150, s.family === 'accent' ? rest : 250);
@@ -282,12 +285,16 @@ function appeal(s: Schema, state: PhonState, kin: readonly PastLaw[], drift: Rec
 
 /** Whether a law takes back what another one has done shortly before. */
 function undoes(law: PastLaw, state: PhonState, year: number): boolean {
-  for (const p of state.past) {
+  const { past } = state;
+  for (let k = 0; k < past.length; k++) {
+    const p = past[k]!;
     const ago = year - p.year;
     if (ago > 1500) break;
-    for (const [a, b] of law.pairs) {
-      for (const [x, y] of p.pairs) {
-        if (a !== y || b !== x) continue;
+    for (let i = 0; i < law.pairs.length; i++) {
+      const a = law.pairs[i]![0];
+      const b = law.pairs[i]![1];
+      for (let j = 0; j < p.pairs.length; j++) {
+        if (a !== p.pairs[j]![1] || b !== p.pairs[j]![0]) continue;
         // What a change has just made does not turn back at once, and in the same surroundings not for a long time. The same
         // holds for consonants that come and go, such as glides between vowels: they would swing back and forth for ever.
         const comesAndGoes = (a === 0 || b === 0) && a + b < 0x80;
@@ -326,11 +333,12 @@ export function proposeLaw(rng: Rng, state: PhonState, options: LawOptions = {})
   profile.read(packed, state.stress);
   before.read(packed);
   const strain = before.strain(state.ease);
-  const drift = driftAt(state, year);
-  const kin = new Map<Family, PastLaw[]>(FAMILIES.map((f) => [f, []]));
-  for (const p of state.past) kin.get(p.family)!.push(p);
+  const now = driftAt(state, year);
+  const drift = CURRENTS.map((c) => now[c]);
+  const kin = FAMILIES.map((): PastLaw[] => []);
+  for (const p of state.past) kin[FAMILIES.indexOf(p.family)]!.push(p);
   const avoid = new Set(options.avoid);
-  const weights = LAWS.map((s) => (avoid.has(s.id) ? 0 : appeal(s, state, kin.get(s.family)!, drift, year)));
+  const weights = LAWS.map((s, k) => (avoid.has(s.id) ? 0 : appeal(k, state, kin[FAMILY_OF[k]!]!, drift, year)));
   const found: { law: SoundLaw; score: number }[] = [];
   for (let k = 0; k < TRIES && found.length < CANDIDATES; k++) {
     const i = rng.weighted(weights);
@@ -339,11 +347,12 @@ export function proposeLaw(rng: Rng, state: PhonState, options: LawOptions = {})
     weights[i] = 0;
     for (const draft of schema.instances(rng, profile)) {
       const law = lawOf(schema, draft);
-      if (undoes(pastOf(law, year), state, year)) continue;
+      const past = pastOf(law, year);
+      if (undoes(past, state, year)) continue;
       const v = weigh(state, law, schema.most ?? 0.6, strain);
       if (!v.fit || v.strain > WORST) continue;
       const near = options.neighbours ? company(options.neighbours) : 0;
-      found.push({ law, score: dexp(near - FEELING * v.strain - UPHEAVAL * v.touched) * freshness(pastOf(law, year), state, year) });
+      found.push({ law, score: dexp(near - FEELING * v.strain - UPHEAVAL * v.touched) * freshness(past, state, year) });
       break;
     }
   }

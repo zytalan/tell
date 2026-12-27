@@ -644,3 +644,10 @@
     font-size: 15px;
   }
 }
+
+/* In a low window the evening begins nearer to the line above: what one can ask for should be there without searching. */
+@media (max-height: 680px) {
+  .house .column:has(.choosing) {
+    padding-top: 9vh;
+  }
+}

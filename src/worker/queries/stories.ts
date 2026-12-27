@@ -12,11 +12,12 @@ import { LOAN } from '../../tongue/store.ts';
 import { FREQ, SIZE } from '../../tongue/tables.ts';
 import type { DocPlan } from '../../text/index.ts';
 import type { World } from '../../world.ts';
-import { clause, effectsOf, sentence } from './events.ts';
+import { clause, consequences, REACH, sentence } from './events.ts';
 import { libraryOf, quote } from './library.ts';
 import { an, dated, inWords, times, upper } from './prose.ts';
 import type { Steps } from './query.ts';
-import { moving, struckBy, type Struck } from './remains.ts';
+import { HEAD } from './relics.ts';
+import { moving, paidBack, repaid, struckBy, type Struck } from './remains.ts';
 import { glue, listed, rich, type ListRow, type Part, type Rich } from './rich.ts';
 import { paperRef, THING } from './sheets/document.ts';
 import { faithsIn } from './sheets/god.ts';
@@ -78,7 +79,7 @@ function sung(w: World): ListRow | undefined {
   const from: Rich =
     r.which === 'row' ? rich`In ${r.year} it was the row of signs that children learnt with at the school of ${t.town(r.town as number)}` : r.which === 'door' ? rich`In ${r.year} letters from ${t.town(r.town as number)} began with it: \u201c${r.en ?? ''}\u201d` : rich`They are the numbers of ${t.language(lost)}, which was given up in ${r.year}`;
   return {
-    left: String(present), title: { to: 'language', id: last, text: `\u201c${words} \u2026\u201d` },
+    left: String(present), title: { to: 'language', id: last, text: `\u201c${words} \u2026\u201d`, part: HEAD[r.which] },
     text: rich`The last speaker of ${now.language(last)} still says it and does not know what it is. ${from}. ${USES[r.use]}`,
   };
 }
@@ -133,12 +134,11 @@ function travelled(w: World): ListRow | undefined {
   const lender = words.b[first]!;
   const old = words.a[first]!;
   const hop = (x: LexemeId): Rich => rich`the ${t.people(infos[words.lect[x]!]!.comm, words.year[x]!)} in ${dated(words.year[x]!)}`;
-  const between = way.length - 4;
-  const steps = way.length <= 5 ? way.map(hop) : [...way.slice(0, 3).map(hop), [`${inWords(between)} more, one from the other`], hop(way.at(-1)!)];
+  const steps = way.length <= 5 ? listed(way.map(hop), 'and') : glue(listed(way.slice(0, 3).map(hop)), `, and through the mouths of ${inWords(way.length - 4)} more peoples to `, hop(way.at(-1)!));
   const now = t.word(lexeme, last, presentYear, false, concept);
   return {
     left: String(presentYear), title: { ...now, text: `A word for \u201c${glossOf(concept)}\u201d that was borrowed ${times(way.length)}` },
-    text: rich`The ${t.people(infos[lender]!.comm, words.year[first]!)} said ${t.word(old, lender, words.year[first]!, false)}. From them it came to ${listed(steps, 'and')}. The last language still has it: ${now}.`,
+    text: rich`The ${t.people(infos[lender]!.comm, words.year[first]!)} said ${t.word(old, lender, words.year[first]!, false)}. From them it came to ${steps}. The last language still has it: ${now}.`,
   };
 }
 
@@ -185,27 +185,15 @@ function prayedTo(w: World): ListRow | undefined {
   };
 }
 
-/** Years in which one thing may be said to have led to another. */
-const REACH = 120;
-
 /** What began with one mountain, one river or one year without rain. */
 function oneDay(w: World): ListRow | undefined {
   const { events } = w.history;
   let best: { e: HEvent; after: HEvent[]; sum: number } | undefined;
   for (const e of events) {
     if (e.t !== 'eruption' && e.t !== 'quake' && e.t !== 'flood') continue;
-    const after = new Map<number, HEvent>();
-    let edge: HEvent[] = [e];
-    for (let k = 0; k < 6 && edge.length > 0; k++) {
-      const next: HEvent[] = [];
-      for (const x of edge) for (const y of effectsOf(w, x.id)) if (!after.has(y.id) && y.year <= e.year + REACH) {
-        after.set(y.id, y);
-        next.push(y);
-      }
-      edge = next;
-    }
-    const sum = [...after.values()].reduce((n, x) => n + x.weight, 0);
-    if (sum > (best?.sum ?? 0)) best = { e, after: [...after.values()], sum };
+    const after = [...consequences(w, e).keys()];
+    const sum = after.reduce((n, x) => n + x.weight, 0);
+    if (sum > (best?.sum ?? 0)) best = { e, after, sum };
   }
   if (!best || best.after.length < 4) return undefined;
   const { e, after } = best;
@@ -229,13 +217,14 @@ function oneDay(w: World): ListRow | undefined {
 function cutOut(w: World): ListRow | undefined {
   const found = w.history.events.filter((e): e is Of<'erasure'> => e.t === 'erasure');
   if (found.length === 0) return undefined;
-  const paid = (e: Of<'erasure'>): Of<'erasure'> | undefined => found.find((x) => x.of === e.by && x.year > e.year);
-  const e = [...found].sort((a, b) => Number(paid(b) !== undefined) - Number(paid(a) !== undefined) || b.weight - a.weight || a.id - b.id)[0]!;
+  const paid = (e: Of<'erasure'>): number => Number(paidBack(w, e) !== undefined);
+  const e = [...found].sort((a, b) => paid(b) - paid(a) || b.weight - a.weight || a.id - b.id)[0]!;
   const t = new Teller(w, e.year);
-  const again = paid(e);
+  // Mostly one throne lay between the two of them.
+  const why = e.causes.map((k) => w.history.events[k]!).find((x) => x.t === 'accession');
   return {
     left: String(e.year), title: { to: 'event', id: e.id, text: 'A name cut out of the stone', year: e.year },
-    text: rich`${sentence(t, e)}${again ? again.by === e.of ? rich` In ${again.year} ${t.person(e.of)} had the same done to ${t.person(e.by)}.` : rich` In ${again.year} the same was done to ${t.person(e.by)}, by order of ${t.person(again.by)}.` : ''}`,
+    text: glue(why ? [...sentence(t, why), ' '] : '', sentence(t, e), ' ', repaid(t, e)),
   };
 }
 

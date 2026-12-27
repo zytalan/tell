@@ -208,9 +208,13 @@ class Ear {
 
   private with(kind: Kind, ids: readonly LexemeId[], links: readonly Link[]): Form[] {
     const key = linkKey(links);
-    return ids.map((id) => {
-      const k = `${id}/${key}`;
-      const f = this.next.get(k) ?? this.last.forms.get(k) ?? replay(this.speech, kind, id, links);
+    const keys = ids.map((id) => `${id}/${key}`);
+    const forms = keys.map((k) => this.next.get(k) ?? this.last.forms.get(k));
+    const fresh = ids.filter((_, i) => forms[i] === undefined);
+    const made = fresh.length > 0 ? replay(this.speech, kind, fresh, links) : [];
+    let n = 0;
+    return keys.map((k, i) => {
+      const f = forms[i] ?? made[n++]!;
       this.next.set(k, f);
       return f;
     });

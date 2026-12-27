@@ -129,6 +129,8 @@ export interface State {
   contexts: ContextState[];
   /** Rooms with low benches of which the foreman has spoken. */
   benches: ContextId[];
+  /** What the foreman has said, and the things he has shown, with the number of what he said last: he does not like to repeat himself. */
+  sayings: Map<string, number>;
   layers: LayerState[];
   /** Per mound its layers from the top down. */
   order: LayerId[][];
@@ -174,6 +176,7 @@ export function fresh(t: Table): State {
     pits: [],
     contexts: [],
     benches: [],
+    sayings: new Map(),
     layers: [],
     order: t.mounds.map(() => []),
     pieces: [],

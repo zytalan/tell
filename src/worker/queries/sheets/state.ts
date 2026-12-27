@@ -52,7 +52,7 @@ export function stateSheet(t: Teller, id: PolityId): SheetModel {
   if (s.reigns.length > 0) {
     const houses = new Set(s.reigns.map((r) => r.dynasty)).size;
     parts.push({
-      t: 'list', head: `${count(s.reigns.length, 'ruler').replace(/^./, (x) => x.toUpperCase())}${houses > 1 ? ` of ${inWords(houses)} families` : ''}`, show: 8,
+      t: 'list', head: `${count(new Set(s.reigns.map((r) => r.person)).size, 'ruler').replace(/^./, (x) => x.toUpperCase())}${houses > 1 ? ` of ${inWords(houses)} families` : ''}`, show: 8,
       rows: s.reigns.map((r) => ({
         left: r.from === r.to ? String(r.from) : `${r.from}–${r.to}`,
         text: glue(t.person(r.person), ...[CAME[r.how], WENT[r.end], r.erasedBy ? 'the name struck out later' : ''].filter(Boolean).map((x) => `, ${x}`)),

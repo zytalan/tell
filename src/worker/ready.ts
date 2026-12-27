@@ -60,12 +60,13 @@ export class Ready {
     this.coming.get(`${seed}/${stage}`)?.bring(pieces);
   }
 
-  /** A stage that was ordered, packed as the store would have it. */
-  async take(seed: string, stage: string): Promise<ArrayBuffer | undefined> {
+  /** A stage that was ordered, packed as the store would have it. `here` is called when it has come and is about to be opened. */
+  async take(seed: string, stage: string, here: () => void = () => {}): Promise<ArrayBuffer | undefined> {
     const key = `${seed}/${stage}`;
     const pieces = await this.coming.get(key)?.pieces;
     this.coming.delete(key);
     if (!pieces) return undefined;
+    here();
     try {
       return (await uncrate(bytesOf(pieces))).buffer;
     } catch (e) {

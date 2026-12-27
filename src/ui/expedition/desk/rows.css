@@ -117,7 +117,9 @@
   touch-action: pan-y;
 }
 
+/* What is slid has the finger to itself: between the strips there is room enough to move the page. */
 .course .beat {
+  touch-action: none;
   position: relative;
   display: grid;
   place-items: center;
@@ -203,7 +205,7 @@
 }
 
 .witnesses .no {
-  font: 400 13px/15px var(--letter);
+  font: 400 var(--drawn)/15px var(--letter);
   font-variant-numeric: lining-nums;
   color: var(--ink-3);
 }
@@ -444,7 +446,7 @@
   }
   .row-line .head {
     margin-right: 1px;
-    font-size: 13px;
+    font-size: var(--drawn);
   }
   .course .beat .by {
     display: none;

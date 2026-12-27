@@ -56,7 +56,7 @@ async function lay(seed: string, mine: number): Promise<Table | undefined> {
   const w = new World(seed);
   const files = (await prepared(`${encodeURIComponent(seed)}.world`)) as Record<string, unknown> | undefined;
   const report = (e: ProgressEvent): void => {
-    const year = (e.payload as { year?: number } | undefined)?.year;
+    const year = e.stage === 'tongues' ? (e.payload as { year?: number } | undefined)?.year : undefined;
     // Notes of the first stages are about peoples and towns. Those of the table are written for the player.
     post({ t: 'making', seed, stage: e.stage, frac: e.frac, ...(e.note && e.stage === 'table' ? { note: e.note } : {}), ...(year === undefined ? {} : { year }) });
   };
@@ -66,20 +66,19 @@ async function lay(seed: string, mine: number): Promise<Table | undefined> {
     ordered = true;
   };
   for (const [i, stage] of STAGES.entries()) {
+    const taking = (): void => post({ t: 'taking', seed, stage });
     let kept = files ? undefined : await store.fetch(seed, stage);
-    if (!files && !kept) {
+    if (files || kept) taking();
+    else {
       order(i);
-      kept = await ready.take(seed, stage);
+      kept = await ready.take(seed, stage, taking);
       if (kept) void store.put(seed, stage, kept);
     }
     if (mine !== turn) return undefined;
-    if (files || kept) {
-      post({ t: 'taking', seed, stage });
-      await breathe();
-    }
     if (files) w.take(files[stage]);
     else if (kept) w.take(unpack(kept));
     else {
+      report({ stage, frac: 0 });
       w.make(report);
       await store.put(seed, stage, pack(w.dry(stage)).buffer);
     }
@@ -99,7 +98,8 @@ async function lay(seed: string, mine: number): Promise<Table | undefined> {
   }
   let chosen = (kept ? unpack(kept) : await prepared(`${encodeURIComponent(seed)}.table`)) as Chosen | undefined;
   if (mine !== turn) return undefined;
-  report({ stage: 'table', frac: 0, note: 'Reading what is left' });
+  // Known already: then the table is laid at once, and says so itself.
+  if (!chosen) report({ stage: 'table', frac: 0, note: 'Reading what is left' });
   await breathe();
   const t = makeTable(w, chosen ? { chosen } : {}, report);
   if (!chosen) {

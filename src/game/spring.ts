@@ -25,7 +25,7 @@ export function publish(t: Table, s: State, desk: () => Desk, what: Publication)
       const n = [...s.values].filter(([type, v]) => v.value.t === 'sound' && d.signs.types[type]?.script === what.script).length;
       if (n < 5) return 'There is nothing to print yet: fewer than five signs have a sound.';
       first = sameSheet(s, d, what.script);
-      text = { text: `${n} signs of script ${sheet.name} with their sounds, and piece ${what.piece + 1} read by them` };
+      text = { text: `${n} signs of script ${sheet.name} with their sounds, and with them a reading of piece ${what.piece + 1}` };
       break;
     }
     case 'kinship': {

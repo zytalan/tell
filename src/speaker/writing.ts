@@ -3,7 +3,7 @@ import type { ConceptId } from '../history/types.ts';
 import type { Glyph } from '../script/types.ts';
 import { bare, similarity } from '../tongue/phon/index.ts';
 import type { Form } from '../tongue/types.ts';
-import { ALIKE, AT_HOME, CHANGED_MIND, HARD, HAVE, LESSON_END, LESSON_FIRST, LESSON_MORE, NAME, NAME_NEAR, NAME_OWN, NAME_READ, PRACTICE, REBUS, SHAPES, type Name, type Shape } from './lines/writing.ts';
+import { ALIKE, AT_HOME, AT_SCHOOL, CHANGED_MIND, HARD, HAVE, LESSON_END, LESSON_FIRST, LESSON_MORE, NAME, NAME_NEAR, NAME_OWN, NAME_READ, PRACTICE, REBUS, SHAPES, type Name, type Shape } from './lines/writing.ts';
 import { close, open } from './scenes.ts';
 import { Pen } from './spell.ts';
 import { mark, nameOf, type Telling } from './talk.ts';
@@ -122,6 +122,8 @@ export function write(t: Telling, asked: Extract<Asked, { t: 'write' }>): void {
   for (let i = 0; i < tonight.length; i += 8) rows.push(tonight.slice(i, i + 8).map((s) => s.sound));
   t.told.written = rows.map((r, i) => pen.write(r, i));
   if (t.lines.length < 22) t.draw('lesson-end', LESSON_END);
+  // With a shelf of its own, so that nothing else is drawn otherwise in a game that has been played already.
+  if (lesson === 1) t.draw('letters-at-school', AT_SCHOOL);
   close(t);
 }
 

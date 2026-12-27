@@ -295,11 +295,18 @@ const drawer = signal(STOPS[2]!);
 /** On a phone the card is a drawer: it is pulled up to read it, and down to see the text. Pulled down all the way it is put away. */
 function Handle() {
   const [from, setFrom] = useState<number | undefined>();
+  const began = useRef<number | undefined>(undefined);
   if (width.value > NARROW) return null;
   const at = (y: number): number => Math.max(0.05, Math.min(0.92, 1 - (y - (from ?? 0)) / innerHeight));
-  const rest = (): void => {
+  const rest = (e: PointerEvent): void => {
     if (from === undefined) return;
     setFrom(undefined);
+    // Touched and not pulled: one step up, and from the top down again.
+    if (e.type === 'pointerup' && began.current !== undefined && Math.abs(e.clientY - began.current) < 6) {
+      const i = STOPS.indexOf(nearest());
+      drawer.value = STOPS[i + 1] ?? STOPS[1]!;
+      return;
+    }
     if (drawer.peek() < 0.11) {
       drawer.value = STOPS[2]!;
       open({ card: undefined });
@@ -323,6 +330,7 @@ function Handle() {
       }}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
+        began.current = e.clientY;
         setFrom(e.clientY - e.currentTarget.parentElement!.getBoundingClientRect().top);
       }}
       onPointerMove={(e) => from !== undefined && (drawer.value = at(e.clientY))}

@@ -185,7 +185,7 @@ function path(t: Teller, strands: Strand[], over: number, end: number): Part {
           break;
         }
         case 'lect':
-          rows.push({ ...row, border: t.language(r.lect), text: [] });
+          rows.push({ ...row, border: t.language(r.lect), text: ['inherited it'], more: ['inherited it from its mother'] });
           break;
         case 'heard':
           rows.push({ ...row, text: ['as the lenders said it'] });

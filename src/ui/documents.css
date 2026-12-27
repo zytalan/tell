@@ -53,22 +53,22 @@
 }
 
 /* What it says; the year of what it tells of stands in the margin. */
-.says {
+ol.says {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.says li {
+ol.says li {
   position: relative;
   padding: 3px 0;
 }
 
-.says.dated li {
+ol.says.dated li {
   padding-left: 54px;
 }
 
-.says .left {
+ol.says .left {
   position: absolute;
   left: 0;
   width: 40px;
@@ -140,7 +140,7 @@
 }
 
 .read sup,
-.told sup {
+.sheet .told sup {
   font-size: 11px;
   line-height: 0;
 }

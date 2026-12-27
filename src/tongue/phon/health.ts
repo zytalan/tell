@@ -43,7 +43,7 @@ for (let a = 1; a < 128; a++) {
 }
 
 /** Sounds that few languages keep apart, and how much trouble the contrast is. */
-const UNEASY: [number, number, number][] = [];
+const UNEASY: { a: number; b: number; much: number }[] = [];
 for (const line of [
   'ʃ ʂ 1', 'ʃ ɕ 1', 'ʒ ʐ 1', 'ʒ ʑ 1', 'tʃ ʈʂ 1', 'tʃ tɕ 1', 'dʒ ɖʐ 1', 'dʒ dʑ 1', 'c tʃ 0.6', 'c tɕ 1', 'ɟ dʒ 0.6', 'ɟ dʑ 1', 'ç ʃ 0.6', 'ç ɕ 1', 'ç x 0.6', 'ʝ j 0.8', 'ʝ ʒ 0.6',
   'β v 1', 'β w 0.8', 'v w 0.3', 'ʋ v 1', 'ʋ w 1', 'ɸ f 1', 'x χ 0.8', 'x h 0.3', 'χ h 0.5', 'ħ h 0.3', 'ɣ ʁ 0.8', 'ɣ g 0.2', 'ʔ q 0.1', 'r ɾ 0.9', 'r ʀ 1', 'r ɹ 1', 'ɾ ɹ 1', 'ɾ ʀ 0.8', 'ʀ ʁ 1', 'ʁ ɹ 1', 'ɾ ɽ 0.8', 'r ɽ 0.6', 'l ɫ 1',
@@ -51,7 +51,7 @@ for (const line of [
   'ʏ ø 0.6', 'œ ø 0.7', 'ə ɨ 0.6', 'ə ɯ 0.3', 'y i 0.1', 'ɛ e 0.1', 'ɔ o 0.1', 'kʷ k͡p 1', 'gʷ ɡ͡b 1', 'kʷ qʷ 0.6', 'k q 0.2', 'lʲ ʎ 1', 'nʲ ɲ 1', 'tʲ c 1', 'tʲ tɕ 0.8', 'ɬ s 0.1',
 ]) {
   const [a, b, w] = line.split(' ');
-  UNEASY.push([seg(a!), seg(b!), Number(w)]);
+  UNEASY.push({ a: seg(a!), b: seg(b!), much: Number(w) });
 }
 
 /**
@@ -148,10 +148,8 @@ export class Health {
     let run = 0;
     let nv = 0;
     let hash = 0;
-    let need = 0;
-    for (let i = 1; i < n; i++) if (b[i] === 0) need++;
     let cap = this.keys.length;
-    while (cap < need * 3) cap *= 2;
+    while (cap < p.words * 3) cap *= 2;
     if (cap !== this.keys.length) {
       this.keys = new Int32Array(cap);
       this.times = new Uint16Array(cap);
@@ -261,39 +259,43 @@ export class Health {
   }
 
   /** What about the inventory is unlike the languages of Earth, and how much. Nothing for an ordinary one. */
-  oddities(): [what: string, much: number][] {
-    const out: [string, number][] = [];
+  oddities(): Oddities {
+    const out: Oddities = [];
     this.faults(out);
     return out;
   }
 
-  /** The sum of the oddities. Each of them is put on the list only if there is one: this is asked for every law tried out. */
-  private faults(list: [what: string, much: number][] | null): number {
+  /** The sum of the oddities. They are put on a list only if there is one: the sum alone is asked for every law tried out. */
+  private faults(list: Oddities | null): number {
     const { count } = this;
+    const lips = this.any(PLACE_STOPS[0]!);
+    const tip = this.any(PLACE_STOPS[1]!);
+    const back = this.any(PLACE_STOPS[2]!);
+    const stops = (lips ? 1 : 0) + (tip ? 1 : 0) + (back ? 1 : 0);
     let sum = 0;
-    const add = (what: string, much: number): void => {
-      if (much <= 0) return;
-      sum += much;
-      if (list) list.push([what, much]);
-    };
-    const places = PLACE_STOPS.filter((x) => this.any(x)).length;
-    add('few places for stops', places === 3 ? 0 : places === 2 ? 1 : 4);
-    if (!this.any(PLACE_STOPS[1]!)) add('no t', 1.5);
-    if (!this.any(PLACE_STOPS[2]!)) add('no k', 1);
-    if (!this.any(VOICELESS_STOPS)) add('no voiceless stops', 6);
+    sum += told(list, 'few places for stops', stops === 3 ? 0 : stops === 2 ? 1 : 4);
+    if (!tip) sum += told(list, 'no t', 1.5);
+    if (!back) sum += told(list, 'no k', 1);
+    if (!this.any(VOICELESS_STOPS)) sum += told(list, 'no voiceless stops', 6);
     const nasals = this.kinds(NASALS);
-    add('few nasals', nasals === 0 ? 2.5 : nasals === 1 ? 0.6 : 0);
-    if (!this.any(FRICATIVES)) add('no fricatives', 0.8);
+    sum += told(list, 'few nasals', nasals === 0 ? 2.5 : nasals === 1 ? 0.6 : 0);
+    if (!this.any(FRICATIVES)) sum += told(list, 'no fricatives', 0.8);
     const sonorants = this.kinds(SONORANTS);
-    add('few liquids and glides', sonorants === 0 ? 3 : sonorants === 1 ? 1 : 0);
-    if (SIBILANTS.filter((x) => this.any(x)).length > 3) add('four places for s', 1.2);
-    if (!this.any(LOWS)) add('no a', 5);
-    if (!this.any(HIGHS)) add('no i and no u', 3);
+    sum += told(list, 'few liquids and glides', sonorants === 0 ? 3 : sonorants === 1 ? 1 : 0);
+    if (SIBILANTS.every((x) => this.any(x))) sum += told(list, 'four places for s', 1.2);
+    if (!this.any(LOWS)) sum += told(list, 'no a', 5);
+    if (!this.any(HIGHS)) sum += told(list, 'no i and no u', 3);
     const q = this.qualities;
-    add('few vowels', 5 * (3 - q));
-    if (q > 6) add('many vowels', 0.07 * square(q - 6));
-    for (const [round, plain, name] of ROUNDED_FRONT) if (this.any(round) && !this.any(plain)) add(name, 1.5);
-    for (const [a, b, w] of UNEASY) if (count[a]! > 0 && count[b]! > 0) add(list ? `${ipaOf(a)} beside ${ipaOf(b)}` : '', 0.8 * w);
+    sum += told(list, 'few vowels', 5 * (3 - q));
+    if (q > 6) sum += told(list, 'many vowels', 0.07 * square(q - 6));
+    for (let k = 0; k < ROUNDED_FRONT.length; k++) {
+      const [round, plain, name] = ROUNDED_FRONT[k]!;
+      if (this.any(round) && !this.any(plain)) sum += told(list, name, 1.5);
+    }
+    for (let k = 0; k < UNEASY.length; k++) {
+      const { a, b, much } = UNEASY[k]!;
+      if (count[a]! > 0 && count[b]! > 0) sum += told(list, list ? `${ipaOf(a)} beside ${ipaOf(b)}` : '', 0.8 * much);
+    }
     // One sound must not take over: half of all vowels, or a quarter of the consonants.
     let vowels = 0;
     let consonants = 0;
@@ -310,11 +312,11 @@ export class Health {
     }
     vowels = Math.max(1, vowels);
     consonants = Math.max(1, consonants);
-    add('one vowel everywhere', square(over(topV / vowels, 0.4) / 0.1));
-    add('one consonant everywhere', square(over(topC / consonants, 0.17) / 0.06));
-    add('pale vowels', square(over(this.total(SCHWA) / vowels, 0.25) / 0.12));
-    add('soft consonants', square(over(this.total(SOFTEST) / consonants, 0.16) / 0.07));
-    add('few stops in words', square(over(0.33, this.total(STOPS) / consonants) / 0.055));
+    sum += told(list, 'one vowel everywhere', square(over(topV / vowels, 0.4) / 0.1));
+    sum += told(list, 'one consonant everywhere', square(over(topC / consonants, 0.17) / 0.06));
+    sum += told(list, 'pale vowels', square(over(this.total(SCHWA) / vowels, 0.25) / 0.12));
+    sum += told(list, 'soft consonants', square(over(this.total(SOFTEST) / consonants, 0.16) / 0.07));
+    sum += told(list, 'few stops in words', square(over(0.33, this.total(STOPS) / consonants) / 0.055));
     return sum;
   }
 
@@ -366,6 +368,15 @@ export interface Ease {
   length: number;
   /** Number of sounds they can do with. */
   size: number;
+}
+
+type Oddities = [what: string, much: number][];
+
+/** Put an oddity on the list, if there is a list and anything odd. Returns how much it is, never less than 0. */
+function told(list: Oddities | null, what: string, much: number): number {
+  if (much <= 0) return 0;
+  if (list) list.push([what, much]);
+  return much;
 }
 
 function square(x: number): number {

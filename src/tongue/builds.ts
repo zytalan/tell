@@ -61,7 +61,7 @@ export class Builds {
     for (let o = 0; o < log.length; o += STRIDE) {
       const [year, kind, a, b] = [log[o]!, kindOf(log[o + 1]!), log[o + 2]!, log[o + 3]!];
       if (kind === SOUND) {
-        unpackInto(now, this.archive.rules(a));
+        unpackInto(now, [this.archive.ready(a)]);
         book.years.push(year);
         book.forms.push(now.slice());
       } else if ((kind === SENSE || kind === FORGET) && a % STRIDE_OVER === 0) {

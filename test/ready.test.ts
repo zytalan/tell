@@ -3,11 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Rng } from '../src/kernel/index.ts';
+import { bring, onItsWay } from '../src/ui/ready.ts';
 import { crate, uncrate } from '../src/worker/crate.ts';
 import { pack } from '../src/worker/pack.ts';
-import { READY, Ready, type Wants } from '../src/worker/ready.ts';
+import { READY, Ready, type Brought, type Wants } from '../src/worker/ready.ts';
 import { World } from '../src/world.ts';
 import { cratesOf, readyWorlds, TRAVELLING } from '../tools/build.ts';
 
@@ -103,6 +104,84 @@ describe('a crate', () => {
     expect(await line.take('ready', 'history')).toBeUndefined();
     expect(warned).toHaveBeenCalledOnce();
     warned.mockRestore();
+  });
+});
+
+describe('the page', () => {
+  interface Script {
+    src: string;
+    onload(): void;
+    onerror(): void;
+  }
+  /** Scripts that were asked for and have not come yet. */
+  let asked: Script[] = [];
+  const names = (): string[] => asked.map((s) => s.src.split('/').at(-1)!);
+  const come = async (name: string, text?: string): Promise<void> => {
+    const [s] = asked.splice(names().indexOf(name), 1);
+    if (text === undefined) s!.onerror();
+    else {
+      (window.tellCrates ??= {})[name] = text;
+      s!.onload();
+    }
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  beforeEach(() => {
+    asked = [];
+    vi.useFakeTimers();
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('document', { baseURI: 'http://x/y/', createElement: () => ({ remove: () => {} }), head: { append: (s: Script) => asked.push(s) } });
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    READY['m'] = { planet: [['m0', 900_000], ['m1', 300_000]], history: [['m2', 800_000]], tongues: [['m3', 400_000]] };
+    READY['n'] = { planet: [['n0', 500_000]] };
+    return () => {
+      warned.mockRestore();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    };
+  });
+
+  it('brings a stage when all its pieces are here, asks once more for what failed, and leaves out what does not come', async () => {
+    const brought: Brought[] = [];
+    bring('world', { t: 'wants', seed: 'm', stages: ['planet', 'history', 'tongues'] }, (m) => brought.push(m));
+    expect(names()).toEqual(['m0', 'm1', 'm2']);
+    await come('m1', 'b');
+    expect(onItsWay('m')).toMatch(/0\.3 of 2\.4 MB$/);
+    await come('m0', 'a');
+    expect(brought).toEqual([{ t: 'brought', seed: 'm', stage: 'planet', pieces: ['a', 'b'] }]);
+    await come('m2');
+    expect(names()).toEqual(['m3', 'm2']);
+    await come('m2');
+    expect(brought[1]).toEqual({ t: 'brought', seed: 'm', stage: 'history' });
+    await come('m3', 'd');
+    expect(brought[2]).toEqual({ t: 'brought', seed: 'm', stage: 'tongues', pieces: ['d'] });
+    expect(onItsWay('m')).toBeUndefined();
+    expect(window.tellCrates).toEqual({});
+  });
+
+  it('does not wait for ever', async () => {
+    const brought: Brought[] = [];
+    bring('world', { t: 'wants', seed: 'm', stages: ['planet', 'history', 'tongues'] }, (m) => brought.push(m));
+    await vi.advanceTimersByTimeAsync(20_000);
+    await come('m2', 'c');
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(brought.map((m) => m.stage)).toEqual(['history']);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(brought.slice(1).sort((a, b) => (a.stage < b.stage ? -1 : 1))).toEqual(['planet', 'tongues'].map((stage) => ({ t: 'brought', seed: 'm', stage })));
+    expect(onItsWay('m')).toBeUndefined();
+  });
+
+  it('serves two workers at once, whether they lack the same world or not', async () => {
+    const world: Brought[] = [];
+    const expedition: Brought[] = [];
+    bring('expedition', { t: 'wants', seed: 'n', stages: ['planet'] }, (m) => expedition.push(m));
+    bring('world', { t: 'wants', seed: 'm', stages: ['history'] }, (m) => world.push(m));
+    expect(onItsWay('n')).toBeDefined();
+    await come('n0', 'n');
+    expect(expedition).toEqual([{ t: 'brought', seed: 'n', stage: 'planet', pieces: ['n'] }]);
+    bring('expedition', { t: 'wants', seed: 'm', stages: ['history'] }, (m) => expedition.push(m));
+    expect(names()).toEqual(['m2']);
+    await come('m2', 'c');
+    expect([world, expedition].map((m) => m.at(-1))).toEqual(Array(2).fill({ t: 'brought', seed: 'm', stage: 'history', pieces: ['c'] }));
   });
 });
 

@@ -132,44 +132,68 @@ export function stressIndex(form: Form): number {
   return -1;
 }
 
+/** The word last read by `read`: its codes with 0 at both ends, their number, and where its vowels are. */
 const scratch = new Uint16Array(256);
+let size = 0;
 const vowelAt = new Uint8Array(256);
 
-/** Index of the vowel that a rule stresses in a form, or -1 for a form without vowels or a language without stress. */
-export function stressTarget(form: Form, rule: StressRule): number {
-  if (rule.t === 'none') return -1;
-  const len = Math.min(form.length, 250);
+/** Lay a form out for the questions below. Returns the number of its vowels. */
+function read(form: Form): number {
+  size = Math.min(form.length, 250);
   let n = 0;
   scratch[0] = 0;
-  for (let i = 0; i < len; i++) {
+  for (let i = 0; i < size; i++) {
     const c = form.charCodeAt(i);
     scratch[i + 1] = c;
     if ((c & 0x80) !== 0) vowelAt[n++] = i;
   }
-  scratch[len + 1] = 0;
-  scratch[len + 2] = 0;
-  if (n === 0) return -1;
-  const fromEnd = (k: number): number => vowelAt[Math.max(0, n - 1 - k)]!;
-  const fallback = (f: StressRule['fallback']): number => (f === 'initial' ? vowelAt[0]! : fromEnd(f === 'antepenult' ? 2 : 1));
+  scratch[size + 1] = 0;
+  scratch[size + 2] = 0;
+  return n;
+}
+
+/** Of the word last read, with `n` vowels: the vowel number `k` from the end, or the first one when there are fewer. */
+const fromEnd = (n: number, k: number): number => vowelAt[Math.max(0, n - 1 - k)]!;
+
+/** Of the word last read, with `n` vowels: the last heavy one among the last three, or -1. */
+function heavyOne(n: number): number {
+  for (let k = 0; k < Math.min(3, n); k++) {
+    const i = vowelAt[n - 1 - k]!;
+    const long = (scratch[i + 1]! & 1) !== 0;
+    // A single consonant at the end of the word does not make its syllable heavy, as in Arabic or Latin.
+    if (k === 0 ? long || size - i > 2 : heavyAt(scratch, i + 1)) return i;
+  }
+  return -1;
+}
+
+const fallback = (n: number, f: StressRule['fallback']): number => (f === 'initial' ? vowelAt[0]! : fromEnd(n, f === 'antepenult' ? 2 : 1));
+
+/** Index of the vowel that a rule stresses in a form, or -1 for a form without vowels or a language without stress. */
+export function stressTarget(form: Form, rule: StressRule): number {
+  if (rule.t === 'none') return -1;
+  const n = read(form);
+  return n === 0 ? -1 : wanted(n, rule);
+}
+
+/** The vowel that a rule stresses in the word last read, which has `n` vowels. */
+function wanted(n: number, rule: StressRule): number {
   switch (rule.t) {
     case 'initial':
       return vowelAt[0]!;
     case 'final':
-      return fromEnd(0);
+      return fromEnd(n, 0);
     case 'penult':
-      return fromEnd(1);
+      return fromEnd(n, 1);
     case 'antepenult':
-      return fromEnd(2);
-    case 'weight':
-      for (let k = 0; k < Math.min(3, n); k++) {
-        const i = vowelAt[n - 1 - k]!;
-        const long = (scratch[i + 1]! & 1) !== 0;
-        // A single consonant at the end of the word does not make its syllable heavy, as in Arabic or Latin.
-        if (k === 0 ? long || len - i > 2 : heavyAt(scratch, i + 1)) return i;
-      }
-      return fallback(rule.fallback);
+      return fromEnd(n, 2);
+    case 'weight': {
+      const heavy = heavyOne(n);
+      return heavy >= 0 ? heavy : fallback(n, rule.fallback);
+    }
     case 'free':
-      return fallback(rule.fallback);
+      return fallback(n, rule.fallback);
+    case 'none':
+      return -1;
   }
 }
 
@@ -197,16 +221,18 @@ const RULES: readonly StressRule[] = [
   { t: 'weight', fallback: 'initial' },
 ];
 
-/** Share of words of two and more syllables that a rule stresses correctly; 1 when there are none. */
-export function stressFit(forms: readonly Form[], rule: StressRule): number {
+/** Share of words of two and more syllables that each of some rules stresses correctly; 1 when there are none. */
+function stressFits(forms: readonly Form[], rules: readonly StressRule[]): number[] {
+  const ok = rules.map(() => 0);
   let n = 0;
-  let ok = 0;
   for (const f of forms) {
-    if (syllableCount(f) < 2) continue;
+    const vowels = read(f);
+    if (vowels < 2) continue;
     n++;
-    if (stressTarget(f, rule) === stressIndex(f)) ok++;
+    const is = stressIndex(f);
+    for (let k = 0; k < rules.length; k++) if (wanted(vowels, rules[k]!) === is) ok[k]!++;
   }
-  return n === 0 ? 1 : ok / n;
+  return ok.map((x) => (n === 0 ? 1 : x / n));
 }
 
 /**
@@ -216,32 +242,22 @@ export function stressFit(forms: readonly Form[], rule: StressRule): number {
  */
 export function describeStress(forms: readonly Form[], old: StressRule): StressRule {
   if (old.t === 'none' || forms.length === 0) return old;
-  if (old.t !== 'free' && stressFit(forms, old) >= 0.85) return old;
+  if (old.t !== 'free' && stressFits(forms, [old])[0]! >= 0.85) return old;
   let best = old;
   let fit = 0.9;
-  for (const r of RULES) {
-    const f = stressFit(forms, r);
-    if (f > fit) {
-      fit = f;
-      best = r;
-    }
-  }
+  stressFits(forms, RULES).forEach((f, k) => {
+    if (f <= fit) return;
+    fit = f;
+    best = RULES[k]!;
+  });
   return best.t === 'free' || best === old ? { t: 'free', fallback: commonStress(forms) } : best;
 }
 
 /** What new words are stressed like in a language with free stress. */
 function commonStress(forms: readonly Form[]): 'penult' | 'antepenult' | 'initial' {
   const options = ['penult', 'antepenult', 'initial'] as const;
-  let best: (typeof options)[number] = 'penult';
-  let fit = -1;
-  for (const t of options) {
-    const f = stressFit(forms, { t });
-    if (f > fit) {
-      fit = f;
-      best = t;
-    }
-  }
-  return best;
+  const fits = stressFits(forms, options.map((t) => ({ t })));
+  return options[fits.indexOf(Math.max(...fits))]!;
 }
 
 /** The glottal stop, which many functions treat as less than a consonant. */

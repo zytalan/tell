@@ -363,14 +363,22 @@ export function row(r: Row): Schema {
   const parts = (r.parts ?? [['', 1]]).map(([text, w]) => ({ only: text === '' ? null : new Set(text.split(/\s+/).map(seg)), w }));
   const bits = r.partners === 'all' ? LONG_AND_NASAL : r.partners === 'none' ? [] : [LONG_BIT];
   const sources = [...new Set(maps.flatMap((m) => m.list.map((x) => x[0])))];
+  /** How many tokens of these sounds, and of the long partners that go along, stand in some surroundings. */
   const sites = (p: Profile, ids: readonly number[], where: Where): number => {
     let n = 0;
-    for (const id of ids) {
-      if (p.count[id] === 0 && (id < 0x80 || p.count[id | LONG_BIT] === 0)) continue;
-      n += where.count(p, id);
-      if (id >= 0x80 && bits.length > 0 && (id & LONG_BIT) === 0) n += where.count(p, id | LONG_BIT);
+    for (let k = 0; k < ids.length; k++) {
+      const id = ids[k]!;
+      if (p.count[id]! > 0) n += where.count(p, id);
+      if (id >= 0x80 && bits.length > 0 && (id & LONG_BIT) === 0 && p.count[id | LONG_BIT]! > 0) n += where.count(p, id | LONG_BIT);
     }
     return n;
+  };
+  const known = (p: Profile): boolean => {
+    for (let k = 0; k < sources.length; k++) {
+      const id = sources[k]!;
+      if (p.has(id) || (id >= 0x80 && p.has(id | LONG_BIT))) return true;
+    }
+    return false;
   };
   const possible = (p: Profile): { where: Where; w: number }[] =>
     r.where
@@ -385,12 +393,14 @@ export function row(r: Row): Schema {
     ...(r.most === undefined ? {} : { most: r.most }),
     ...(r.rest === undefined ? {} : { rest: r.rest }),
     weight(p) {
+      // This is asked of every schema whenever a language looks for a change, so it looks for the quickest no first.
+      if (!known(p)) return 0;
       const factor = r.when ? r.when(p) : 1;
-      if (!(factor > 0) || !sources.some((id) => p.has(id) || (id >= 0x80 && p.has(id | LONG_BIT)))) return 0;
+      if (!(factor > 0)) return 0;
       let best = 0;
-      for (const [where, w] of r.where) {
-        if (best === 1) break;
-        if (!where.known || where.known(p)) if (weightOf(w, p) > 0) best = Math.max(best, reach(p, sites(p, sources, where)));
+      for (let k = 0; k < r.where.length && best < 1; k++) {
+        const where = r.where[k]![0];
+        if (!where.known || where.known(p)) if (weightOf(r.where[k]![1], p) > 0) best = Math.max(best, reach(p, sites(p, sources, where)));
       }
       return r.share * factor * best;
     },

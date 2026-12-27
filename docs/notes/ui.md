@@ -40,7 +40,10 @@ card draws fast enough; on slow ones the sharp still picture stays.
 | `src/worker/queries/letters.ts` | which sound of a form answers which sound of the form before |
 | `src/worker/queries/writing.ts`, `signs.ts` | what a sign looked like in a year, who wrote with it; the table of signs, the figures, the row |
 | `src/worker/queries/papers.ts`, `library.ts` | the texts of a town in a list; every text there is, chapter by chapter, and who speaks of whom |
-| `src/worker/queries/voices.ts` | what people wrote about a war, a god, a person, an event: a few sentences out of their own texts |
+| `src/worker/queries/voices.ts` | what people wrote about a war, a god, a person, an event: a few sentences out of their own texts; also the door through which everything else comes that has to be read first: `stories`, `mound`, `fateOf`, `gaps` |
+| `src/worker/queries/stories.ts` | "Where to begin" on the sheet of the world |
+| `src/worker/queries/remains.ts` | what is left: the mound of a town, what a fire kept, what became of a text, the stones with a gap in them |
+| `src/worker/queries/sheets/law.ts` | a law of sounds in one language, with the words it went over |
 | `src/worker/queries/relics.ts` | the row of signs, the beginning of letters and the numbers as they went once and as they go now |
 | `src/worker/queries/find.ts` | the register for looking up: names, words, meanings, titles |
 | `src/worker/queries/rich.ts` | text with references, and the parts a sheet can have |
@@ -76,9 +79,9 @@ A question of another shape goes into `src/worker/queries/index.ts` and is asked
 ## Who answers
 
 The world lives in two workers. The first makes it (or takes it from the shelf) and answers for the map, the history and the
-languages; the second takes up the same world a little later and reads the texts, which takes longer. `READING` in
-`client.ts` lists the questions that go to the second. Signs, documents and scripts go there too once it is ready. Without
-storage the first lends the second its stages.
+languages; the second takes up the same world a little later, when the names are on the map (`followSoon`) or somebody asks for
+a text, and reads the texts, which takes longer. `READING` in `client.ts` lists the questions that go to the second. Signs,
+documents and scripts go there too once it is ready. Without storage the first lends the second its stages.
 
 A worker does patient questions for 24 ms at a time, the newest first, and lets every short question pass between two turns.
 Thus a sheet never waits for the voices of the sheet before it. Names of the neighbouring centuries are worked out when
@@ -114,7 +117,16 @@ browser keeps nothing the list has only the game that lies on the table, from th
   (`between` in `observatory.tsx` measures them); the key is there where the page is at least twice as high as broad. A sheet is
   a drawer over the lower half.
 - On wide pages the globe takes the whole height, unless the links would lie on it; then it begins below them.
+- Between 760 and 1300 px the links wrap beside a sheet, and the globe begins below them. On a page that is one column the link
+  "About this world" says "Where to begin" until a first sheet has been opened, since the words under the globe have no room there.
 - The class of a sheet is `of-<kind>`. The bare names of kinds mean other things in the drawings (`.word`, `.event`).
+
+## Four sheets for all pages
+
+`style.css`, `tongues.css`, `signs.css` and `documents.css` lie under the pages of the expedition too. A rule in them that would also
+meet something there has to be about a thing both have in common and that looks alike in both (`ALIKE` in
+`test/ui-styles.test.ts`: the plate, the voice, words of a language, small type). Everything else is tied to its place or its
+element: `.observatory .under`, `span.heard`, `table.beside`. The test names every rule that strays, in either direction.
 
 ## The build for the public
 
@@ -143,21 +155,39 @@ The names of files carry a fingerprint, the workers' too. `demo/` is served in d
 
 A world follows from its word to the byte. So one that was made here is the same as one that would be made there, and nothing
 is shown that was not simulated: `test/ready.test.ts` makes a stage and compares every byte. The page opens such a world in
-seconds instead of a minute, puts it into the store like one it has made itself, and says on the title which words are ready.
+seconds instead of a minute, puts it into the store like one it has made itself, and says on the title which worlds have grown
+already.
 
 - `crate.ts` takes a packed stage apart so that it deflates to half of what it would otherwise: whatever stands at the same
   place in things of the same kind lies together, numbers are written as differences, first all their lowest bytes, then all
   the next; which way is best is tried out for every column. The grid is the same in all worlds and is worked out again. `crate`
   opens what it has closed before it hands it out, and what does not come back the same travels as it is.
-- The files in `out/ready/` are named after the code that made them (`cratesOf` in `tools/build.ts`: the stages, `text` and `ruin`
-  for the table, `pack.ts` and `crate.ts`). A build that finds others stops and says which command to run. When the simulation
-  has changed, the first line above makes them again; it is all there is to do.
+- The files in `out/ready/` are named after the code that made them (`cratesOf` in `tools/build.ts`: the stages; `text`, `ruin` and
+  `speaker/rhymes.ts` for the table, because the country is chosen with an eye to what is still known by heart; `pack.ts` and
+  `crate.ts`). A build that finds others stops and says which command to run. When the simulation has changed, the first line
+  above makes them again, twenty seconds for a world that is in `out/cache`; it is all there is to do.
 - A page may load scripts wherever it lies, but perhaps nothing else. So a crate is cut into scripts of a million letters of
-  base64 (`beside` in `vite.config.ts`), which leave their text under their name. `src/ui/ready.ts` loads them by script tags, three at a time, and
-  removes tag and text. `__READY__` lists the files; without `READY` it is empty and everything is as before.
+  base64 (`beside` in `vite.config.ts`), which leave their text under their name. `src/ui/ready.ts` loads them by script tags,
+  three at a time, and removes tag and text. `__READY__` lists the files; without `READY` it is empty and everything is as before.
 - A worker that misses a stage in the store asks the page for it and all later ones (`wants`), and takes them up as they come
-  (`brought`), so that the globe need not wait for the languages. In a closed frame the second worker still borrows from the first.
-- What cannot be loaded or does not open is made as ever. The next stages are taken again if they are there.
+  (`brought`), so that the globe need not wait for the languages. Either worker has its own order, which the other does not
+  disturb; if both lack the same world they wait for the same pieces. In a closed frame the second worker of the Observatory
+  still borrows from the first.
+- What cannot be loaded or does not open is made as ever, and the stages after it are taken again if they are there. A piece that
+  fails is asked for once more. If nothing at all has come for half a minute (`PATIENCE`) the line is given up.
+- The store remembers a world with the first of its stages. A page that is closed on the way has kept what was there, and the
+  next visit fetches the rest.
+
+Where the time goes, on four cores that others were using as well: to the first morning 8 to 11 seconds on a first visit and 6 to
+11 on a later one (64 if the world is made), to the globe 2 to 4 (71). Fetching and unpacking are one or two of them. The rest is
+`makeTable` (`src/game/table.ts`), and of that five or six are the first `ruins.finds(site)`: who carried off what (`loot` in
+`src/ruin/fate.ts`) needs the plans of every town. The first morning needs none of it. If the towns fell while the letter is being
+read, it would be there in three or four.
+
+What the waiting pages say while a world is only taken up: that it is looked for on the shelf; that it was made beforehand and
+how much of it is here, as long as anything is on its way; then `Unpacking the world`, one line for all stages, since each is
+over in a tenth of a second or two. The year of the expedition's page runs from the dawn as soon as the languages are here, at
+most 2600 years in a second, and never backwards.
 
 ## Looking up
 
@@ -186,6 +216,29 @@ count as one types them, without accents (`fold`); a meaning gives the word in e
 - `reflexes` lays relatives under the sounds of the word they go back to by following the same threads backwards.
 - Nothing sounds without a click. The voice (`src/voice`) is loaded when the pointer first comes near a mark.
 - A word that was borrowed is drawn on the globe as arrows from people to people (`Place.ways`).
+
+## Where to begin, laws, and what is left
+
+- `stories.ts` puts the same questions to every world (what do children still say, which word went through most hands, which law left
+  most traces, who has most names, what came of one mountain, whose name was cut out, what was written last, which fire kept
+  most) and tells the answer in two or three sentences. A world without an answer has one story less. The title leads to the
+  sheet where it is told in full; `Ref.part` names a heading on it, and the sheet opens there (`part` in the address, `partOf`).
+- A law has an address of its own in every language it reached: the number of the language and its place among the laws of
+  that language (`turnsOf`). `through` replays all words over the year of the law and keeps those that came out different.
+- `mound` bores at the square in which most lies over the untouched ground, layer by layer, with the thicknesses that `src/ruin`
+  has there. So the depth is the height that the sentence above it gives. Floors of one people that lie on each other are one
+  row; rows have a weight, and only the weightiest are written out at first, while the column always shows all of them.
+- The name by which the last people call a mound is told within 640 km of their home, where an expedition may dig: it is the
+  one the speaker says.
+- `boring.tsx` draws it: the column is as high as the words beside it need, a layer is never thinner than a line.
+- What a story says has to stand on the sheet to which it leads. So the mountain story and the sheet of any event count what
+  came of it in the same way (`consequences` in `events.ts`): direct effects at any distance of years, further ones over at most six steps
+  and `REACH` years. The sheet shows the ten weightiest, with an open bead for what did not follow directly.
+- `gaps` looks for the inscriptions in which one can still see that a name was cut out. A find knows that the name on its stone
+  was struck out even if that part of the stone is gone, so the signs of the name have to be on the piece itself. Often there
+  is none, and then the sheet says so.
+- All of this follows documents through `src/ruin/fate.ts` town by town, up to a second for the greatest, and so always comes
+  as a part of kind `later`.
 
 ## The river of languages
 

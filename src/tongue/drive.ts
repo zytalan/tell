@@ -62,6 +62,21 @@ function drawByHazard(rng: Rng): number {
   return lo;
 }
 
+/** A hash table of forms for `mend`: the first word that sounds like this. Cleared before use; more words than half of it never live. */
+const FIRSTS = new Int32Array(1 << 14);
+
+/** The first of the words asked about so far that sounds like the one in place `s`; that one itself if there was none. */
+function firstOf(forms: readonly Form[], s: number): number {
+  const f = forms[s]!;
+  let h = f.length;
+  for (let i = 0; i < f.length; i++) h = Math.imul(h ^ f.charCodeAt(i), 0x01000193);
+  for (let at = (h ^ (h >>> 13)) & (FIRSTS.length - 1); ; at = (at + 1) & (FIRSTS.length - 1)) {
+    const first = FIRSTS[at]!;
+    if (first < 0) return (FIRSTS[at] = s);
+    if (forms[first] === f) return first;
+  }
+}
+
 export interface Run {
   archive: Archive;
   spoken: Spoken[][];
@@ -271,7 +286,7 @@ class Drive implements Desk {
     for (let k = 0; k < SIZE && out.length < SAMPLE; k++) {
       const w = L.words[SAMPLE_ORDER[k]!]!;
       if (w < 0) continue;
-      const f = L.sound(w);
+      const f = L.soundOf(SAMPLE_ORDER[k]!);
       if (seen.get(roots[w]!) === f) continue;
       seen.set(roots[w]!, f);
       take(f);
@@ -411,21 +426,18 @@ class Drive implements Desk {
     const L = m.living;
     const meanings = L.meanings();
     const roots = this.archive.words.root;
-    const by = new Map<Form, number>();
+    const { ids, forms } = L;
+    FIRSTS.fill(-1);
     const ill: { concept: number; what: 'short' | 'long' | 'homophony' }[] = [];
-    for (let s = 0; s < L.ids.length; s++) {
+    for (let s = 0; s < ids.length; s++) {
       const c = meanings[s]!;
       if (c < 0) continue;
-      const f = L.forms[s]!;
+      const f = forms[s]!;
       const small = isGrammar(POS[c]!);
       if (f.length <= (small ? 1 : 2) && rng.chance(small ? 0.15 : 0.18)) ill.push({ concept: c, what: 'short' });
       else if (f.length >= 11 && rng.chance(f.length > 13 ? 0.4 : 0.15)) ill.push({ concept: c, what: 'long' });
-      const twin = by.get(f);
-      if (twin === undefined) {
-        by.set(f, s);
-        continue;
-      }
-      if (roots[L.ids[twin]!] === roots[L.ids[s]!]) continue;
+      const twin = firstOf(forms, s);
+      if (twin === s || roots[ids[twin]!] === roots[ids[s]!]) continue;
       const d = meanings[twin]!;
       if (rng.chance(near(c, d) ? 0.25 : POS[c] === POS[d] ? 0.08 : 0.03)) ill.push({ concept: FREQ[c]! < FREQ[d]! ? c : d, what: 'homophony' });
     }

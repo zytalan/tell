@@ -747,7 +747,7 @@ export const THREADS: readonly Thread[] = [
     steps: [
       (x) => {
         const id = x.own.tongues.history.communities[x.own.comm]!.pantheon.at(-1)?.gods[0];
-        return id !== undefined && x.herd('cat') && `My mother put out milk every evening for ${mark('', x.own.name({ t: 'deity', id }))}. The cat drank it. My mother knew that. She said that ${x.own.called({ t: 'deity', id })} was not particular.`;
+        return id !== undefined && x.herd('cat') && `My mother put out milk every evening for ${mark('', x.own.name({ t: 'deity', id }))}. The cat drank it. My mother knew that. She said that a god is not particular.`;
       },
       (x) => x.herd('cat') && 'I do it too, with the milk. I am not religious. But the cat is used to it.',
     ],

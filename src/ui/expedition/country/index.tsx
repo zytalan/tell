@@ -1,5 +1,5 @@
 /** The country: the map, the notes of the teams, the mounds as a list, and beside it whichever mound was asked for. */
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { MoundView, SquareNo, View } from '../../../game/types.ts';
 import { format, go, type Digging } from '../../router.ts';
 import type { PlaceProps } from '../index.tsx';
@@ -136,11 +136,25 @@ function Card({ v, m, at }: { v: View; m: MoundView; at: Digging }) {
     if (!isOn(m, line, q)) setLine(lineThrough(m, q, line.along));
   };
   const about = askedAbout(v, m);
+  const el = useRef<HTMLElement>(null);
+  // Whoever chose the mound with a key goes on in its card, and Escape brings them back to where they were in the list.
+  useEffect(() => {
+    const from = document.activeElement as HTMLElement | null;
+    const byKey = from?.matches('.mounds a:focus-visible') === true;
+    if (byKey) el.current!.querySelector<HTMLElement>('.back a')!.focus();
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      go(to(at));
+      if (byKey) from.focus();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
   // Whoever goes there without having pointed at anything wants to see what has been dug, and not the square that would be next.
   const seen = asked ?? lastDug(v, m) ?? square;
   const there = format({ page: 'dig', seed: at.seed, place: 'mound', mound: m.no, line: asked === undefined ? lineThrough(m, seen, line.along) : line, square: seen, ...(at.game === undefined ? {} : { game: at.game }) });
   return (
-    <aside class="card" aria-label={nameOf(m)}>
+    <aside class="card" aria-label={nameOf(m)} ref={el}>
       <p class="back">
         <a href={there}>To the mound</a>
         <a href={format(to(at))}>Close</a>

@@ -27,11 +27,18 @@ const DIED: Partial<Record<Reign['end'] | 'natural', string>> = { assassinated: 
 const reignsOf = (t: Teller, id: PersonId): { s: PolityId; r: Reign }[] =>
   t.world.history.polities.flatMap((s) => s.reigns.filter((r) => r.person === id).map((r) => ({ s: s.id, r }))).sort((a, b) => b.r.to - b.r.from - (a.r.to - a.r.from));
 
+/** How many had ruled before somebody did for the first time. */
+const before = (reigns: readonly Reign[], id: PersonId): number => new Set(reigns.slice(0, reigns.findIndex((r) => r.person === id)).map((r) => r.person)).size;
+
 /** What somebody was first of all: a ruler, or whatever office lasted longest. */
 export function whatOf(t: Teller, p: Person): Rich {
   const w = t.world;
   const reign = p.roles.some((r) => r.role === 'ruler') ? reignsOf(t, p.id)[0] : undefined;
-  if (reign) return rich`${upper(crown(w, reign.s, reign.r.from, p.sex))} of ${t.state(reign.s)} from ${reign.r.from} to ${reign.r.to}`;
+  if (reign) {
+    // Some were driven out and came back.
+    const times = w.chronicle.state(reign.s).reigns.filter((r) => r.person === p.id);
+    return rich`${upper(crown(w, reign.s, reign.r.from, p.sex))} of ${t.state(reign.s)} ${listed(times.map((r, i) => `${i > 0 ? 'again ' : ''}from ${r.from} to ${r.to}`))}`;
+  }
   const o = p.roles.filter((r) => r.role !== 'ruler' && r.role !== 'consort').sort((a, b) => b.to - b.from - (a.to - a.from))[0];
   if (o) return rich`${upper(office(o.role, p.sex))}${o.at >= 0 ? rich`${o.role === 'governor' ? ' of ' : ' at '}${t.town(o.at)}` : ''}${o.polity >= 0 ? rich` in the state of ${t.state(o.polity)}` : ''}${o.to > o.from ? ` from ${o.from} to ${o.to}` : ` in ${o.from}`}`;
   const spouse = p.spouses[0];
@@ -50,7 +57,7 @@ export function personSheet(t: Teller, id: PersonId): SheetModel {
   const offices = p.roles.filter((r) => r.role !== 'ruler' && r.role !== 'consort');
   const reign = reigns[0];
   const child = parents(t, p);
-  const what = reign ? glue(whatOf(t, p), `, the ${ordinal(c.state(reign.s).reigns.findIndex((r) => r === reign.r) + 1)} to rule there`) : whatOf(t, p);
+  const what = reign ? glue(whatOf(t, p), `, the ${ordinal(before(c.state(reign.s).reigns, id) + 1)} to rule there`) : whatOf(t, p);
   const nick = epithetOf(p);
   const like = temper(p);
   const death = events.findLast((e): e is Extract<HEvent, { t: 'death' }> => e.t === 'death' && e.person === id);

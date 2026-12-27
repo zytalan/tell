@@ -88,10 +88,13 @@ const PAIRS: Record<string, string | ((x: X) => string | false)> = {
   'wheel+box': 'A box on wheels. It was not more than that, either.',
   'grass+thread': 'A grass thread. We made them of that as children, and married each other all summer.',
 };
+/** Two numbers in a third are not always put beside each other. */
+const TIMES: Record<string, string> = { 'eight=four+two': 'four taken twice', 'eight=two+four': 'two fours', 'six=three+two': 'three taken twice', 'six=two+three': 'two threes', 'ten=five+two': 'five taken twice', 'ten=two+five': 'two fives', 'nine=three+three': 'three threes' };
+const both = (f: Facts): string => TIMES[`${f.concept}=${f.parts![0]!.concept}+${f.parts![1]!.concept}`] ?? `${en(f.parts![0]!.concept)} and ${en(f.parts![1]!.concept)}`;
 const PARTS: Shelf<WordRemark> = [
-  (x, f) => `That is ${of(f.parts![0]!)} and ${of(f.parts![1]!)}, ${en(f.parts![0]!.concept)} and ${en(f.parts![1]!.concept)}. I never noticed until I was ${number(x.num('noticed', 34, 52))}, on the way to the well.`,
+  (x, f) => `That is ${of(f.parts![0]!)} and ${of(f.parts![1]!)}, ${both(f)}. I never noticed until I was ${number(x.num('noticed', 34, 52))}, on the way to the well.`,
   (_, f) => `Listen: ${of(f.parts![0]!)}, ${of(f.parts![1]!)}. ${Cap(en(f.parts![0]!.concept))}, ${en(f.parts![1]!.concept)}. Somebody thought that this was clear.`,
-  (_, f) => `It is only ${of(f.parts![0]!)} and ${of(f.parts![1]!)}, ${en(f.parts![0]!.concept)} and ${en(f.parts![1]!.concept)}, put together. We were poor.`,
+  (_, f) => `It is only ${of(f.parts![0]!)} and ${of(f.parts![1]!)}, ${both(f)}${both(f).includes(' and ') ? ', put together' : ''}. We were poor.`,
   (_, f) => `${of(f.parts![0]!)} is ${en(f.parts![0]!.concept)} and ${of(f.parts![1]!)} is ${en(f.parts![1]!.concept)}. Do not ask me.`,
   (_, f) => [`${Cap(en(f.parts![0]!.concept))} and ${en(f.parts![1]!.concept)}, if you look: ${of(f.parts![0]!)}, ${of(f.parts![1]!)}.`, '> Why?', 'Why. It has never fallen apart, so nobody looked.'],
   (_, f) => `The teacher laughed at that one. ${Cap(en(f.parts![0]!.concept))} and ${en(f.parts![1]!.concept)}, ${of(f.parts![0]!)} and ${of(f.parts![1]!)}, he said. I asked him what it was in his. It was just a noise.`,

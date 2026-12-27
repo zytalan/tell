@@ -394,7 +394,7 @@
 }
 
 .teams .who b {
-  font: 600 13px/1 var(--letter);
+  font: 600 var(--drawn)/1 var(--letter);
   font-variant-numeric: lining-nums;
 }
 
@@ -801,13 +801,55 @@
   border-bottom-color: currentColor;
 }
 
-/* The lettering of the drawings is small, but nobody should have to bend down for it. */
+/* The lettering of the drawings is small, but nobody should have to bend down for it. `lettering.ts` says the same to what is drawn. */
+.dig {
+  --drawn: 13px;
+}
+
+/* A page that has the focus only passes it on. */
+.dig > main:focus {
+  outline: none;
+}
+
 .dig .lettering {
-  font-size: 13px;
-  line-height: 16px;
+  font-size: var(--drawn);
+  line-height: calc(var(--drawn) + 3px);
+}
+
+@media (max-width: 760px) {
+  .dig {
+    --drawn: 15px;
+  }
 }
 
 /* ------------------------------------------------------------------------------------------------- under a finger --- */
+
+/* What a title says to a pointer (`label.tsx`): over the thing that was touched, and within the window. */
+.dig > .label {
+  position: fixed;
+  z-index: 9;
+  left: clamp(8px, calc(var(--x) - 8.5rem), calc(100vw - 17rem - 8px));
+  width: 17rem;
+  padding: 0 0 7px;
+  transform: translateY(-100%);
+  pointer-events: none;
+  font-size: 15px;
+  line-height: 21px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.dig > .label span {
+  display: inline-block;
+  padding: 3px 11px 4px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.dig > .label.under {
+  padding: 7px 0 0;
+  transform: none;
+}
 
 /* A finger needs forty pixels. What stands in a list has them by its own height; what stands in a sentence gets them from a border
    that nobody sees, so that the sentence stays one. */
@@ -941,6 +983,7 @@
     order: 2;
     padding: 0;
   }
+  .dig > .line:not(:has(.on .step)) .less::after,
   /* It reaches up to the edge of the window and not down into the places. */
   .dig > .line .on .step::after {
     inset: -9px -14px -6px;
@@ -958,7 +1001,9 @@
   }
   .dig > .line nav a {
     display: inline-block;
+    min-width: 40px;
     padding: 7px 4px 9px;
+    text-align: center;
   }
   .dig > .line nav .the {
     display: none;
@@ -1035,6 +1080,14 @@
   }
   .choosing .begun {
     display: block;
+  }
+  .choosing ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* What is longer than a line breaks within itself, and its comma stays with it. */
+  .with-stop > button {
+    max-width: calc(100% - 1em);
+    white-space: normal;
   }
   .choosing .lead {
     text-align: left;

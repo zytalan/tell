@@ -820,7 +820,9 @@ function mailOf(d: Desk, p: PolityId, q: PolityId): Mail[] {
         const wants = riches(lore, ch.capitalOf(mate, y), y).length > 0;
         const topic = x.fork('topic').pick([...(wants ? ['gold', 'gold', 'gold'] : []), 'messenger', 'robbed']);
         const wait = x.fork('wait').between(50, 130);
-        const place = x.fork('place').pick(ch.townsOf(mate, y));
+        // A king who has lost all his towns is robbed where he sits.
+        const towns = ch.townsOf(mate, y);
+        const place = towns.length > 0 ? x.fork('place').pick(towns) : ch.capitalOf(mate, y);
         const go = (key: string, by: PolityId, days: number, nth: number, write: Mail['write']): boolean => post(`t${side}.${y}${key}`, by, t, days, write, { nth });
         const [first, second] = topic === 'gold' ? [begging, stingy] : topic === 'messenger' ? [detained, host] : [(pen: Pen<King>, z: Mail) => robbed(pen, z, place), (pen: Pen<King>, z: Mail) => police(pen, z, place)];
         if (go('', side, 0, 0, first) && x.fork('answer').chance(0.65) && go('/a', mate, wait, 0, second) && x.fork('again').chance(0.4)) go('/2', side, wait * 2 + 60, 1, first);

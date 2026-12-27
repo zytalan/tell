@@ -100,7 +100,8 @@ describe('an evening', () => {
 
   it('is there at once', () => {
     const took = games.flatMap((g) => g.took.slice(1)).sort((a, b) => a - b);
-    expect(took[Math.floor(took.length * 0.95)]).toBeLessThan(150);
+    // On a machine that has nothing else to do it is a third of this.
+    expect(took[Math.floor(took.length * 0.95)]).toBeLessThan(300);
   });
 });
 

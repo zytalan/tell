@@ -156,6 +156,12 @@ export const AT_HOME: Shelf<(x: X, signs: (c: string) => number) => Say | false 
   (x) => x.land.herd.some((h) => h === 'goat' || h === 'cow' || h === 'sheep') && 'I showed them to the neighbour. He asked what one can get for it.',
 ];
 
+/** How one learnt the other letters. They say it of the school and of nothing else: what it may be good for they do not know. */
+export const AT_SCHOOL: Shelf = [
+  (x) => ['At school we did not get them one at a time. We had to say them, all of them in a row, the whole class at once, before anybody was given a pencil.', '> Do you still know it?', `~ ${x.Hers} lips begin at the front and get about as far as the middle.`, 'If you had not looked.'],
+  ['You bring them in any order. At school they had one, and one had to be able to sing it before one was allowed to write. I could sing it for a year and did not know a single letter.', '> And then?', 'Then somebody pointed at them while we sang.'],
+];
+
 export const LESSON_END: Shelf = [
   ['Nobody will be able to read it.', '> I can.', 'Then I must be careful.'],
   dry('They could have made it easier for themselves.'),

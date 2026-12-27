@@ -8,7 +8,7 @@
 import { Lru } from '../kernel/index.ts';
 import type { CommId, NameRef } from '../history/types.ts';
 import { POSES, idOf } from './tables.ts';
-import { compile, type Rule } from './phon/index.ts';
+import { ready, type Ready } from './phon/index.ts';
 import type { Form, Grammar, GrammarChange, Innovation, Lect, LectId, Lexeme, LexemeId, LexemeTable, Origin, SoundLaw, StressRule } from './types.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -227,12 +227,12 @@ export class Archive {
   /** By lect id of the founders. */
   readonly dawns = new Map<LectId, Dawn>();
 
-  private readonly compiled: (readonly Rule[])[] = [];
+  private readonly compiled: Ready[] = [];
   private readonly stressNumbers = new Map<string, number>();
 
-  /** The rules of a law, ready to run. */
-  rules(law: number): readonly Rule[] {
-    return (this.compiled[law] ??= this.laws[law]!.rules.map(compile));
+  /** A law, ready to run. */
+  ready(law: number): Ready {
+    return (this.compiled[law] ??= ready(this.laws[law]!));
   }
 
   addLaw(law: SoundLaw): number {

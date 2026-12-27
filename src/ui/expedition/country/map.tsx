@@ -11,6 +11,7 @@ import { GlobeView } from '../../../view/globe/view.ts';
 import { hillSign } from '../../../view/section/hill.ts';
 import { accentOf } from '../../accent.ts';
 import { night } from '../../settings.ts';
+import { LETTERS, letters } from '../lettering.ts';
 import { beginning, places, wish } from '../play.ts';
 import { weeks } from '../teams.tsx';
 import { nameOf } from '../words.tsx';
@@ -112,7 +113,7 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
   const marks = useMemo<Mark[]>(
     () => [
       { id: HOUSE, no: 0, name: 'the house', wide: 27, narrow: 27, sign: { d: '', left: 7, right: 7, up: 9, down: 6 } },
-      ...v.mounds.map((m) => ({ id: m.id, no: m.no, name: nameOf(m), wide: (`${m.no} ${nameOf(m)}`.length * 7) / 2, narrow: `${m.no}`.length * 3.6, sign: hillSign(m, SIGN) })),
+      ...v.mounds.map((m) => ({ id: m.id, no: m.no, name: nameOf(m), wide: (`${m.no} ${nameOf(m)}`.length * 7 * letters()) / LETTERS / 2, narrow: (`${m.no}`.length * 3.6 * letters()) / LETTERS, sign: hillSign(m, SIGN) })),
     ],
     [v.mounds.length, v.seed],
   );
@@ -217,7 +218,7 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
     globe.current = view;
     view.setLayer('nothing');
     view.onview = () => place.current();
-    view.onpick = () => pick(undefined);
+    view.onpick = () => finger.current || pick(undefined);
     void wish('ground', {}).then((g) => {
       if (!here) return;
       try {
@@ -248,9 +249,25 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
   }, [inset.left, inset.right, inset.top, inset.bottom, flat]);
   useEffect(() => place.current());
 
+  /**
+   * A finger that comes down on a hill may be about to move the map, and on a phone hills are nearly everywhere: the globe under them
+   * gets it, wherever it lies. If it only touches, `nearest` finds out what it meant.
+   */
+  const finger = useRef(false);
+  const handOver = (e: PointerEvent): void => {
+    finger.current = e.pointerType === 'touch';
+    if (!finger.current || !(e.target as Element).closest('.on-map')) return;
+    const land = [...host.current!.querySelectorAll('canvas')].find((c) => c.style.touchAction === 'none');
+    const { pointerId, pointerType, isPrimary, clientX, clientY, button, buttons } = e;
+    land?.dispatchEvent(new PointerEvent('pointerdown', { pointerId, pointerType, isPrimary, clientX, clientY, button, buttons, cancelable: true }));
+  };
+
   /** A finger is broader than most hills and covers two of them: the one that lies nearest under it is meant. */
   const nearest = (e: MouseEvent): void => {
-    if ((e as PointerEvent).pointerType !== 'touch' || (e.target as Element).closest('[data-name]')) return;
+    if ((e as PointerEvent).pointerType !== 'touch') return;
+    e.stopPropagation();
+    const named = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.closest('.on-map [data-name]'))?.closest('[data-name]');
+    if (named) return pick(v.mounds[Number(named.getAttribute('data-name'))]);
     const box = svg.current!.getBoundingClientRect();
     const [x, y] = [e.clientX - box.left, e.clientY - box.top];
     const [first] = drawn.current
@@ -258,16 +275,14 @@ export function CountryMap({ v, chosen, inset, pick }: { v: View; chosen: MoundV
       .map((s) => ({ id: s.id, far: Math.hypot(Math.max(0, x - s.x - s.sign.right, s.x - s.sign.left - x), Math.max(0, y - s.y - s.sign.down, s.y - s.sign.up - y)), off: Math.hypot(x - s.x, y - s.y) / (s.sign.left + s.sign.right) }))
       .filter((s) => s.far < REACH)
       .sort((a, b) => a.far - b.far || a.off - b.off);
-    if (!first) return;
-    e.stopPropagation();
-    pick(v.mounds[first.id]);
+    pick(first && v.mounds[first.id]);
   };
 
   const lit = pointed.value;
   // Roads that somebody would have to go to the chosen mound.
   const roads = chosen && v.season === 'summer' && v.week > 0 ? [...new Set(v.teams.filter((t) => t.state === 'waiting' && t.mound !== undefined && t.mound >= 0 && t.mound !== chosen.id).map((t) => t.mound!))] : [];
   return (
-    <div class={`map${flat ? ' flat' : ''}`} onClickCapture={nearest}>
+    <div class={`map${flat ? ' flat' : ''}`} onPointerDownCapture={handOver} onClickCapture={nearest}>
       <div ref={host} class="land" tabIndex={0} aria-label="Map of the concession. The mounds are in the list beside it." />
       <svg ref={svg} class="on-map">
         {roads.map((from) => (

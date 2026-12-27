@@ -9,7 +9,7 @@ import type { World } from '../../world.ts';
 import { libraryOf, quote } from './library.ts';
 import { grouped, inWords, upper } from './prose.ts';
 import { patient, type Steps } from './query.ts';
-import { afterFire, fateOf, mound } from './remains.ts';
+import { afterFire, fateOf, gaps, mound } from './remains.ts';
 import { rich, type Part, type Rich, type Told, type Voice } from './rich.ts';
 import { paperRef, THING } from './sheets/document.ts';
 import { stories } from './stories.ts';
@@ -156,8 +156,9 @@ export const voices = patient('scripts', function* (w: World, { about, id }: Abo
     case 'document':
       return yield* fateOf(w, id);
     case 'event': {
-      const said = yield* spoken(w, { about, id });
       const e = w.chronicle.event(id);
+      if (e.t === 'erasure') return yield* gaps(w, e);
+      const said = yield* spoken(w, { about, id });
       if (e.t !== 'sack' || !e.burned) return said;
       // The voices stay where they are while the ashes are looked through.
       const fire = afterFire(w, e);

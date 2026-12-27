@@ -12,6 +12,7 @@ import { news, view } from '../play.ts';
 import { underLamp } from '../photograph.tsx';
 import { numeral, pieceName, squareName } from '../words.tsx';
 import { useHand } from './hand.ts';
+import { letters } from '../lettering.ts';
 import { SLIM, extent, fit, titleOf, type Margins, type Shown } from './line.ts';
 import { marksOf, widthOf, type Mark } from './marks.ts';
 import { howOn, toOn } from './start.ts';
@@ -206,7 +207,7 @@ export function SectionSheet({ v, m, line, shown, square, onsquare, onturn }: Pr
     const names = new Map(v.layers.map((l) => [l.id, numeral(l)]));
     return (id: LayerId): string => names.get(id) ?? '';
   }, [v.layers]);
-  const marks = useMemo(() => (win ? marksOf(shown.scene.section, label, { ...win, h: win.h - margins.bottom + 22 }, picked.value) : []), [shown, win, label, picked.value]);
+  const marks = useMemo(() => (win ? marksOf(shown.scene.section, label, { ...win, h: win.h - margins.bottom + 22 }, picked.value, letters()) : []), [shown, win, label, picked.value]);
   const lit = over.value ?? picked.value;
   /** What one wants to see from closer by: where the chosen square was dug last, or else the middle of the sheet. */
   const foot = (w: Window): [number, number] => {
@@ -310,7 +311,8 @@ function Over({ v, m, line, shown, win, marks, margins, lit, focus, edges }: { v
   const title = win.w < SLIM ? titleOf(m, line).replace(/^Mound \d+\. /, '') : titleOf(m, line);
   const [low, high] = [win.h - 14, win.h - 32];
   const start = win.w < SLIM ? edges[0] : margins.left;
-  const bar = [100, 50, 20, 10, 5, 2, 1].find((x) => x * win.sx <= Math.min(190, win.w * 0.28)) ?? 1;
+  // Beside it stands how many times too large the heights are, and on a narrow sheet that needs the room.
+  const bar = [100, 50, 20, 10, 5, 2, 1].find((x) => x * win.sx <= Math.min(190, win.w * (win.w < SLIM ? 0.15 : 0.28))) ?? 1;
   return (
     <svg class="over-section" width={win.w} height={win.h} aria-hidden="true">
       <clipPath id="plate-of-section">
@@ -393,11 +395,12 @@ function Numeral({ mark: k, on }: { mark: Mark; on: boolean }) {
       </g>
     );
   }
-  const long = widthOf(k.text);
+  const size = letters();
+  const long = widthOf(k.text, size);
   const wide = long + 8;
   return (
     <g data-own class={`numeral${on ? ' on' : ''}`} {...tell}>
-      {long <= 16 ? <circle cx={k.x} cy={k.y} r={10.4} /> : <path class="tag" d={`M${k.x - wide / 2 - 6} ${k.y}l6 -9h${wide}v18h${-wide}z`} />}
+      {long <= size * 1.24 ? <circle cx={k.x} cy={k.y} r={size * 0.8} /> : <path class="tag" d={`M${k.x - wide / 2 - 6} ${k.y}l6 ${-size * 0.7}h${wide}v${size * 1.4}h${-wide}z`} />}
       <text x={k.x} y={k.y + 4.7} text-anchor="middle">
         {k.text}
       </text>

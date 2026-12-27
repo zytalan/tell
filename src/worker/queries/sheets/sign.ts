@@ -123,7 +123,7 @@ function stages(t: Teller, line: readonly Sign[]): SignStage[] {
         seen = y;
       }
       const text = marks.get(year);
-      if (text) push(x, year, listed(text), false, true);
+      if (text) push(x, year, glue(...text.flatMap((y, i) => (i > 0 ? ['; ', y] : [y]))), false, true);
       else if (!next) push(x, year, final(w, x));
       before = seen = year;
     }

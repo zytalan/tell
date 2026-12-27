@@ -13,22 +13,25 @@ export interface Mark {
 }
 type Side = 'left' | 'right';
 
-/** Height of a line of numerals. */
+/** Height of a line of numerals, and of the ring around one, for letters of thirteen pixels. */
 const LINE = 14.5;
 const ROOM = 19;
+const LETTERS = 13;
 /** From the edge of a trench to its numerals: as far as looks well, and as near as a leader can still be seen. */
 const [OFF, NEAR] = [26, 13];
 
 const middle = (b: Band, i: number): number => (b.upper[i]! + b.lower[i]!) / 2;
 
 /** Pixels a numeral takes in the lettering of the drawing. */
-export const widthOf = (text: string): number => [...text].reduce((n, c) => n + (c === 'I' ? 3.8 : 8.6), 0);
+export const widthOf = (text: string, letters = LETTERS): number => ([...text].reduce((n, c) => n + (c === 'I' ? 3.8 : 8.6), 0) * letters) / LETTERS;
 
 /**
  * Numerals for every layer in sight. In the margin beside a trench they stand in the order of the layers and do not run into each
  * other; where a trench has more layers than lines, both margins are used, and if that is not enough the thinnest go without.
  */
-export function marksOf(section: Section, label: (layer: number) => string, v: Window, keep?: number): Mark[] {
+export function marksOf(section: Section, label: (layer: number) => string, v: Window, keep?: number, letters = LETTERS): Mark[] {
+  const [line, ring] = [(LINE * letters) / LETTERS, (ROOM * letters) / LETTERS];
+  const wide = (b: Band): number => widthOf(label(b.layer), letters);
   const out: Mark[] = [];
   const said = new Set<number>();
   const trenches = section.stacks.map((s) => ({ s, bands: section.bands.filter((b) => b.at === s.dug.at) }));
@@ -49,7 +52,7 @@ export function marksOf(section: Section, label: (layer: number) => string, v: W
       if (y < 4 || y > v.h - 4) continue;
       // The same layer in the hole below its own floor needs no second numeral.
       if (b.narrow && bands.some((x) => !x.narrow && x.layer === b.layer)) continue;
-      if (room >= ROOM + 2 && (b.u.at(-1)! - b.u[0]!) * v.sx > 12 * text.length + 34) {
+      if (room >= ring + 2 && (b.u.at(-1)! - b.u[0]!) * v.sx > 12 * text.length + 34) {
         out.push({ layer: b.layer, text, x, y });
         said.add(b.layer);
       } else small.push(b);
@@ -70,11 +73,11 @@ export function marksOf(section: Section, label: (layer: number) => string, v: W
       const px = Math.abs((side === 'left' ? Math.max(...far) : Math.min(...far)) - (side === 'left' ? b.u[0]! : b.u.at(-1)!)) * v.sx;
       return near[0]!.narrow ? px / 2 : px;
     };
-    const fits = (b: Band, side: Side): boolean => gap(b, side) >= NEAR + widthOf(label(b.layer)) + 3;
+    const fits = (b: Band, side: Side): boolean => gap(b, side) >= NEAR + wide(b) + 3;
     const lists: Record<Side, Band[]> = { left: [], right: [] };
-    const capacity = Math.floor((v.h - 8) / LINE);
+    const capacity = Math.floor((v.h - 8) / line);
     const both = small.filter((b) => fits(b, 'left') && fits(b, 'right'));
-    const needsTwo = small.length > capacity * 0.8 || density(small, v) > 0.95;
+    const needsTwo = small.length > capacity * 0.8 || density(small, v, line) > 0.95;
     for (const b of small) {
       const n = both.indexOf(b);
       const side = n >= 0 ? (needsTwo && n % 2 === 1 ? 'left' : 'right') : fits(b, 'right') ? 'right' : fits(b, 'left') ? 'left' : undefined;
@@ -89,9 +92,9 @@ export function marksOf(section: Section, label: (layer: number) => string, v: W
       if (list.length === 0) continue;
       const ends = list.map((b) => edge(b, side));
       // They begin at the grass and run down from there: above it the names of the squares have their place.
-      const from = Math.max(6, Math.min(ends[0]!.y - 1, v.h - 6 - (list.length - 1) * LINE));
-      const ys = spread(ends.map((e) => e.y), LINE, from, v.h - 6);
-      const off = Math.min(OFF, ...list.map((b) => gap(b, side) - widthOf(label(b.layer)) - 3));
+      const from = Math.max(6, Math.min(ends[0]!.y - 1, v.h - 6 - (list.length - 1) * line));
+      const ys = spread(ends.map((e) => e.y), line, from, v.h - 6);
+      const off = Math.min(OFF, ...list.map((b) => gap(b, side) - wide(b) - 3));
       // One margin for the whole trench, beside its widest part where numerals of the wide part stand in it.
       const x = side === 'left' ? Math.min(...ends.map((e) => e.x)) - off : Math.max(...ends.map((e) => e.x)) + off;
       list.forEach((b, k) => out.push({ layer: b.layer, text: label(b.layer), x, y: ys[k]!, to: ends[k]!, side }));
@@ -101,10 +104,10 @@ export function marksOf(section: Section, label: (layer: number) => string, v: W
 }
 
 /** How full a margin would be where it is fullest: lines needed in a stretch of the trench to lines there are. */
-function density(list: readonly Band[], v: Window): number {
+function density(list: readonly Band[], v: Window, line: number): number {
   let most = 0;
   const ys = list.map((b) => Y(v, middle(b, 10))).sort((a, b) => a - b);
-  for (let i = 0; i + 12 <= ys.length; i += 4) most = Math.max(most, (12 * LINE) / Math.max(1, ys[Math.min(ys.length - 1, i + 12)]! - ys[i]!));
+  for (let i = 0; i + 12 <= ys.length; i += 4) most = Math.max(most, (12 * line) / Math.max(1, ys[Math.min(ys.length - 1, i + 12)]! - ys[i]!));
   return most;
 }
 

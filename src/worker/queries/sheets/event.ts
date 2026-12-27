@@ -2,6 +2,7 @@ import type { EventId, HEvent } from '../../../history/types.ts';
 import { causes, effects, sentence, titleOf, townNear } from '../events.ts';
 import { about, toward } from '../prose.ts';
 import { glue, plainText, rich, type Part, type Rich, type SheetModel } from '../rich.ts';
+import { repaid } from '../remains.ts';
 import type { Teller } from '../teller.ts';
 import { marked } from './places.ts';
 import { warOf, warSheet } from './war.ts';
@@ -25,6 +26,11 @@ export function eventSheet(t: Teller, id: EventId): SheetModel {
   if (war) opening.push(rich`It belongs to ${{ to: 'war', id: war.war, text: `the war of ${plainText(titleOf(t, war)).replace('The war of ', '')}` }}, which began in ${war.year}.`);
 
   const parts: Part[] = [];
+  if (e.t === 'erasure') {
+    const back = repaid(t, e);
+    if (back.length > 0) opening.push(back);
+    parts.push({ t: 'later', head: 'Where the gap can still be seen', ask: { query: 'voices', args: { about: 'event', id } } });
+  }
   if (TOLD.has(e.t) && w.history.traditions.some((x) => x.year <= e.year)) parts.push({ t: 'later', head: 'What was written about it', ask: { query: 'voices', args: { about: 'event', id } } });
   parts.push(causes(t, e), effects(t, e));
 

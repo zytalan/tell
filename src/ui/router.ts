@@ -62,7 +62,12 @@ export interface Observing {
   show?: Layer;
   /** The meaning whose words the hand shows on the river. */
   say?: string;
+  /** The part of the sheet that somebody has come for, as `partOf` writes its heading. */
+  part?: string;
 }
+
+/** A heading as it stands in an address: "The row of signs, still said" is `the-row-of-signs-still-said`. */
+export const partOf = (head: string): string => head.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export type Address = { page: 'title' } | Digging | Observing;
 
@@ -71,14 +76,14 @@ const FLOATS: ReadonlySet<SheetKind> = new Set(['world', 'language', 'law', 'wor
 
 /** The sheet about a thing, with whatever lies beside it left as it is. */
 export function toSheet(a: Observing, kind: SheetKind, id: number, year = a.year): Observing {
-  const { on, say, ...rest } = a;
+  const { on, say, part: _, ...rest } = a;
   const beside = on && FLOATS.has(kind) ? { on, ...(say ? { say } : {}) } : {};
   return { ...rest, ...beside, sheet: { kind, id }, ...(year !== undefined ? { year } : {}) };
 }
 
 /** What lies under a sheet when it is taken away. */
 export function withoutSheet(a: Observing, year = a.year): Observing {
-  const { sheet: _, ...rest } = a;
+  const { sheet: _, part: __, ...rest } = a;
   return { ...rest, ...(year !== undefined ? { year } : {}) };
 }
 
@@ -104,6 +109,8 @@ export function parse(hash: string): Address {
   if (show && (LAYERS as readonly string[]).includes(show)) out.show = show as Layer;
   const say = q.get('say');
   if (say) out.say = say;
+  const part = q.get('part');
+  if (out.sheet && part && partOf(part) === part) out.part = part;
   return out;
 }
 
@@ -160,6 +167,7 @@ export function format(a: Address): string {
   if (a.year !== undefined) q.set('year', String(a.year));
   if (a.show && a.show !== 'languages') q.set('show', a.show);
   if (a.say && a.on === 'river') q.set('say', a.say);
+  if (a.sheet && a.part) q.set('part', a.part);
   const query = q.toString();
   return query ? `${path}?${query}` : path;
 }

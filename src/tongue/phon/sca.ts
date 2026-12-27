@@ -577,6 +577,18 @@ export interface Rule {
   readonly targets: Target[];
   /** Targets that can begin with a segment id. @internal */
   readonly byId: (Target[] | undefined)[];
+  /** 1 for the segment ids with which there are any: most sounds of a text are passed over by a look at this. @internal */
+  readonly begins: Uint8Array;
+  /**
+   * What the sound before and the sound after the stretch have to be, whatever else is asked of the surroundings; null
+   * where anything may stand. Nearly every place that is given up is given up at this look. `right` stands for stretches of
+   * `span` sounds and is null when the targets differ in length. @internal
+   */
+  readonly left: Uint8Array | null;
+  readonly right: Uint8Array | null;
+  readonly span: number;
+  /** Nothing is asked of the surroundings beyond `left` and `right`. @internal */
+  readonly near: boolean;
   /** Puts in sounds where there were none. @internal */
   readonly insertion: boolean;
   /** @internal */
@@ -625,14 +637,34 @@ class Builder {
         if (o.cell && o.of >= this.groupsLeft.length + this.envGroups) this.parser.complain(`There is no group ${o.of + 1}`, { at: 0, end: 1 });
     const not = w.not.map((p) => this.env(p));
     const byId: (Target[] | undefined)[] = new Array<Target[] | undefined>(256).fill(undefined);
+    const begins = new Uint8Array(256);
     if (!insertion)
-      for (const t of targets) {
-        const first = t.parts[0]!;
-        for (let id = 1; id < 256; id++) if (SEGMENTS[id] && couldStart(first, id)) (byId[id] ??= []).push(t);
-      }
+      for (const t of targets)
+        for (const id of starts(t.parts[0]!)) {
+          (byId[id] ??= []).push(t);
+          begins[id] = 1;
+        }
+    const span = targets[0]!.parts.length;
+    const even = targets.every((t) => t.parts.length === span);
     // Where a list has both "a" and "ai", the longer one is tried first.
-    for (const l of byId) l?.sort((a, b) => b.parts.length - a.parts.length);
-    return { text, mode: w.mode, targets, byId, insertion, where, not, binds: this.binds, pairs };
+    if (!even) for (const l of byId) l?.sort((a, b) => b.parts.length - a.parts.length);
+    const single = (s: Step | null): boolean => s === null || (s.op === TAB && s.extra === null && s.next === null);
+    return {
+      text,
+      mode: w.mode,
+      targets,
+      byId,
+      begins,
+      left: beginnings(where.map((x) => x.left)),
+      right: even ? beginnings(where.map((x) => x.right)) : null,
+      span,
+      near: even && not.length === 0 && (where.length === 0 || (where.length === 1 && single(where[0]!.left) && single(where[0]!.right))),
+      insertion,
+      where,
+      not,
+      binds: this.binds,
+      pairs,
+    };
   }
 
   // -- the left side ------------------------------------------------------------------------------------------
@@ -943,6 +975,20 @@ class Builder {
   }
 }
 
+/** The codes with which one of several chains of steps can begin; null when one of them lets anything stand there. */
+function beginnings(chains: readonly (Step | null)[]): Uint8Array | null {
+  const tabs: Uint8Array[] = [];
+  for (const s of chains) {
+    if (s === null || s.op === BREAK) return null;
+    if (s.op !== ALT) tabs.push(s.tab);
+    // What follows an open number of sounds, or an optional one, may come at once.
+    const rest = s.op === ALT ? beginnings(s.alts) : s.op === MANY && s.min === 0 ? beginnings([s.next]) : NO_TABLE;
+    if (rest === null) return null;
+    if (rest !== NO_TABLE) tabs.push(rest);
+  }
+  return tabs.length === 0 ? null : union(tabs);
+}
+
 const isLong = (f: FeatureUse): boolean => f.name === 'long' && f.on && !f.greek;
 const isNumbered = (e: Elem): boolean => e.t === 'group' && !e.optional;
 const count = (n: number): string => (n === 1 ? '1 sound' : `${n} sounds`);
@@ -952,11 +998,26 @@ function agreementOf(f: FeatureUse, parser: Parser, e: Elem): Agreement {
   return f.name as Agreement;
 }
 
-function couldStart(p: Part, id: number): boolean {
-  if (p.tab === null) return (p.want & SEG_MASK) === id;
-  for (let marks = 0; marks < CODE_SPACE; marks += SEG_MASK + 1) if (p.tab[id | marks] === 1) return true;
-  return false;
+/** The sounds that a part of the left side can stand for. */
+function starts(p: Part): readonly number[] {
+  if (p.tab === null) return SEGMENTS[p.want & SEG_MASK] ? [p.want & SEG_MASK] : [];
+  let ids = soundsIn.get(p.tab);
+  if (!ids) {
+    ids = [];
+    for (let id = 1; id < 256; id++) {
+      if (!SEGMENTS[id]) continue;
+      for (let marks = 0; marks < CODE_SPACE; marks += SEG_MASK + 1)
+        if (p.tab[id | marks] === 1) {
+          ids.push(id);
+          break;
+        }
+    }
+    soundsIn.set(p.tab, ids);
+  }
+  return ids;
 }
+/** The sounds of the lookup tables, whatever their marks. The tables are shared by all rules and never thrown away. */
+const soundsIn = new Map<Uint8Array, number[]>();
 
 const EDGE = new Uint8Array(CODE_SPACE);
 EDGE[0] = 1;
@@ -1073,8 +1134,8 @@ function allowed(rule: Rule, b: Uint16Array, i: number, end: number): boolean {
   return true;
 }
 
-/** The target of the rule that matches at b[i], or null. */
-function match(rule: Rule, candidates: Target[], b: Uint16Array, i: number): Target | null {
+/** The target of the rule that matches at b[i], or null. `surely`: the surroundings have been looked at and are as wanted. */
+function match(rule: Rule, candidates: Target[], b: Uint16Array, i: number, surely = false): Target | null {
   next: for (const t of candidates) {
     if (rule.binds) {
       cells.fill(-1);
@@ -1093,7 +1154,7 @@ function match(rule: Rule, candidates: Target[], b: Uint16Array, i: number): Tar
     }
     // The environment may speak of the numbered sounds of the left side: (C)(V) > 0 / _12.
     if (rule.binds) for (let k = 0; k < t.groups.length; k++) if (t.groups[k]! >= 0) cells[k] = i + t.groups[k]!;
-    if (allowed(rule, b, i, i + parts.length)) return t;
+    if (surely || allowed(rule, b, i, i + parts.length)) return t;
   }
   return null;
 }
@@ -1178,11 +1239,12 @@ export interface Packed {
   codes: Uint16Array;
   /** Used length, including the last 0. */
   length: number;
+  words: number;
 }
 
 export function packedSpace(length: number): Packed {
   const codes = new Uint16Array(length);
-  return { codes, length: 1 };
+  return { codes, length: 1, words: 0 };
 }
 
 export function pack(forms: readonly Form[], into?: Packed): Packed {
@@ -1197,6 +1259,7 @@ export function pack(forms: readonly Form[], into?: Packed): Packed {
     b[o++] = 0;
   }
   p.length = o;
+  p.words = forms.length;
   return p;
 }
 
@@ -1223,6 +1286,45 @@ export function unpack(p: Packed): Form[] {
 const LONGEST = 120;
 
 /**
+ * The sounds of a word on one line of 32 switches for consonants and one for vowels, some sounds sharing a switch. A law
+ * can only touch a word if one of the sounds with which its changes begin is switched on there; that is asked at one
+ * glance, and most words and laws have nothing to do with each other.
+ */
+export const consonantsOf = (id: number): number => (id < 0x80 ? 1 << (id & 31) : 0);
+export const vowelsOf = (id: number): number => (id < 0x80 ? 0 : 1 << ((id >> 2) & 31));
+
+/** A law made ready: its rules, and the switches of the sounds with which one of them can begin; all of them for rules that act anywhere. */
+export interface Ready {
+  readonly rules: readonly Rule[];
+  readonly consonants: number;
+  readonly vowels: number;
+}
+
+export function ready(law: SoundLaw): Ready {
+  const rules = law.rules.map(compile);
+  let consonants = 0;
+  let vowels = 0;
+  for (const r of rules) {
+    if (r.insertion || r.mode !== 'at once') return { rules, consonants: -1, vowels: -1 };
+    for (let id = 1; id < 256; id++) {
+      if (r.begins[id] === 0) continue;
+      consonants |= consonantsOf(id);
+      vowels |= vowelsOf(id);
+    }
+  }
+  return { rules, consonants, vowels };
+}
+
+/** Whether no word has a sound with which the change could begin. Then there is no need to run the rule at all. */
+export function idle(rule: Rule, p: Packed): boolean {
+  if (rule.insertion || rule.mode !== 'at once') return false;
+  const { begins } = rule;
+  const b = p.codes;
+  for (let i = 1; i < p.length; i++) if (begins[b[i]! & SEG_MASK] === 1) return false;
+  return true;
+}
+
+/**
  * Apply a rule to packed words, from `src` into `dst` (which must be another array). When `tally` is given it receives, for
  * each target of the rule in order, how often it applied.
  */
@@ -1230,13 +1332,14 @@ export function run(rule: Rule, src: Packed, dst: Packed, tally?: Int32Array): v
   const need = src.length * 3 + 64;
   if (dst.codes.length < need) dst.codes = new Uint16Array(need);
   if (tally) tally.fill(0);
+  dst.words = src.words;
   dst.length = rule.mode !== 'at once' ? runSteps(rule, src, dst.codes, tally) : rule.insertion ? runInsertion(rule, src, dst.codes, tally) : runOnce(rule, src, dst.codes, tally);
 }
 
 function runOnce(rule: Rule, src: Packed, dst: Uint16Array, tally?: Int32Array): number {
   const b = src.codes;
   const n = src.length;
-  const byId = rule.byId;
+  const { begins, byId, left, right, span, near } = rule;
   let o = 1;
   let start = 1;
   dst[0] = 0;
@@ -1251,9 +1354,8 @@ function runOnce(rule: Rule, src: Packed, dst: Uint16Array, tally?: Int32Array):
       i++;
       continue;
     }
-    const candidates = byId[c & SEG_MASK];
-    if (candidates !== undefined) {
-      const t = match(rule, candidates, b, i);
+    if (begins[c & SEG_MASK] === 1 && (left === null || left[b[i - 1]!] === 1) && (right === null || right[b[i + span]!] === 1)) {
+      const t = match(rule, byId[c & SEG_MASK]!, b, i, near);
       if (t !== null) {
         if (tally) tally[rule.targets.indexOf(t)]!++;
         const s = t.simple;
@@ -1412,7 +1514,9 @@ export function runLaw(law: SoundLaw, words: Packed, spare: Packed): Packed {
   let a = words;
   let b = spare;
   for (const text of law.rules) {
-    run(compile(text), a, b);
+    const rule = compile(text);
+    if (idle(rule, a)) continue;
+    run(rule, a, b);
     [a, b] = [b, a];
   }
   return a;

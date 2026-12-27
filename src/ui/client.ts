@@ -88,6 +88,15 @@ function follow(): void {
   send({ t: 'open', seed: now.seed, role: 'second' }, 'second');
 }
 
+/** Not in the same moment: the first pictures, and the names on them, go first. Whoever asks for a text meanwhile does not wait for this. */
+function followSoon(seed: string, times = 6): void {
+  setTimeout(() => {
+    if (opening.peek()?.seed !== seed) return;
+    if (open_.size > 0 && times > 1) followSoon(seed, times - 1);
+    else follow();
+  }, 1200);
+}
+
 /** Without the second worker everything still works, only that one waits longer: the first is asked instead. */
 function forgo(why: string): void {
   console.warn(`The second worker stopped: ${why}`);
@@ -132,14 +141,13 @@ function hear(m: FromWorker): void {
     case 'stage':
       if (now?.seed !== m.seed) return;
       opening.value = { ...now, known: [...now.known, m.stage], fresh: now.fresh || m.fresh };
-      // Not in the same moment: the first pictures of the globe go first.
-      if (ready()) setTimeout(follow, 1200);
+      if (ready()) followSoon(m.seed);
       return;
     case 'lent':
       line('second').postMessage(m, [m.bytes]);
       return;
     case 'wants':
-      bring(m, send);
+      bring('world', m, send);
       return;
     case 'broken':
       if (now?.seed === m.seed) opening.value = { ...now, broken: m.why };

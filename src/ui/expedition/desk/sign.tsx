@@ -10,6 +10,7 @@ import type { DeskView, View } from '../../../game/types.ts';
 import { scholar } from '../../../tongue/phon/index.ts';
 import type { Form } from '../../../tongue/types.ts';
 import { busy, desk, view } from '../play.ts';
+import { letters } from '../lettering.ts';
 import { count, nameOf, upper } from '../words.tsx';
 import { keyOf, number, times, type Corpus, type SignCard } from './corpus.ts';
 import { Ink, Sign } from './glyphs.tsx';
@@ -31,13 +32,15 @@ const kind = signal<Kind>('sound');
 
 function Bars({ g }: { g: SignCard }) {
   const most = Math.max(1, g.first, g.middle, g.last);
+  // Apart far enough for the words under them.
+  const step = Math.round(letters() * 3.9);
   return (
-    <svg class="bars" width="150" height="64" viewBox="0 0 150 64" role="img" aria-label={`${upper(times(g.first))} at the beginning of a word, ${times(g.middle)} in the middle, ${times(g.last)} at the end`}>
+    <svg class="bars" width={step * 3 + 6} height="64" viewBox={`0 0 ${step * 3 + 6} 64`} role="img" aria-label={`${upper(times(g.first))} at the beginning of a word, ${times(g.middle)} in the middle, ${times(g.last)} at the end`}>
       {([['first', g.first], ['middle', g.middle], ['last', g.last]] as const).map(([name, n], i) => {
         const h = Math.round((n / most) * 34);
         return (
-          <g key={name} transform={`translate(${i * 46} 0)`}>
-            <rect x="0" y={47 - h} width="40" height={Math.max(h, n > 0 ? 1.5 : 0)} />
+          <g key={name} transform={`translate(${i * step} 0)`}>
+            <rect x="0" y={47 - h} width={step - 6} height={Math.max(h, n > 0 ? 1.5 : 0)} />
             <text x="0" y={43 - h}>
               {n}
             </text>
@@ -47,7 +50,7 @@ function Bars({ g }: { g: SignCard }) {
           </g>
         );
       })}
-      <path d="M0 47.5H40M46 47.5H86M92 47.5H132" />
+      <path d={[0, 1, 2].map((i) => `M${i * step} 47.5h${step - 6}`).join('')} />
     </svg>
   );
 }

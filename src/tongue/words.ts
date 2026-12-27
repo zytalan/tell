@@ -104,11 +104,13 @@ export class Smith {
 
   /** Whether all parts are there to make a word in this way. */
   private can(living: Living, make: Make, avoid: LexemeId): boolean {
+    const { parts } = make;
     if (make.pattern !== '') {
-      const w = living.words[make.parts[0]!]!;
+      const w = living.words[parts[0]!]!;
       return w >= 0 && w !== avoid && living.grammar.affixes[make.pattern] !== undefined;
     }
-    return make.parts.every((p) => living.words[p]! >= 0) && !(make.parts.length === 2 && living.words[make.parts[0]!] === living.words[make.parts[1]!] && make.parts[0] !== make.parts[1]);
+    for (const p of parts) if (living.words[p]! < 0) return false;
+    return !(parts.length === 2 && living.words[parts[0]!] === living.words[parts[1]!] && parts[0] !== parts[1]);
   }
 
   private make(m: Mover, year: number, concept: number, make: Make): LexemeId {
@@ -125,7 +127,7 @@ export class Smith {
   /** People do not put words together that are a mouthful already. */
   private handiness(living: Living, make: Make): number {
     let n = make.pattern === '' ? 0 : 2;
-    for (const p of make.parts) n += living.sound(living.words[p]!).length;
+    for (const p of make.parts) n += living.soundOf(p).length;
     return ramp(n, 15, 8);
   }
 
@@ -148,42 +150,58 @@ export class Smith {
     const L = m.living;
     const now = L.words[concept]!;
     const grammar = isGrammar(POS[concept]!);
-    const ways: { w: number; road?: number; make?: Make; back?: LexemeId; coin?: true }[] = [];
+    const older = L.fadedOf(concept);
+    // What can be done stands side by side with how likely it is. This is asked for some words of every language in every
+    // generation, so nothing is wrapped up for it.
+    const ways: (Road | Make | 'back' | 'coin' | 'stay')[] = [];
+    const weights: number[] = [];
+    const roads = options.roads ?? 1;
     for (const r of ROADS_IN[concept]!) {
       const x = L.words[r.other]!;
-      if (x < 0 || x === now || L.isFaded(concept, x)) continue;
+      if (x < 0 || x === now || (older.length > 0 && older.includes(x))) continue;
       // A word that stands for much already is not stretched further, and long words make poor tools.
-      const load = L.usesOf(x);
-      let w = ((options.roads ?? 1) * 2.6 * r.weight) / (load * load);
-      if (grammar && L.sound(x).length > 7) w *= 0.4;
-      ways.push({ w, road: r.other });
+      const load = L.loadOf(r.other);
+      let w = (roads * 2.6 * r.weight) / (load * load);
+      if (grammar && L.soundOf(r.other).length > 7) w *= 0.4;
+      ways.push(r);
+      weights.push(w);
     }
     for (const make of MAKES[concept]!) {
       if (!this.can(L, make, now)) continue;
-      ways.push({ w: (make.pattern === '' ? 0.6 : 1.1) * make.weight * this.handiness(L, make), make });
+      ways.push(make);
+      weights.push((make.pattern === '' ? 0.6 : 1.1) * make.weight * this.handiness(L, make));
     }
-    const older = now >= 0 ? L.fadedOf(concept) : [];
-    if (older.length > 0) ways.push({ w: 0.04, back: older[0]! });
-    if (!grammar) ways.push({ w: options.coin ?? 0.03, coin: true });
+    if (now >= 0 && older.length > 0) {
+      ways.push('back');
+      weights.push(0.04);
+    }
+    if (!grammar) {
+      ways.push('coin');
+      weights.push(options.coin ?? 0.03);
+    }
     // Where nothing offers itself the old word may well stay.
-    if (now >= 0) ways.push({ w: 0.25 });
-    const way = rng.pickWeighted(ways, (x) => x.w);
-    if (!way || (way.road === undefined && !way.make && way.back === undefined && !way.coin)) return false;
+    if (now >= 0) {
+      ways.push('stay');
+      weights.push(0.25);
+    }
+    const way = ways[rng.weighted(weights)];
+    if (way === undefined || way === 'stay') return false;
 
-    if (way.road !== undefined) {
-      const x = L.words[way.road]!;
-      const taken = PERSONS.includes(concept) ? this.person(m, year, concept, way.road) : this.stretch(m, year, x, way.road, concept);
+    if (typeof way === 'object' && 'other' in way) {
+      const from = way.other;
+      const x = L.words[from]!;
+      const taken = PERSONS.includes(concept) ? this.person(m, year, concept, from) : this.stretch(m, year, x, from, concept);
       if (taken < 0) return false;
       const { t } = this.desk.archive.words.origin(taken);
-      this.mean(m, year, concept, taken, taken !== x && (t === 'compound' || (t === 'derived' && POS[way.road] === POS[concept])) ? 'replacement' : 'shift', this.retire(m, year, concept, rng));
+      this.mean(m, year, concept, taken, taken !== x && (t === 'compound' || (t === 'derived' && POS[from] === POS[concept])) ? 'replacement' : 'shift', this.retire(m, year, concept, rng));
       // The meaning it comes from may keep it, or need another word before long; two persons cannot well share one.
-      if (taken === x && (this.apart(m, way.road, concept) || rng.chance(0.3))) m.gaps.push({ concept: way.road, due: year + rng.between(20, 180) });
+      if (taken === x && (this.apart(m, from, concept) || rng.chance(0.3))) m.gaps.push({ concept: from, due: year + rng.between(20, 180) });
       return true;
     }
     const oldNow = this.retire(m, year, concept, rng);
-    if (way.make) this.mean(m, year, concept, this.make(m, year, concept, way.make), 'replacement', oldNow);
-    else if (way.back !== undefined) this.mean(m, year, concept, way.back, 'shift', oldNow);
-    else this.mean(m, year, concept, this.invent(m, year, concept, rng), 'replacement', oldNow);
+    if (way === 'back') this.mean(m, year, concept, older[0]!, 'shift', oldNow);
+    else if (way === 'coin') this.mean(m, year, concept, this.invent(m, year, concept, rng), 'replacement', oldNow);
+    else this.mean(m, year, concept, this.make(m, year, concept, way), 'replacement', oldNow);
     return true;
   }
 

@@ -26,6 +26,9 @@ mounds of the concession) and `visits` (years of the notebooks); without it the 
 **Lines.** A line is a string; `~ ` in front makes it `room`, `> ` makes it `you`, otherwise the speaker says it. `x.w('goat')` puts the word in. A shelf holds lines, lists
 of lines that belong together, or functions of `X` that return one of these or nothing when the line would not be true. `dry(...)`, `sly(...)` and so on mark what only one temper
 would say. `Telling.draw(name, shelf)` takes the first that fits in this person's own order; nothing is used twice in a game, and no line is said twice.
+Rewording a line is harmless, but look first whether `lines/after.ts` asks for a piece of it (`heard('...')`). **A new line on an old shelf changes what is drawn from it**, and with that the words that
+were heard and their numbers, to which the actions of a kept game refer. So new lines go on a shelf of their own with a name of its own, hold no `x.w(...)`, and are drawn after the last look at
+`t.lines.length`, as `AT_SCHOOL` is at the end of `write`.
 
 **Past.** The contract hands over the evenings that were, not what was said. `Person.after` plays them again (and keeps the result), so a scene depends on `past` and `now` alone.
 

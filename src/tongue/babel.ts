@@ -9,7 +9,7 @@ import { Annals } from './annals.ts';
 import * as grammar from './grammar/index.ts';
 import type { Spoken } from './lects.ts';
 import { Lexicon } from './lexicon.ts';
-import type { Living } from './living.ts';
+import { Dated, type Living } from './living.ts';
 import type { Utterance } from './meaning.ts';
 import { Names, type NameStep } from './names.ts';
 import { inventoryOf, nameCase } from './phon/index.ts';
@@ -93,7 +93,7 @@ export class Babel implements Tongues {
   readonly lexicon: Lexicon;
   private readonly names: Names;
   private readonly spoken: Spoken[][];
-  private readonly speeches = new Lru<number, Living>(48);
+  private readonly speeches = new Lru<number, Speech>(48);
   private readonly distances = new Map<string, number>();
 
   constructor(planet: Planet, history: History, archive: Archive, spoken: Spoken[][], presentYear: number) {
@@ -129,8 +129,7 @@ export class Babel implements Tongues {
     // The state is that of the last innovation, but names may have been given since: whoever speaks knows what year it is.
     return this.speeches.getOrCompute(lect * 100_000 + year + 50_000, () => {
       const living = this.living(lect, year);
-      const own = living.year === year ? living : (Object.create(living, { year: { value: year } }) as Living);
-      return own;
+      return living.year === year ? living : new Dated(living, year, living.memo);
     });
   }
 

@@ -1,24 +1,23 @@
 /** What a build is known by, and the worlds that are made beforehand to travel with it. For vite.config.ts and the command `ready`. */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..');
 
-/** Fingerprint of everything a world is made by, and of whatever else is named. Stored worlds of another build are not used. */
+/** Fingerprint of everything a world is made by, and of whatever else is named, folders or files. Stored worlds of another build are not used. */
 export function build(...more: string[]): string {
   const h = createHash('sha1');
-  const add = (dir: string): void => {
-    for (const f of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)))
-      if (f.isDirectory()) add(join(dir, f.name));
-      else h.update(f.name).update(readFileSync(join(dir, f.name)));
+  const add = (path: string): void => {
+    if (statSync(path).isFile()) h.update(basename(path)).update(readFileSync(path));
+    else for (const f of readdirSync(path).sort()) add(join(path, f));
   };
   for (const stage of ['kernel', 'planet', 'history', 'tongue', 'script', ...more]) add(join(ROOT, 'src', stage));
   return h.digest('hex').slice(0, 12);
 }
 
-/** The same for the table of an expedition: it depends on what is written and what is left of it, too. */
-export const buildOfTable = (): string => build('text', 'ruin');
+/** The same for the table of an expedition: it depends on what is written and what is left of it, too, and on what is still known by heart. */
+export const buildOfTable = (): string => build('text', 'ruin', join('speaker', 'rhymes.ts'));
 
 /** The stages of a world and the table laid on it, in the order in which a page needs them. */
 export const TRAVELLING = ['planet', 'history', 'tongues', 'scripts', 'table'] as const;

@@ -10,7 +10,7 @@ a.word {
   text-decoration-color: var(--rule);
 }
 
-.heard {
+span.heard {
   white-space: nowrap;
 }
 
@@ -49,7 +49,7 @@ a.word {
 .hear:hover,
 .hear.on,
 .letter.on,
-.on > .word,
+.observatory .on > .word,
 .on .part .word {
   color: var(--accent);
 }
@@ -205,7 +205,7 @@ a.word {
   font-style: normal;
 }
 
-.wide {
+div.wide {
   overflow-x: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;
@@ -254,7 +254,7 @@ a.word {
   color: var(--accent);
 }
 
-.wide + p {
+div.wide + p {
   margin-top: 8px;
 }
 
@@ -331,8 +331,8 @@ a.word {
   color: var(--ink-2);
 }
 
-.coming h2,
-.coming p,
+section.coming h2,
+section.coming p,
 p.coming {
   color: var(--ink-3);
 }
@@ -390,7 +390,7 @@ p.coming {
   stroke-width: 1.8;
 }
 
-.lost {
+line.lost {
   stroke: var(--accent);
   stroke-width: 1.4;
 }
@@ -548,7 +548,7 @@ p.coming {
   .corner,
   .key,
   .hands,
-  .under,
+  .observatory .under,
   .slip,
   .more,
   .hear {

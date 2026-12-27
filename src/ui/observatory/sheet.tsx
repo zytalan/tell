@@ -1,8 +1,9 @@
 /** One sheet of paper at a time about whatever was asked for: a person, a town, a war. The worker writes it, this lays it out. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Kind, Part, SheetModel } from '../../worker/queries/rich.ts';
+import type { Kind, ListRow, Part, SheetModel } from '../../worker/queries/rich.ts';
 import type { Args } from '../../worker/queries/index.ts';
 import { useAsk } from '../client.ts';
+import { Boring } from '../parts/boring.tsx';
 import { Chain, eventHref, Kin, Spans, TimeCurve } from '../parts/drawings.tsx';
 import { Compare, Endings, Family, Glossary, Laws, Sentences, SoundChart } from '../parts/language.tsx';
 import { Awaited, ObjectPlate, Papers, Says, Voices, WordByWord } from '../parts/document.tsx';
@@ -10,8 +11,8 @@ import { Hear } from '../parts/hear.tsx';
 import { Path, Reflexes } from '../parts/path.tsx';
 import { Rhyme, Row } from '../parts/rhyme.tsx';
 import { Figures, Shapes, SignTable, Strokes } from '../parts/signs.tsx';
-import { subject, Thing, Words } from '../parts/thing.tsx';
-import { address, format, hereNow, travel, withoutSheet, type SheetKind } from '../router.ts';
+import { hrefOf, subject, Words } from '../parts/thing.tsx';
+import { address, format, hereNow, partOf, travel, withoutSheet, type SheetKind } from '../router.ts';
 import { heading, lit, year as shown } from './state.ts';
 
 /** Sheets with drawings that gain from a larger piece of paper. */
@@ -54,6 +55,25 @@ export function SheetView({ kind, id, onplace }: { kind: SheetKind; id: number; 
     if (byKeys && document.activeElement === document.body) title.current?.focus({ preventScroll: true });
     lit.value = here.life && { life: here.life, years: here.parts.flatMap((p) => (p.t === 'annals' ? greatest(p).map((x) => x.year) : [])) };
   }, [here !== undefined, key]);
+  // Whoever has come for one part finds it at the top, also when what stands above it grows, until they move the paper themselves.
+  const part = a.page === 'observe' ? a.part : undefined;
+  useEffect(() => {
+    const paper = body.current!;
+    const sheet = paper.querySelector('article');
+    if (!part || !here || !sheet) return undefined;
+    const watch = new ResizeObserver(() => {
+      const own = sheet.querySelector(`[data-part="${part}"]`);
+      if (own) paper.scrollTop += own.getBoundingClientRect().top - paper.getBoundingClientRect().top - 14;
+    });
+    watch.observe(sheet);
+    const stop = (): void => watch.disconnect();
+    const HANDS = ['wheel', 'pointerdown', 'keydown'] as const;
+    for (const h of HANDS) paper.addEventListener(h, stop, { passive: true });
+    return () => {
+      stop();
+      for (const h of HANDS) paper.removeEventListener(h, stop);
+    };
+  }, [key, part, here !== undefined]);
   useEffect(() => {
     const leave = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
@@ -174,7 +194,7 @@ function Later({ of, year }: { of: Extract<Part, { t: 'later' }>; year: number }
 
 function Section({ of, year }: { of: Part; year: number }) {
   return (
-    <section>
+    <section data-part={'head' in of && of.head ? partOf(of.head) : undefined}>
       {'head' in of && of.head && <h2>{of.head}</h2>}
       <Inside of={of} year={year} />
     </section>
@@ -290,11 +310,18 @@ function Annals({ of }: { of: AnnalsPart }) {
   );
 }
 
+/** Rows in their order: the first of them, or, where they weigh something, the weightiest. */
+function first(rows: readonly ListRow[], show: number): readonly ListRow[] {
+  const n = cut(rows.length, show);
+  if (rows.length <= n || rows[0]!.weight === undefined) return rows.slice(0, n);
+  const chosen = new Set([...rows].sort((a, b) => b.weight! - a.weight!).slice(0, n));
+  return rows.filter((r) => chosen.has(r));
+}
+
 function List({ of }: { of: Extract<Part, { t: 'list' }> }) {
   const [all, setAll] = useState(false);
-  const rows = all ? of.rows : of.rows.slice(0, cut(of.rows.length, of.show));
+  const rows = all ? of.rows : first(of.rows, of.show);
   const wide = of.rows.some((r) => r.left.length > 6);
-  const look = `rows${wide ? ' wide' : ''}${of.as === 'stories' ? ' stories' : ''}`;
   return (
     <>
       {of.note && (
@@ -302,21 +329,25 @@ function List({ of }: { of: Extract<Part, { t: 'list' }> }) {
           <Words text={of.note} />
         </p>
       )}
-      <ol class={look}>
-        {rows.map((r, i) => (
-          <li key={i}>
-            <span class="left">{r.left}</span>
-            <span>
-              {r.title && (
-                <h3>
-                  <Thing of={r.title} />
-                </h3>
-              )}
-              <Words text={r.text} />
-            </span>
-          </li>
-        ))}
-      </ol>
+      {of.as === 'boring' ? (
+        <Boring rows={of.rows} shown={rows} />
+      ) : (
+        <ol class={`rows${wide ? ' wide' : ''}${of.as === 'stories' ? ' stories' : ''}`}>
+          {rows.map((r, i) => (
+            <li key={i}>
+              <span class="left">{r.left}</span>
+              <span>
+                {r.title && (
+                  <h3>
+                    <a href={hrefOf(r.title.to as SheetKind, r.title.id, r.title.year, r.title.part)}>{r.title.text}</a>
+                  </h3>
+                )}
+                <Words text={r.text} />
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
       <More all={all} rest={of.rows.length - rows.length} set={setAll} />
     </>
   );

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Rng as Kernel } from '../src/kernel/index.ts';
 import { nameCase } from '../src/tongue/phon/ipa.ts';
 import type { ContextView, LayerView, MoundView, PitView, Season, View } from '../src/game/types.ts';
-import { fit, squaresOn, titleOf } from '../src/ui/expedition/mound/line.ts';
+import { SLIM, STRETCH, UPRIGHT, fit, squaresOn, titleOf } from '../src/ui/expedition/mound/line.ts';
 import { marksOf, spread } from '../src/ui/expedition/mound/marks.ts';
 import { strataOf } from '../src/ui/expedition/mound/strata.ts';
 import { turning } from '../src/ui/expedition/turning.ts';
@@ -210,7 +210,7 @@ describe('the sheet of a section', () => {
         expect(win.sx > 0 && win.sy > 0 && Number.isFinite(win.u + win.z), name).toBe(true);
         // Heights may be drawn larger than lengths, never smaller, and not beyond measure.
         expect(win.sy / win.sx, name).toBeGreaterThan(0.999);
-        expect(win.sy / win.sx, name).toBeLessThan(6.001);
+        expect(win.sy / win.sx, name).toBeLessThan((w < SLIM ? UPRIGHT : STRETCH) + 0.001);
         const first = s.scene.section.stacks[0];
         if (!first) continue;
         const c = first.from + SQUARE / 2;

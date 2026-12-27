@@ -80,9 +80,13 @@ export function extent(relief: readonly number[]): [number, number] {
   return a < 0 ? [0, relief.length * SQUARE] : [Math.max(0, a - 0.5) * SQUARE, Math.min(relief.length, b + 1.5) * SQUARE];
 }
 
-/** Lengths may be drawn smaller than heights, but not more than this many times: on the upright sheet of a phone somewhat more. */
-const STRETCH = 6;
-const UPRIGHT = 9;
+/**
+ * Lengths may be drawn smaller than heights, but not more than this many times. On the upright sheet of a phone two trenches side by
+ * side are three hundred pixels wide: at six times a layer of thirty centimetres would be as thin as the pen, at nine it can be told
+ * from the next, and most of the sheet is used.
+ */
+export const STRETCH = 6;
+export const UPRIGHT = 9;
 /** Below this breadth a sheet is that of a phone. */
 export const SLIM = 560;
 

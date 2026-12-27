@@ -219,7 +219,13 @@ function Finished({ v, d, why, onAsk, draft, setDraft, teach, pictures }: Finish
   // The line stays until one has gone in, even when the voice has been turned on by it.
   const [first] = useState(() => undecided.peek());
   const empty = draft.t === 'show' && draft.types.length === 0;
-  useEffect(() => go.current?.focus({ preventScroll: true }), []);
+  const whole = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    go.current?.focus({ preventScroll: true });
+    // Chosen at the end of a long list, the sentence stands above the window, where the list began.
+    const { top, bottom } = whole.current!.getBoundingClientRect();
+    if (top < 90 || bottom > innerHeight) whole.current!.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') setDraft(undefined);
@@ -230,7 +236,7 @@ function Finished({ v, d, why, onAsk, draft, setDraft, teach, pictures }: Finish
   const text = draft.t === 'reading' ? d?.scripts.flatMap((x) => x.texts).find((t) => t.piece === draft.piece && t.block === draft.block) : undefined;
   const lesson = draft.t === 'write' ? teach.find((x) => x.script === draft.script) : undefined;
   return (
-    <div class="choosing finished">
+    <div class="choosing finished" ref={whole}>
       <p class="whole">
         {s.begins} <em>{s.ends}</em>
         {draft.t === 'sentence' ? '.'.slice(/[?!.]$/.test(s.ends) ? 1 : 0) : s.stop}
