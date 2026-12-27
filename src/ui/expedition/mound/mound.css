@@ -214,14 +214,14 @@
 }
 
 .marks .white,
-.over .white {
+.over-section .white {
   fill: var(--paper);
   stroke: var(--ink);
   stroke-width: 0.8;
 }
 
 .marks .black,
-.over .black {
+.over-section .black {
   fill: var(--ink);
 }
 
@@ -660,140 +660,140 @@
   height: 100%;
 }
 
-.over {
+.over-section {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-.over [data-own] {
+.over-section [data-own] {
   pointer-events: auto;
   cursor: pointer;
 }
 
-.over text {
+.over-section text {
   font: 400 12px/1 var(--letter);
   font-variant-numeric: lining-nums;
   fill: var(--ink-2);
 }
 
-.over .lit path {
+.over-section .lit path {
   fill: var(--accent);
   fill-opacity: 0.16;
   stroke: var(--accent);
   stroke-width: 1.4;
 }
 
-.over .lit .tie {
+.over-section .lit .tie {
   fill: none;
   stroke-dasharray: 3 3;
   stroke-width: 1;
 }
 
-.over .square-name path {
+.over-section .square-name path {
   fill: none;
   stroke: var(--ink-3);
   stroke-width: 0.8;
 }
 
-.over .square-name text {
+.over-section .square-name text {
   fill: var(--ink);
   font-size: 13px;
 }
 
-.over .numeral circle,
-.over .numeral .tag {
+.over-section .numeral circle,
+.over-section .numeral .tag {
   fill: var(--sheet);
   stroke: var(--ink);
   stroke-width: 0.9;
 }
 
-.over .numeral > path:not(.tag) {
+.over-section .numeral > path:not(.tag) {
   fill: none;
   stroke: var(--ink-2);
   stroke-width: 0.7;
 }
 
-.over .numeral text {
+.over-section .numeral text {
   fill: var(--ink);
   font-size: 10.5px;
   font-weight: 500;
 }
 
-.over .numeral.on circle,
-.over .numeral.on .tag {
+.over-section .numeral.on circle,
+.over-section .numeral.on .tag {
   fill: var(--accent);
   stroke: var(--accent);
 }
 
-.over .numeral.on circle + text,
-.over .numeral.on .tag + text {
+.over-section .numeral.on circle + text,
+.over-section .numeral.on .tag + text {
   fill: var(--sheet);
 }
 
-.over .numeral.on > path:not(.tag) {
+.over-section .numeral.on > path:not(.tag) {
   stroke: var(--accent);
 }
 
-.over .numeral.on > path:not(.tag) + text {
+.over-section .numeral.on > path:not(.tag) + text {
   fill: var(--accent);
 }
 
-.over .found {
+.over-section .found {
   fill: var(--cinnabar);
   stroke: var(--sheet);
   stroke-width: 1.4;
   paint-order: stroke;
 }
 
-.over .found:hover {
+.over-section .found:hover {
   stroke: var(--ink);
 }
 
-.over .title-line {
+.over-section .title-line {
   font: 400 17px/1 var(--read);
   fill: var(--ink);
 }
 
-.over .faint {
+.over-section .faint {
   fill: var(--ink-3);
 }
 
-.over .end {
+.over-section .end {
   font-size: 14px;
   fill: var(--ink);
 }
 
-.over .staff path {
+.over-section .staff path {
   stroke: var(--ink-2);
   stroke-width: 0.8;
 }
 
-.over .staff text {
+.over-section .staff text {
   font-size: 11px;
 }
 
-.over .aim path {
+.over-section .aim path {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1.2;
   stroke-dasharray: 5 4;
 }
 
-.over .aim .foot {
+.over-section .aim .foot {
   cursor: ns-resize;
 }
 
-.over .aim .grab {
+.over-section .aim .grab {
   fill: transparent;
 }
 
-.over .aim .handle {
+.over-section .aim .handle {
   stroke-dasharray: none;
   stroke-width: 1.6;
 }
 
-.over .aim text {
+.over-section .aim text {
   fill: var(--accent);
   paint-order: stroke;
   stroke: var(--sheet);

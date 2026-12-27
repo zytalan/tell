@@ -92,6 +92,11 @@ export function River({ film, sheeted }: { film: FilmModel; sheeted: boolean }) 
     if (sight) stretch.value = sight;
   }, [sight]);
   const close = (sight?.zoom ?? 1) > 1.01;
+  // Whoever has not touched the river yet is told once what it is and what it answers to.
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (hand || sheeted) setTouched(true);
+  }, [hand, sheeted]);
   useEffect(() => {
     back.value = close ? () => view?.whole() : undefined;
     return () => {
@@ -104,6 +109,11 @@ export function River({ film, sheeted }: { film: FilmModel; sheeted: boolean }) 
       <div ref={host} class="water" tabIndex={0} role="application" aria-label="The river of languages. The arrow keys move the hand from language to language and from year to year, Enter opens the sheet, plus and minus bring it closer." />
       {error ? <p class="wait">The river could not be drawn. {error.message.split('\n')[0]}</p> : !ready ? <p class="wait">Following every language through the years</p> : null}
       {ready && sight && <Legend sight={sight} />}
+      {ready && sight && !touched && (
+        <p class="under lettering">
+          Each band is a language. Point at one to see how its word for {said ? said.text : 'one thing'} changed, or click it to read about it
+        </p>
+      )}
       {ready && hand && <Slip m={m} hand={hand} said={said?.forms[hand.id]} say={said?.text ?? ''} />}
       <p class="unseen" role="status">
         {ready && hand ? telling(m, hand, said?.forms[hand.id], said?.text ?? '') : ''}

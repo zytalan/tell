@@ -117,7 +117,7 @@ function Aloud({ v, d, of, onBack }: { v: View; d: DeskView; of: ReturnType<type
           </p>
         ))}
       </div>
-      <footer class={over ? 'over' : undefined}>
+      <footer class={over ? 'read-out' : undefined}>
         <p>{upper(pieceIn(v, of.piece))}.</p>
         <p class="verdict">
           <button type="button" class="step" disabled={busy.value || !over} onClick={() => void pass({ t: 'close' })}>

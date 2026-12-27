@@ -256,7 +256,7 @@ const answers = async () => {
   await shot('last-text');
   const texts = page.locator('.last-text .to-read button:not(.photo)');
   if (await texts.count()) await texts.first().click();
-  await page.locator('.last-aloud .over .step, .last-text .step').first().click({ timeout: 300000 });
+  await page.locator('.last-aloud .read-out .step, .last-text .step').first().click({ timeout: 300000 });
   await page.waitForSelector('.between');
   await page.locator('.between button').click();
 };

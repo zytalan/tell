@@ -694,10 +694,27 @@ button:hover:not([disabled]) {
 
 .meaning {
   display: inline-block;
-  margin-top: 6px;
   font-size: 15px;
   line-height: 23px;
   color: var(--ink-2);
+}
+
+/* The word that is asked for stands beside the count: on a line of its own it would lie on the names of the families. */
+.on-river .corner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 28px;
+  max-width: 34rem;
+}
+
+.on-river .corner h1 {
+  width: 100%;
+}
+
+.river .under {
+  bottom: 24px;
+  max-width: 15.5rem;
 }
 
 .meaning select {
@@ -1308,6 +1325,59 @@ button:hover:not([disabled]) {
   .sheet .body {
     padding-left: 32px;
     padding-right: 28px;
+  }
+}
+
+/*
+ * The first page in a wide window that is low, as it is inside another page: name and senses as in a dictionary, the two ways
+ * side by side, and the list of worlds in sight without scrolling.
+ */
+@media (min-width: 761px) and (max-height: 860px) {
+  .title {
+    grid-template-columns: minmax(0, 0.84fr) minmax(32rem, 1fr);
+  }
+  .title .page {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: safe center;
+    align-items: center;
+    gap: 18px 26px;
+    max-width: 46rem;
+    padding: 24px clamp(28px, 4.4vw, 64px);
+  }
+  .title .page > :not(h1, .senses) {
+    grid-column: 1 / -1;
+  }
+  .title h1 {
+    font-size: 58px;
+    line-height: 58px;
+  }
+  .title .senses {
+    gap: 2px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .title .ways {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 28px;
+    border-top: 0;
+  }
+  .title .way {
+    align-content: start;
+    padding: 11px 0 12px;
+    border-top: 1px solid var(--rule);
+    border-bottom: 0;
+  }
+  .title .way.whole {
+    grid-column: 1 / -1;
+  }
+  .worlds {
+    border-top: 1px solid var(--rule);
+  }
+  .worlds legend {
+    float: left;
+    grid-column: 1 / -1;
+    padding: 11px 0 6px;
   }
 }
 

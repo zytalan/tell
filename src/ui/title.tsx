@@ -124,7 +124,7 @@ export function Title() {
         >
           <div class="ways">
             {last && (
-              <Way name="Go on with the expedition" act={() => goOn(last)}>
+              <Way name="Go on with the expedition" act={() => goOn(last)} whole>
                 <Under of={last} />
                 {others.slice(0, 3).map((g) => (
                   <Under key={keyOf(g)} of={g} act={() => goOn(g)} />
@@ -132,10 +132,10 @@ export function Title() {
               </Way>
             )}
             <Way name="Begin an expedition" act={() => begin(seed)} off={noRoom}>
-              <p>{noRoom ? full(seed) : 'Ten years, three teams and a notebook. What happened is for you to find out.'}</p>
+              <p>{noRoom ? full(seed) : 'The game: ten years, three teams and a notebook. What happened is for you to find out.'}</p>
             </Way>
             <Way name="Open the Observatory">
-              <p>Everything that happened, for those who do not mind knowing.</p>
+              <p>The whole history laid open, to wander about in. It gives away the answers to a game in the same world.</p>
             </Way>
           </div>
           <Worlds seed={mine ? undefined : seed} />
@@ -154,8 +154,8 @@ export function Title() {
 }
 
 /** Something one can do, and below it what that is. Without an `act` it is what the key for a new line does in the field below. */
-const Way = ({ name, act, off, children }: { name: string; act?: () => void; off?: boolean; children: ComponentChildren }) => (
-  <div class="way">
+const Way = ({ name, act, off, whole, children }: { name: string; act?: () => void; off?: boolean; whole?: boolean; children: ComponentChildren }) => (
+  <div class={`way${whole ? ' whole' : ''}`}>
     <button type={act ? 'button' : 'submit'} disabled={off} onClick={act}>
       {name}
     </button>
@@ -221,7 +221,7 @@ function Worlds({ seed }: { seed: string | undefined }) {
   );
   return (
     <fieldset class="worlds">
-      <legend>A world grows from a word, and the same word always gives the same world. The first time that takes about a minute.</legend>
+      <legend>A world grows from a word, and the same word always gives the same world. The first time it takes about a minute to grow.</legend>
       {offered.map((w) => row(w.seed, w.says))}
       {offered.length < OFFERED.length && (
         <button type="button" class="more" onClick={() => (all.value = true)}>

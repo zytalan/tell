@@ -309,7 +309,7 @@ function Over({ v, m, line, shown, win, marks, margins, lit, focus, edges }: { v
   const [low, high] = [win.h - 14, win.h - 32];
   const bar = [100, 50, 20, 10, 5, 2, 1].find((x) => x * win.sx <= Math.min(190, win.w * 0.28)) ?? 1;
   return (
-    <svg class="over" width={win.w} height={win.h} aria-hidden="true">
+    <svg class="over-section" width={win.w} height={win.h} aria-hidden="true">
       <clipPath id="plate-of-section">
         <rect x={edges[0]} y={0} width={Math.max(0, edges[1] - edges[0])} height={win.h - margins.bottom + 34} />
       </clipPath>
